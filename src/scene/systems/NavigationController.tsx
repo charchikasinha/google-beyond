@@ -1,0 +1,776 @@
+import React, { useEffect, useMemo, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import { OrbitControls } from '@react-three/drei';
+import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
+import * as THREE from 'three';
+import { useAppStore } from '../../store/useAppStore';
+import {
+  INITIAL_SPAWN,
+  WORLD_BOUNDS,
+  getLocationAtPosition,
+} from '../../config/worldLayout';
+import { resolveMovement } from '../../systems/collision';
+import { LocationId, Vec3 } from '../../types/world';
+import { VisitorAvatar } from './VisitorAvatar';
+
+const EYE_HEIGHT = 1.7;
+const WALK_SPEED = 4.8;
+const SPRINT_SPEED = 8.4;
+const DRONE_SPEED = 14.5;
+const DRONE_BOOST_SPEED = 26.0;
+const PLAYER_RADIUS = 0.45;
+const INTRO_DURATION = 9.5;
+const TOUR_DURATION = 46.0;
+
+interface TourStop {
+  position: Vec3;
+  lookAt: Vec3;
+  zone: LocationId;
+}
+
+const GUIDED_TOUR_STOPS: TourStop[] = [
+  // 1. Aerial Overview
+  { position: [42, 23, 52], lookAt: [0, 6.5, 4], zone: 'plaza' },
+  // 2. Main Entrance
+  { position: [0, 2.6, 26], lookAt: [0, 4.5, 10], zone: 'entrance' },
+  // 3. Outdoor Plaza & Public Art
+  { position: [-34, 3.0, 34], lookAt: [-41, 3.4, 18], zone: 'art-walk' },
+  // 4. Google Store
+  { position: [-14, 2.2, 6], lookAt: [-23, 1.8, -4], zone: 'store' },
+  // 5. Café @ Mountain View
+  { position: [14, 2.3, 4], lookAt: [24, 1.8, -5], zone: 'cafe' },
+  // 6. The Huddle
+  { position: [-2, 2.5, -14], lookAt: [-2, 2.8, -28], zone: 'huddle' },
+  // 7. Gardens & Canopy Overlook
+  { position: [44, 15, 24], lookAt: [0, 7, 2], zone: 'gardens' },
+];
+
+const INTRO_POS_POINTS = [
+  new THREE.Vector3(48, 27, 56),
+  new THREE.Vector3(24, 21, 40),
+  new THREE.Vector3(-18, 14, 38),
+  new THREE.Vector3(-6, 5.2, 39),
+  new THREE.Vector3(...INITIAL_SPAWN.position),
+];
+
+const INTRO_LOOK_POINTS = [
+  new THREE.Vector3(0, 8, 0),
+  new THREE.Vector3(0, 8.5, 4),
+  new THREE.Vector3(0, 7.5, 8),
+  new THREE.Vector3(0, 6.5, 11),
+  new THREE.Vector3(...INITIAL_SPAWN.lookAt),
+];
+
+function computeYawPitch(from: THREE.Vector3, to: THREE.Vector3): { yaw: number; pitch: number } {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const dz = to.z - from.z;
+  const horiz = Math.sqrt(dx * dx + dz * dz);
+  const yaw = Math.atan2(-dx, -dz);
+  const pitch = Math.atan2(dy, Math.max(horiz, 1e-4));
+  return { yaw, pitch };
+}
+
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+function isTypingInFormField(): boolean {
+  const el = document.activeElement;
+  if (!el) return false;
+  const tag = el.tagName.toLowerCase();
+  return tag === 'input' || tag === 'textarea' || tag === 'select' || (el as HTMLElement).isContentEditable;
+}
+
+export const NavigationController: React.FC = () => {
+  const { camera, gl } = useThree();
+
+  const cameraMode = useAppStore((s) => s.cameraMode);
+  const previousCameraMode = useAppStore((s) => s.previousCameraMode);
+  const seatedAt = useAppStore((s) => s.seatedAt);
+  const avatarConfig = useAppStore((s) => s.avatarConfig);
+  const guidedTourActive = useAppStore((s) => s.guidedTourActive);
+  const teleportTarget = useAppStore((s) => s.teleportTarget);
+
+  const orbitRef = useRef<OrbitControlsImpl>(null);
+  const avatarGroupRef = useRef<THREE.Group>(null);
+  const avatarSpeedRef = useRef(0);
+
+  // Initial yaw/pitch facing Gradient Canopy from INITIAL_SPAWN
+  const initialOrientation = useMemo(
+    () => computeYawPitch(new THREE.Vector3(...INITIAL_SPAWN.position), new THREE.Vector3(...INITIAL_SPAWN.lookAt)),
+    []
+  );
+
+  // Persistent navigation refs (zero React re-renders per frame)
+  const playerPosRef = useRef(new THREE.Vector3(...INITIAL_SPAWN.position));
+  const yawRef = useRef(initialOrientation.yaw);
+  const pitchRef = useRef(THREE.MathUtils.clamp(initialOrientation.pitch, -1.1, 1.1));
+  const avatarYawRef = useRef(initialOrientation.yaw + Math.PI);
+
+  // Third-person camera orbit offset
+  const thirdPersonDistRef = useRef(5.2);
+  const thirdPersonPitchRef = useRef(0.28);
+
+  // Drone state
+  const dronePosRef = useRef(new THREE.Vector3(0, 18, 42));
+  const droneYawRef = useRef(initialOrientation.yaw);
+  const dronePitchRef = useRef(-0.28);
+
+  // Seated look-around base yaw & relative offset
+  const seatBaseYawRef = useRef(0);
+  const seatYawOffsetRef = useRef(0);
+  const seatPitchRef = useRef(0.05);
+
+  // Walking head-bob phase
+  const bobPhaseRef = useRef(0);
+  const bobAmpRef = useRef(0);
+
+  // Intro & Guided Tour timers
+  const introElapsedRef = useRef(0);
+  const introDoneRef = useRef(false);
+  const tourElapsedRef = useRef(0);
+
+  // Smooth teleport transition
+  const teleportAnimRef = useRef<{
+    active: boolean;
+    elapsed: number;
+    duration: number;
+    startPos: THREE.Vector3;
+    endPos: THREE.Vector3;
+    startLook: THREE.Vector3;
+    endLook: THREE.Vector3;
+  }>({
+    active: false,
+    elapsed: 0,
+    duration: 0.75,
+    startPos: new THREE.Vector3(),
+    endPos: new THREE.Vector3(),
+    startLook: new THREE.Vector3(),
+    endLook: new THREE.Vector3(),
+  });
+
+  // Input state
+  const keysRef = useRef<Set<string>>(new Set());
+  const draggingRef = useRef(false);
+  const lastPointerRef = useRef({ x: 0, y: 0 });
+  const lastStoreSyncRef = useRef(0);
+  const lastLocationRef = useRef<LocationId>('plaza');
+  const prevModeRef = useRef(cameraMode);
+
+  // Curves for Cinematic Intro & Guided Tour
+  const introPosCurve = useMemo(() => new THREE.CatmullRomCurve3(INTRO_POS_POINTS, false, 'catmullrom', 0.45), []);
+  const introLookCurve = useMemo(() => new THREE.CatmullRomCurve3(INTRO_LOOK_POINTS, false, 'catmullrom', 0.45), []);
+
+  const tourPosCurve = useMemo(
+    () =>
+      new THREE.CatmullRomCurve3(
+        GUIDED_TOUR_STOPS.map((s) => new THREE.Vector3(...s.position)),
+        false,
+        'catmullrom',
+        0.5
+      ),
+    []
+  );
+  const tourLookCurve = useMemo(
+    () =>
+      new THREE.CatmullRomCurve3(
+        GUIDED_TOUR_STOPS.map((s) => new THREE.Vector3(...s.lookAt)),
+        false,
+        'catmullrom',
+        0.5
+      ),
+    []
+  );
+
+  // Reusable scratch vectors
+  const tmpPos = useMemo(() => new THREE.Vector3(), []);
+  const tmpLook = useMemo(() => new THREE.Vector3(), []);
+  const tmpForward = useMemo(() => new THREE.Vector3(), []);
+  const tmpRight = useMemo(() => new THREE.Vector3(), []);
+  const tmpMove = useMemo(() => new THREE.Vector3(), []);
+  const tmpEuler = useMemo(() => new THREE.Euler(0, 0, 0, 'YXZ'), []);
+
+  // Handle mode switches cleanly
+  useEffect(() => {
+    const prev = prevModeRef.current;
+    prevModeRef.current = cameraMode;
+
+    if (cameraMode === 'drone' && prev !== 'drone') {
+      dronePosRef.current.set(
+        playerPosRef.current.x,
+        Math.max(14, playerPosRef.current.y + 10),
+        playerPosRef.current.z + 8
+      );
+      droneYawRef.current = yawRef.current;
+      dronePitchRef.current = -0.26;
+    }
+
+    if (cameraMode === 'orbit' && prev !== 'orbit') {
+      // Position camera at a flattering architectural overview if it was indoors/eye-level
+      if (camera.position.y < 10) {
+        camera.position.set(46, 28, 54);
+      }
+      if (orbitRef.current) {
+        orbitRef.current.target.set(0, 4, 2);
+        orbitRef.current.update();
+      }
+    }
+
+    if (cameraMode === 'seated' && seatedAt) {
+      const seatPos = new THREE.Vector3(...seatedAt.position);
+      const seatLook = new THREE.Vector3(...seatedAt.lookAt);
+      const { yaw, pitch } = computeYawPitch(seatPos, seatLook);
+      seatBaseYawRef.current = yaw;
+      seatYawOffsetRef.current = 0;
+      seatPitchRef.current = THREE.MathUtils.clamp(pitch, -0.45, 0.55);
+      avatarYawRef.current = yaw + Math.PI;
+    }
+
+    if (cameraMode !== 'first-person' && document.pointerLockElement === gl.domElement) {
+      document.exitPointerLock?.();
+    }
+  }, [cameraMode, seatedAt, camera, gl]);
+
+  // Reset tour progress when guided tour is activated
+  useEffect(() => {
+    if (guidedTourActive) {
+      tourElapsedRef.current = 0;
+      teleportAnimRef.current.active = false;
+    }
+  }, [guidedTourActive]);
+
+  // Consume teleportTarget from store and launch smooth transition
+  useEffect(() => {
+    if (!teleportTarget) return;
+
+    const anim = teleportAnimRef.current;
+    anim.active = true;
+    anim.elapsed = 0;
+    anim.duration = 0.72;
+    anim.startPos.copy(camera.position);
+
+    // Current look target ~10m ahead of camera
+    tmpForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    anim.startLook.copy(camera.position).addScaledVector(tmpForward, 10);
+
+    const destPos = new THREE.Vector3(...teleportTarget.position);
+    const destLook = new THREE.Vector3(...teleportTarget.lookAt);
+
+    if (cameraMode === 'drone') {
+      anim.endPos.set(destPos.x, Math.max(15, destPos.y + 12), destPos.z + 10);
+      anim.endLook.copy(destLook);
+      dronePosRef.current.copy(anim.endPos);
+      const { yaw, pitch } = computeYawPitch(anim.endPos, destLook);
+      droneYawRef.current = yaw;
+      dronePitchRef.current = THREE.MathUtils.clamp(pitch, -1.2, 0.9);
+    } else if (cameraMode === 'seated') {
+      anim.endPos.set(destPos.x, destPos.y + 0.55, destPos.z);
+      anim.endLook.copy(destLook);
+      playerPosRef.current.set(destPos.x, EYE_HEIGHT, destPos.z);
+      const { yaw, pitch } = computeYawPitch(anim.endPos, destLook);
+      seatBaseYawRef.current = yaw;
+      seatYawOffsetRef.current = 0;
+      seatPitchRef.current = THREE.MathUtils.clamp(pitch, -0.45, 0.55);
+      avatarYawRef.current = yaw + Math.PI;
+    } else {
+      playerPosRef.current.set(destPos.x, EYE_HEIGHT, destPos.z);
+      const { yaw, pitch } = computeYawPitch(playerPosRef.current, destLook);
+      yawRef.current = yaw;
+      pitchRef.current = THREE.MathUtils.clamp(pitch, -1.1, 1.1);
+      avatarYawRef.current = yaw + Math.PI;
+
+      if (cameraMode === 'third-person') {
+        const dist = thirdPersonDistRef.current;
+        const p = thirdPersonPitchRef.current;
+        anim.endPos.set(
+          destPos.x + Math.sin(yaw) * Math.cos(p) * dist,
+          Math.max(1.2, 1.4 + Math.sin(p) * dist),
+          destPos.z + Math.cos(yaw) * Math.cos(p) * dist
+        );
+        anim.endLook.set(destPos.x, 1.35, destPos.z);
+      } else {
+        anim.endPos.copy(playerPosRef.current);
+        anim.endLook.copy(destLook);
+      }
+    }
+
+    if (teleportTarget.locationId) {
+      lastLocationRef.current = teleportTarget.locationId;
+    }
+    useAppStore.getState().setPlayerPosition([destPos.x, EYE_HEIGHT, destPos.z]);
+    useAppStore.getState().clearTeleportTarget();
+  }, [teleportTarget, camera, cameraMode, tmpForward]);
+
+  // Keyboard & Mouse Listeners
+  useEffect(() => {
+    const dom = gl.domElement;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const store = useAppStore.getState();
+
+      // Always allow Escape to stand up or cancel tour
+      if (e.code === 'Escape') {
+        if (store.seatedAt) {
+          store.standUp();
+        } else if (store.guidedTourActive) {
+          store.setGuidedTourActive(false);
+          store.setCameraMode('first-person');
+        } else if (store.cameraMode === 'cinematic') {
+          introDoneRef.current = true;
+          store.setCameraMode('first-person');
+        }
+        return;
+      }
+
+      // Pause movement when modal is open or user is typing in an input
+      if (store.selectedInteractive || isTypingInFormField()) {
+        return;
+      }
+
+      const moveCodes = [
+        'KeyW', 'KeyA', 'KeyS', 'KeyD',
+        'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+        'ShiftLeft', 'ShiftRight',
+        'Space', 'KeyE', 'KeyQ', 'KeyC',
+      ];
+      if (!moveCodes.includes(e.code)) return;
+
+      // Skip cinematic intro or stop guided tour on movement key
+      if (store.cameraMode === 'cinematic') {
+        if (store.guidedTourActive) {
+          store.setGuidedTourActive(false);
+        }
+        introDoneRef.current = true;
+        store.setCameraMode('first-person');
+      }
+
+      // Stand up from seat on WASD / Arrow press
+      if (
+        store.cameraMode === 'seated' &&
+        (e.code.startsWith('KeyW') ||
+          e.code.startsWith('KeyA') ||
+          e.code.startsWith('KeyS') ||
+          e.code.startsWith('KeyD') ||
+          e.code.startsWith('Arrow'))
+      ) {
+        store.standUp();
+      }
+
+      if (e.code === 'Space' && store.cameraMode === 'drone') {
+        e.preventDefault();
+      }
+
+      keysRef.current.add(e.code);
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      keysRef.current.delete(e.code);
+    };
+
+    const onBlur = () => {
+      keysRef.current.clear();
+      draggingRef.current = false;
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      const mode = useAppStore.getState().cameraMode;
+      if (mode === 'orbit' || mode === 'cinematic') return;
+      draggingRef.current = true;
+      lastPointerRef.current = { x: e.clientX, y: e.clientY };
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      const store = useAppStore.getState();
+      if (store.selectedInteractive) return;
+      const mode = store.cameraMode;
+      if (mode === 'orbit' || mode === 'cinematic') return;
+
+      const isLocked = document.pointerLockElement === dom;
+      if (!draggingRef.current && !isLocked) return;
+
+      const dx = isLocked ? e.movementX : e.clientX - lastPointerRef.current.x;
+      const dy = isLocked ? e.movementY : e.clientY - lastPointerRef.current.y;
+      lastPointerRef.current = { x: e.clientX, y: e.clientY };
+
+      const sensitivity = isLocked ? 0.0022 : 0.0038;
+
+      if (mode === 'first-person') {
+        yawRef.current -= dx * sensitivity;
+        pitchRef.current = THREE.MathUtils.clamp(pitchRef.current - dy * sensitivity, -1.25, 1.25);
+      } else if (mode === 'third-person') {
+        yawRef.current -= dx * sensitivity;
+        thirdPersonPitchRef.current = THREE.MathUtils.clamp(
+          thirdPersonPitchRef.current + dy * sensitivity,
+          0.05,
+          1.15
+        );
+      } else if (mode === 'drone') {
+        droneYawRef.current -= dx * sensitivity;
+        dronePitchRef.current = THREE.MathUtils.clamp(dronePitchRef.current - dy * sensitivity, -1.4, 1.1);
+      } else if (mode === 'seated') {
+        seatYawOffsetRef.current = THREE.MathUtils.clamp(
+          seatYawOffsetRef.current - dx * sensitivity,
+          -1.25,
+          1.25
+        );
+        seatPitchRef.current = THREE.MathUtils.clamp(seatPitchRef.current - dy * sensitivity, -0.5, 0.72);
+      }
+    };
+
+    const onPointerUp = () => {
+      draggingRef.current = false;
+    };
+
+    const onDoubleClick = () => {
+      const store = useAppStore.getState();
+      if (store.cameraMode === 'first-person' && !store.selectedInteractive) {
+        if (document.pointerLockElement !== dom) {
+          dom.requestPointerLock?.();
+        }
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      const store = useAppStore.getState();
+      if (store.cameraMode === 'third-person' && !store.selectedInteractive) {
+        thirdPersonDistRef.current = THREE.MathUtils.clamp(
+          thirdPersonDistRef.current + e.deltaY * 0.004,
+          3.0,
+          9.5
+        );
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    dom.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    dom.addEventListener('dblclick', onDoubleClick);
+    dom.addEventListener('wheel', onWheel, { passive: true });
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+      dom.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      dom.removeEventListener('dblclick', onDoubleClick);
+      dom.removeEventListener('wheel', onWheel);
+    };
+  }, [gl]);
+
+  // Clear stuck keys when modal opens
+  useEffect(() => {
+    const unsub = useAppStore.subscribe((state, prev) => {
+      if (state.selectedInteractive && !prev.selectedInteractive) {
+        keysRef.current.clear();
+        draggingRef.current = false;
+      }
+    });
+    return unsub;
+  }, []);
+
+  useFrame((state, rawDelta) => {
+    const delta = Math.min(rawDelta, 0.08);
+    const store = useAppStore.getState();
+    const mode = store.cameraMode;
+    const modalOpen = store.selectedInteractive !== null;
+
+    // 0. Active Smooth Teleport Transition
+    const anim = teleportAnimRef.current;
+    if (anim.active) {
+      anim.elapsed += delta;
+      const t = Math.min(1, anim.elapsed / anim.duration);
+      const eased = easeInOutCubic(t);
+      camera.position.lerpVectors(anim.startPos, anim.endPos, eased);
+      tmpLook.lerpVectors(anim.startLook, anim.endLook, eased);
+      camera.lookAt(tmpLook);
+
+      if (avatarGroupRef.current && (mode === 'third-person' || mode === 'seated')) {
+        avatarGroupRef.current.position.set(playerPosRef.current.x, 0, playerPosRef.current.z);
+        avatarGroupRef.current.rotation.y = avatarYawRef.current;
+      }
+
+      if (t >= 1) {
+        anim.active = false;
+      }
+      return;
+    }
+
+    // Helper to sync player position & zone to Zustand at ~10Hz
+    const syncLocation = (x: number, y: number, z: number, forceZone?: LocationId) => {
+      const now = state.clock.elapsedTime;
+      const zone = forceZone ?? getLocationAtPosition(x, z);
+      if (zone !== lastLocationRef.current) {
+        lastLocationRef.current = zone;
+        store.setCurrentLocation(zone);
+      }
+      if (now - lastStoreSyncRef.current > 0.1) {
+        lastStoreSyncRef.current = now;
+        store.setPlayerPosition([x, y, z]);
+      }
+    };
+
+    // 1. Guided Tour Mode
+    if (store.guidedTourActive) {
+      tourElapsedRef.current += delta;
+      const rawT = Math.min(1, tourElapsedRef.current / TOUR_DURATION);
+      const t = THREE.MathUtils.smoothstep(rawT, 0, 1);
+
+      tourPosCurve.getPointAt(t, tmpPos);
+      tourLookCurve.getPointAt(t, tmpLook);
+
+      camera.position.lerp(tmpPos, 1 - Math.exp(-delta * 6));
+      camera.lookAt(tmpLook);
+
+      const stopIdx = Math.min(
+        GUIDED_TOUR_STOPS.length - 1,
+        Math.floor(rawT * GUIDED_TOUR_STOPS.length)
+      );
+      syncLocation(camera.position.x, camera.position.y, camera.position.z, GUIDED_TOUR_STOPS[stopIdx].zone);
+
+      if (rawT >= 1) {
+        store.setGuidedTourActive(false);
+        playerPosRef.current.set(...INITIAL_SPAWN.position);
+        yawRef.current = initialOrientation.yaw;
+        pitchRef.current = initialOrientation.pitch;
+        store.setCameraMode('first-person');
+      }
+      return;
+    }
+
+    // 2. Cinematic Launch Intro
+    if (mode === 'cinematic') {
+      if (introDoneRef.current) {
+        store.setCameraMode('first-person');
+        return;
+      }
+      introElapsedRef.current += delta;
+      const rawT = Math.min(1, introElapsedRef.current / INTRO_DURATION);
+      const t = easeInOutCubic(rawT);
+
+      introPosCurve.getPointAt(t, tmpPos);
+      introLookCurve.getPointAt(t, tmpLook);
+
+      camera.position.copy(tmpPos);
+      camera.lookAt(tmpLook);
+
+      if (rawT >= 1) {
+        introDoneRef.current = true;
+        playerPosRef.current.set(...INITIAL_SPAWN.position);
+        yawRef.current = initialOrientation.yaw;
+        pitchRef.current = initialOrientation.pitch;
+        store.setCameraMode('first-person');
+      }
+      return;
+    }
+
+    // 3. Architectural Orbit Mode (handled by <OrbitControls>)
+    if (mode === 'orbit') {
+      avatarSpeedRef.current = 0;
+      return;
+    }
+
+    // 4. Seated Mode
+    if (mode === 'seated' && store.seatedAt) {
+      avatarSpeedRef.current = 0;
+      const seat = store.seatedAt;
+      const isThirdPersonSeat = store.previousCameraMode === 'third-person';
+
+      if (avatarGroupRef.current) {
+        avatarGroupRef.current.position.set(seat.position[0], Math.max(0, seat.position[1] - 0.52), seat.position[2]);
+        avatarGroupRef.current.rotation.y = seatBaseYawRef.current + Math.PI;
+      }
+
+      const lookYaw = seatBaseYawRef.current + seatYawOffsetRef.current;
+      const lookPitch = seatPitchRef.current;
+
+      if (isThirdPersonSeat) {
+        const dist = 3.2;
+        tmpPos.set(
+          seat.position[0] + Math.sin(lookYaw) * dist,
+          seat.position[1] + 1.35,
+          seat.position[2] + Math.cos(lookYaw) * dist
+        );
+        camera.position.lerp(tmpPos, 1 - Math.exp(-delta * 8));
+        tmpLook.set(seat.position[0], seat.position[1] + 0.45, seat.position[2]);
+        camera.lookAt(tmpLook);
+      } else {
+        tmpPos.set(seat.position[0], seat.position[1] + 0.55, seat.position[2]);
+        camera.position.lerp(tmpPos, 1 - Math.exp(-delta * 10));
+        tmpEuler.set(lookPitch, lookYaw, 0, 'YXZ');
+        camera.quaternion.setFromEuler(tmpEuler);
+      }
+
+      syncLocation(seat.position[0], seat.position[1], seat.position[2], seat.zone);
+      return;
+    }
+
+    // Read movement axes
+    const keys = keysRef.current;
+    let forwardInput = 0;
+    let rightInput = 0;
+    let verticalInput = 0;
+    const isSprinting = !modalOpen && (keys.has('ShiftLeft') || keys.has('ShiftRight'));
+
+    if (!modalOpen) {
+      if (keys.has('KeyW') || keys.has('ArrowUp')) forwardInput += 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) forwardInput -= 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) rightInput += 1;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) rightInput -= 1;
+      if (keys.has('Space') || keys.has('KeyE')) verticalInput += 1;
+      if (keys.has('KeyQ') || keys.has('KeyC')) verticalInput -= 1;
+    }
+
+    // 5. Drone Mode
+    if (mode === 'drone') {
+      avatarSpeedRef.current = 0;
+      const speed = isSprinting ? DRONE_BOOST_SPEED : DRONE_SPEED;
+      const yaw = droneYawRef.current;
+
+      tmpForward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+      tmpRight.set(Math.cos(yaw), 0, -Math.sin(yaw));
+      tmpMove.set(0, 0, 0);
+      tmpMove.addScaledVector(tmpForward, forwardInput);
+      tmpMove.addScaledVector(tmpRight, rightInput);
+      if (tmpMove.lengthSq() > 1) tmpMove.normalize();
+
+      dronePosRef.current.x = THREE.MathUtils.clamp(
+        dronePosRef.current.x + tmpMove.x * speed * delta,
+        WORLD_BOUNDS.minX + 3,
+        WORLD_BOUNDS.maxX - 3
+      );
+      dronePosRef.current.z = THREE.MathUtils.clamp(
+        dronePosRef.current.z + tmpMove.z * speed * delta,
+        WORLD_BOUNDS.minZ + 3,
+        WORLD_BOUNDS.maxZ - 3
+      );
+      dronePosRef.current.y = THREE.MathUtils.clamp(
+        dronePosRef.current.y + verticalInput * speed * 0.72 * delta,
+        2.0,
+        75.0
+      );
+
+      camera.position.lerp(dronePosRef.current, 1 - Math.exp(-delta * 10));
+      tmpEuler.set(dronePitchRef.current, droneYawRef.current, 0, 'YXZ');
+      camera.quaternion.setFromEuler(tmpEuler);
+
+      syncLocation(dronePosRef.current.x, dronePosRef.current.y, dronePosRef.current.z);
+      return;
+    }
+
+    // 6. First-Person & Third-Person Ground Locomotion
+    const yaw = yawRef.current;
+    tmpForward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+    tmpRight.set(Math.cos(yaw), 0, -Math.sin(yaw));
+    tmpMove.set(0, 0, 0);
+    tmpMove.addScaledVector(tmpForward, forwardInput);
+    tmpMove.addScaledVector(tmpRight, rightInput);
+
+    const hasInput = tmpMove.lengthSq() > 1e-4;
+    if (hasInput) {
+      tmpMove.normalize();
+      const speed = isSprinting ? SPRINT_SPEED : WALK_SPEED;
+      const curPos: Vec3 = [playerPosRef.current.x, EYE_HEIGHT, playerPosRef.current.z];
+      const nextPos: Vec3 = [
+        curPos[0] + tmpMove.x * speed * delta,
+        EYE_HEIGHT,
+        curPos[2] + tmpMove.z * speed * delta,
+      ];
+
+      const resolved = resolveMovement(curPos, nextPos, PLAYER_RADIUS);
+      const movedDist = Math.hypot(resolved[0] - curPos[0], resolved[2] - curPos[2]);
+      playerPosRef.current.set(resolved[0], EYE_HEIGHT, resolved[2]);
+
+      const normalizedSpeed = Math.min(1.4, movedDist / Math.max(WALK_SPEED * delta, 1e-4));
+      avatarSpeedRef.current = THREE.MathUtils.lerp(avatarSpeedRef.current, normalizedSpeed, 1 - Math.exp(-delta * 12));
+
+      // Turn avatar smoothly toward movement direction
+      const targetAvatarYaw = Math.atan2(tmpMove.x, tmpMove.z);
+      let angleDiff = targetAvatarYaw - avatarYawRef.current;
+      while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+      while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+      avatarYawRef.current += angleDiff * (1 - Math.exp(-delta * 11));
+    } else {
+      avatarSpeedRef.current = THREE.MathUtils.lerp(avatarSpeedRef.current, 0, 1 - Math.exp(-delta * 10));
+    }
+
+    if (mode === 'first-person') {
+      // Subtle walking head-bob
+      const speedNorm = avatarSpeedRef.current;
+      if (speedNorm > 0.08) {
+        bobPhaseRef.current += delta * (isSprinting ? 11.5 : 8.5);
+      }
+      bobAmpRef.current = THREE.MathUtils.lerp(
+        bobAmpRef.current,
+        speedNorm > 0.08 ? (isSprinting ? 0.06 : 0.038) : 0,
+        1 - Math.exp(-delta * 10)
+      );
+
+      const bobY = Math.sin(bobPhaseRef.current) * bobAmpRef.current;
+      camera.position.set(playerPosRef.current.x, EYE_HEIGHT + bobY, playerPosRef.current.z);
+      tmpEuler.set(pitchRef.current, yawRef.current, 0, 'YXZ');
+      camera.quaternion.setFromEuler(tmpEuler);
+    } else if (mode === 'third-person') {
+      // Update avatar transform
+      if (avatarGroupRef.current) {
+        avatarGroupRef.current.position.set(playerPosRef.current.x, 0, playerPosRef.current.z);
+        avatarGroupRef.current.rotation.y = avatarYawRef.current;
+      }
+
+      // Smooth behind-the-shoulder follow camera
+      const dist = thirdPersonDistRef.current;
+      const pitch = thirdPersonPitchRef.current;
+      const camX = playerPosRef.current.x + Math.sin(yaw) * Math.cos(pitch) * dist;
+      const camY = Math.max(0.75, 1.45 + Math.sin(pitch) * dist);
+      const camZ = playerPosRef.current.z + Math.cos(yaw) * Math.cos(pitch) * dist;
+
+      tmpPos.set(camX, camY, camZ);
+      camera.position.lerp(tmpPos, 1 - Math.exp(-delta * 10));
+      tmpLook.set(playerPosRef.current.x, 1.38, playerPosRef.current.z);
+      camera.lookAt(tmpLook);
+    }
+
+    syncLocation(playerPosRef.current.x, EYE_HEIGHT, playerPosRef.current.z);
+  });
+
+  const showAvatar =
+    cameraMode === 'third-person' ||
+    (cameraMode === 'seated' && previousCameraMode === 'third-person');
+
+  return (
+    <group name="navigation-controller">
+      {/* Customizable Visitor Avatar (visible in Third-Person & Third-Person Seated) */}
+      <group ref={avatarGroupRef} position={[INITIAL_SPAWN.position[0], 0, INITIAL_SPAWN.position[2]]}>
+        <VisitorAvatar
+          config={avatarConfig}
+          speedRef={avatarSpeedRef}
+          seated={cameraMode === 'seated'}
+          visible={showAvatar}
+        />
+      </group>
+
+      {/* Architectural Inspection OrbitControls */}
+      {cameraMode === 'orbit' && (
+        <OrbitControls
+          ref={orbitRef}
+          makeDefault
+          enableDamping
+          dampingFactor={0.06}
+          target={[0, 4, 2]}
+          minDistance={12}
+          maxDistance={135}
+          maxPolarAngle={Math.PI * 0.485}
+          minPolarAngle={0.12}
+        />
+      )}
+    </group>
+  );
+};
+
+export default NavigationController;
