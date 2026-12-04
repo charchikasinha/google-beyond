@@ -1,5 +1,7 @@
 # Google Visitor Experience — Gradient Canopy (3D Virtual Tour)
 
+**Live Demo:** https://charchikasinha.github.io/google-beyond/
+
 An interactive 3D web experience recreating the **Google Visitor Experience at Gradient Canopy** (Mountain View, CA), built with React, Three.js, React Three Fiber, Drei, and Zustand.
 
 100% client-side static app — works out of the box on **GitHub Pages**, **Netlify**, **Vercel**, and **Cloudflare Pages** with zero backend or installation required.
