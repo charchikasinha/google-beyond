@@ -49,12 +49,14 @@ const INTERIOR_COLLIDERS: ColliderBox[] = [
   { id: 'int-popup-booth-w', min: [-13.6, P, -21.9], max: [-12.7, P + 2.8, -14.5], tag: 'furniture' },
   { id: 'int-popup-booth-e', min: [-3.3, P, -21.9], max: [-2.4, P + 2.8, -14.5], tag: 'furniture' },
 
-  // The Huddle stage
+  // The Huddle stage & community worktable
   { id: 'int-huddle-stage', min: [0.7, P, -23.3], max: [11.3, P + 0.8, -19.5], tag: 'furniture' },
+  { id: 'int-huddle-worktable', min: [0.0, P, -7.45], max: [2.8, P + 1.1, -6.15], tag: 'furniture' },
 
-  // Café @ Mountain View espresso bar & backsplash
+  // Café @ Mountain View espresso bar, backsplash & grab-and-go cooler
   { id: 'int-cafe-counter', min: [32.1, P, -20.9], max: [33.5, P + 1.6, -10.1], tag: 'furniture' },
   { id: 'int-cafe-backsplash', min: [36.0, P, -21.2], max: [36.5, P + 4.4, -9.8], tag: 'wall' },
+  { id: 'int-cafe-cooler', min: [33.6, P, -23.1], max: [36.0, P + 2.4, -22.1], tag: 'furniture' },
 
   // Discovery kiosks on covered promenade & Pop-Up alcove
   { id: 'int-kiosk-timeline', min: [-16.2, P, -0.4], max: [-14.8, P + 2.1, 0.8], tag: 'furniture' },

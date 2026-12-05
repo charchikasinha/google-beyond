@@ -823,8 +823,9 @@ export const HudOverlay: React.FC = () => {
           )}
 
           {helpOpen && (
-            <div className="glass-card" style={{ padding: 12, width: 255, fontSize: 12, color: '#3c4043', lineHeight: 1.55 }}>
-              <div style={{ fontWeight: 700, marginBottom: 4, color: '#202124' }}>Controls</div>
+            <div className="glass-card" style={{ padding: 12, width: 270, fontSize: 12, color: '#3c4043', lineHeight: 1.55 }}>
+              <div style={{ fontWeight: 700, marginBottom: 4, color: '#202124' }}>Navigation & Controls</div>
+              <div><strong>Scroll / Click ground</strong> — Walk smoothly</div>
               <div><strong>WASD / Arrows</strong> — Move around campus</div>
               <div><strong>Drag mouse</strong> — Look / orbit camera</div>
               <div><strong>Click objects or seats</strong> — Inspect or sit down</div>
@@ -832,7 +833,7 @@ export const HudOverlay: React.FC = () => {
             </div>
           )}
 
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <button
               type="button"
               className={`hud-btn ${launcherOpen ? 'active' : ''}`}
@@ -846,14 +847,16 @@ export const HudOverlay: React.FC = () => {
             </button>
             <button
               type="button"
-              className={`hud-btn icon-only ${helpOpen ? 'active' : ''}`}
+              className={`hud-btn ${helpOpen ? 'active' : ''}`}
               onClick={() => {
                 setHelpOpen((v) => !v);
                 setLauncherOpen(false);
               }}
               title="Controls Help"
+              style={{ fontSize: 11.5, color: '#5f6368', padding: '7px 11px' }}
             >
-              <HelpCircle size={16} />
+              <HelpCircle size={14} color="#1a73e8" />
+              <span>Scroll or Click ground to walk · Drag · WASD</span>
             </button>
           </div>
         </div>

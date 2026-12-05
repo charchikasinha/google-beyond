@@ -85,7 +85,7 @@ function isTypingInFormField(): boolean {
 }
 
 export const NavigationController: React.FC = () => {
-  const { camera, gl } = useThree();
+  const { camera, gl, scene } = useThree();
 
   const cameraMode = useAppStore((s) => s.cameraMode);
   const previousCameraMode = useAppStore((s) => s.previousCameraMode);
@@ -97,6 +97,9 @@ export const NavigationController: React.FC = () => {
   const orbitRef = useRef<OrbitControlsImpl>(null);
   const avatarGroupRef = useRef<THREE.Group>(null);
   const avatarSpeedRef = useRef(0);
+  const walkRingGroupRef = useRef<THREE.Group>(null);
+  const walkRingOuterRef = useRef<THREE.Mesh>(null);
+  const walkRingInnerRef = useRef<THREE.Mesh>(null);
 
   // Initial yaw/pitch facing Gradient Canopy from INITIAL_SPAWN
   const initialOrientation = useMemo(
@@ -162,10 +165,22 @@ export const NavigationController: React.FC = () => {
   // Input state
   const keysRef = useRef<Set<string>>(new Set());
   const draggingRef = useRef(false);
+  const hasDraggedRef = useRef(false);
+  const pointerDownPosRef = useRef({ x: 0, y: 0 });
   const lastPointerRef = useRef({ x: 0, y: 0 });
   const lastStoreSyncRef = useRef(0);
   const lastLocationRef = useRef<LocationId>('plaza');
   const prevModeRef = useRef(cameraMode);
+
+  // Scroll-to-walk velocity & Street-View click-to-walk target
+  const scrollVelocityRef = useRef(0);
+  const walkTargetRef = useRef<THREE.Vector3 | null>(null);
+  const walkStuckTimeRef = useRef(0);
+  const walkRingOpacityRef = useRef(0);
+  const raycasterRef = useRef(new THREE.Raycaster());
+  const ndcVecRef = useRef(new THREE.Vector2());
+  const tmpNormalMatrix = useMemo(() => new THREE.Matrix3(), []);
+  const tmpWorldNormal = useMemo(() => new THREE.Vector3(), []);
 
   // Curves for Cinematic Intro & Guided Tour
   const introPosCurve = useMemo(() => new THREE.CatmullRomCurve3(INTRO_POS_POINTS, false, 'catmullrom', 0.45), []);
@@ -204,6 +219,11 @@ export const NavigationController: React.FC = () => {
   useEffect(() => {
     const prev = prevModeRef.current;
     prevModeRef.current = cameraMode;
+
+    if (cameraMode !== 'first-person' && cameraMode !== 'third-person') {
+      walkTargetRef.current = null;
+      scrollVelocityRef.current = 0;
+    }
 
     if (cameraMode === 'drone' && prev !== 'drone') {
       dronePosRef.current.set(
@@ -252,6 +272,9 @@ export const NavigationController: React.FC = () => {
   // Consume teleportTarget from store and launch smooth transition
   useEffect(() => {
     if (!teleportTarget) return;
+
+    walkTargetRef.current = null;
+    scrollVelocityRef.current = 0;
 
     const anim = teleportAnimRef.current;
     anim.active = true;
@@ -391,6 +414,8 @@ export const NavigationController: React.FC = () => {
       const mode = useAppStore.getState().cameraMode;
       if (mode === 'orbit' || mode === 'cinematic') return;
       draggingRef.current = true;
+      hasDraggedRef.current = false;
+      pointerDownPosRef.current = { x: e.clientX, y: e.clientY };
       lastPointerRef.current = { x: e.clientX, y: e.clientY };
     };
 
@@ -402,6 +427,16 @@ export const NavigationController: React.FC = () => {
 
       const isLocked = document.pointerLockElement === dom;
       if (!draggingRef.current && !isLocked) return;
+
+      if (draggingRef.current && !hasDraggedRef.current) {
+        const moveDist = Math.hypot(
+          e.clientX - pointerDownPosRef.current.x,
+          e.clientY - pointerDownPosRef.current.y
+        );
+        if (moveDist > 6) {
+          hasDraggedRef.current = true;
+        }
+      }
 
       const dx = isLocked ? e.movementX : e.clientX - lastPointerRef.current.x;
       const dy = isLocked ? e.movementY : e.clientY - lastPointerRef.current.y;
@@ -432,8 +467,71 @@ export const NavigationController: React.FC = () => {
       }
     };
 
-    const onPointerUp = () => {
+    const onPointerUp = (e: PointerEvent) => {
+      const wasDragging = draggingRef.current;
+      const didDrag = hasDraggedRef.current;
       draggingRef.current = false;
+      hasDraggedRef.current = false;
+
+      // Street-View style click-on-ground to walk (only on clean click, not drag, and not on interactive objects)
+      if (!wasDragging || didDrag || e.button !== 0) return;
+      if (document.pointerLockElement === dom) return;
+
+      const store = useAppStore.getState();
+      if (store.selectedInteractive || store.hoveredInteractive) return;
+      const mode = store.cameraMode;
+      if (mode !== 'first-person' && mode !== 'third-person') return;
+
+      const rect = dom.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      ndcVecRef.current.set(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      raycasterRef.current.setFromCamera(ndcVecRef.current, camera);
+      const hits = raycasterRef.current.intersectObjects(scene.children, true);
+
+      for (const hit of hits) {
+        if (!hit.object.visible) continue;
+        // Skip sky dome, starfield, avatar, and ground ring itself
+        let skip = false;
+        let obj: THREE.Object3D | null = hit.object;
+        while (obj) {
+          if (
+            obj.name === 'procedural-sky-dome' ||
+            obj.name === 'night-starfield' ||
+            obj.name === 'visitor-avatar' ||
+            obj.name === 'walk-target-ring'
+          ) {
+            skip = true;
+            break;
+          }
+          obj = obj.parent;
+        }
+        if (skip) continue;
+
+        // Require an upward-facing walkable surface (ground, road, crosswalk, stairs, ramp, floor)
+        if (hit.face) {
+          tmpNormalMatrix.getNormalMatrix(hit.object.matrixWorld);
+          tmpWorldNormal.copy(hit.face.normal).applyMatrix3(tmpNormalMatrix).normalize();
+          if (tmpWorldNormal.y < 0.65) {
+            // Hit a wall/sculpture/vertical surface first — don't walk through it
+            break;
+          }
+        }
+
+        const tx = THREE.MathUtils.clamp(hit.point.x, WORLD_BOUNDS.minX + 2.5, WORLD_BOUNDS.maxX - 2.5);
+        const tz = THREE.MathUtils.clamp(hit.point.z, WORLD_BOUNDS.minZ + 2.5, WORLD_BOUNDS.maxZ - 2.5);
+        const dist = Math.hypot(tx - playerPosRef.current.x, tz - playerPosRef.current.z);
+        if (dist > 0.6 && dist < 58) {
+          const ty = getGroundHeightAt(tx, tz);
+          walkTargetRef.current = new THREE.Vector3(tx, ty, tz);
+          walkStuckTimeRef.current = 0;
+          scrollVelocityRef.current = 0;
+        }
+        break;
+      }
     };
 
     const onDoubleClick = () => {
@@ -447,13 +545,43 @@ export const NavigationController: React.FC = () => {
 
     const onWheel = (e: WheelEvent) => {
       const store = useAppStore.getState();
-      if (store.cameraMode === 'third-person' && !store.selectedInteractive) {
+      if (store.selectedInteractive) return;
+      const mode = store.cameraMode;
+
+      // Orbit mode uses OrbitControls zoom; Drone mode keeps free flight
+      if (mode === 'orbit' || mode === 'drone') return;
+
+      e.preventDefault();
+
+      // Pinch-to-zoom (ctrlKey) in third-person still adjusts camera distance
+      if (mode === 'third-person' && (e.ctrlKey || e.metaKey)) {
         thirdPersonDistRef.current = THREE.MathUtils.clamp(
-          thirdPersonDistRef.current + e.deltaY * 0.004,
+          thirdPersonDistRef.current + e.deltaY * 0.015,
           3.0,
           9.5
         );
+        return;
       }
+
+      // Immediately exit cinematic intro / guided tour or stand up on scroll
+      if (mode === 'cinematic') {
+        if (store.guidedTourActive) {
+          store.setGuidedTourActive(false);
+        }
+        introDoneRef.current = true;
+        store.setCameraMode('first-person');
+      } else if (mode === 'seated') {
+        store.standUp();
+      }
+
+      // Smooth Scroll-to-Walk forward/backward impulse
+      walkTargetRef.current = null;
+      const impulse = THREE.MathUtils.clamp(-e.deltaY * 0.025, -4.8, 4.8);
+      scrollVelocityRef.current = THREE.MathUtils.clamp(
+        scrollVelocityRef.current + impulse,
+        -7.5,
+        7.5
+      );
     };
 
     window.addEventListener('keydown', onKeyDown);
@@ -463,7 +591,7 @@ export const NavigationController: React.FC = () => {
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     dom.addEventListener('dblclick', onDoubleClick);
-    dom.addEventListener('wheel', onWheel, { passive: true });
+    dom.addEventListener('wheel', onWheel, { passive: false });
 
     return () => {
       window.removeEventListener('keydown', onKeyDown);
@@ -475,14 +603,16 @@ export const NavigationController: React.FC = () => {
       dom.removeEventListener('dblclick', onDoubleClick);
       dom.removeEventListener('wheel', onWheel);
     };
-  }, [gl]);
+  }, [gl, camera, scene, tmpNormalMatrix, tmpWorldNormal]);
 
-  // Clear stuck keys when modal opens
+    // Clear stuck keys & active walk target when modal opens
   useEffect(() => {
     const unsub = useAppStore.subscribe((state, prev) => {
       if (state.selectedInteractive && !prev.selectedInteractive) {
         keysRef.current.clear();
         draggingRef.current = false;
+        walkTargetRef.current = null;
+        scrollVelocityRef.current = 0;
       }
     });
     return unsub;
@@ -691,7 +821,7 @@ export const NavigationController: React.FC = () => {
       return;
     }
 
-    // 6. First-Person & Third-Person Ground Locomotion (elevation-aware for stairs, ramps, road & Halo knoll)
+    // 6. First-Person & Third-Person Ground Locomotion (WASD + Scroll-to-Walk + Street-View Click-to-Walk)
     const yaw = yawRef.current;
     tmpForward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
     tmpRight.set(Math.cos(yaw), 0, -Math.sin(yaw));
@@ -699,17 +829,47 @@ export const NavigationController: React.FC = () => {
     tmpMove.addScaledVector(tmpForward, forwardInput);
     tmpMove.addScaledVector(tmpRight, rightInput);
 
-    const hasInput = tmpMove.lengthSq() > 1e-4;
-    if (hasInput) {
+    const hasKeyInput = tmpMove.lengthSq() > 1e-4;
+    if (hasKeyInput) {
+      walkTargetRef.current = null;
+      scrollVelocityRef.current = 0;
+    }
+
+    // Apply Scroll-to-Walk smooth velocity
+    let moveSpeed = isSprinting ? SPRINT_SPEED : WALK_SPEED;
+    let isAutoWalking = false;
+
+    if (!hasKeyInput && !modalOpen && Math.abs(scrollVelocityRef.current) > 0.03) {
+      tmpMove.copy(tmpForward).multiplyScalar(Math.sign(scrollVelocityRef.current));
+      moveSpeed = Math.abs(scrollVelocityRef.current);
+      scrollVelocityRef.current *= Math.exp(-delta * 6.0);
+      if (Math.abs(scrollVelocityRef.current) < 0.03) {
+        scrollVelocityRef.current = 0;
+      }
+    } else if (!hasKeyInput && !modalOpen && walkTargetRef.current) {
+      const dx = walkTargetRef.current.x - playerPosRef.current.x;
+      const dz = walkTargetRef.current.z - playerPosRef.current.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.45) {
+        walkTargetRef.current = null;
+      } else {
+        tmpMove.set(dx / dist, 0, dz / dist);
+        // Ease down smoothly when approaching the click-to-walk target
+        moveSpeed = dist < 1.8 ? THREE.MathUtils.lerp(1.8, WALK_SPEED, dist / 1.8) : WALK_SPEED * 1.1;
+        isAutoWalking = true;
+      }
+    }
+
+    const hasMovement = tmpMove.lengthSq() > 1e-4;
+    if (hasMovement) {
       tmpMove.normalize();
-      const speed = isSprinting ? SPRINT_SPEED : WALK_SPEED;
       const curPos: Vec3 = [
         playerPosRef.current.x,
         groundYRef.current + EYE_HEIGHT,
         playerPosRef.current.z,
       ];
-      const nextX = curPos[0] + tmpMove.x * speed * delta;
-      const nextZ = curPos[2] + tmpMove.z * speed * delta;
+      const nextX = curPos[0] + tmpMove.x * moveSpeed * delta;
+      const nextZ = curPos[2] + tmpMove.z * moveSpeed * delta;
       const nextGroundY = getGroundHeightAt(nextX, nextZ);
       const nextPos: Vec3 = [nextX, nextGroundY + EYE_HEIGHT, nextZ];
 
@@ -722,6 +882,19 @@ export const NavigationController: React.FC = () => {
         1 - Math.exp(-delta * 14)
       );
       playerPosRef.current.set(resolved[0], groundYRef.current + EYE_HEIGHT, resolved[2]);
+
+      // Stop click-to-walk cleanly if blocked by a collider
+      if (isAutoWalking) {
+        if (movedDist < 0.004) {
+          walkStuckTimeRef.current += delta;
+          if (walkStuckTimeRef.current > 0.25) {
+            walkTargetRef.current = null;
+            walkStuckTimeRef.current = 0;
+          }
+        } else {
+          walkStuckTimeRef.current = 0;
+        }
+      }
 
       const normalizedSpeed = Math.min(1.4, movedDist / Math.max(WALK_SPEED * delta, 1e-4));
       avatarSpeedRef.current = THREE.MathUtils.lerp(avatarSpeedRef.current, normalizedSpeed, 1 - Math.exp(-delta * 12));
@@ -742,6 +915,34 @@ export const NavigationController: React.FC = () => {
       );
       playerPosRef.current.y = groundYRef.current + EYE_HEIGHT;
       avatarSpeedRef.current = THREE.MathUtils.lerp(avatarSpeedRef.current, 0, 1 - Math.exp(-delta * 10));
+    }
+
+    // Animate Street-View ground ring marker
+    const ringTargetOpacity = walkTargetRef.current ? 1 : 0;
+    walkRingOpacityRef.current = THREE.MathUtils.lerp(
+      walkRingOpacityRef.current,
+      ringTargetOpacity,
+      1 - Math.exp(-delta * 12)
+    );
+    if (walkRingGroupRef.current) {
+      walkRingGroupRef.current.visible = walkRingOpacityRef.current > 0.02;
+      if (walkTargetRef.current) {
+        walkRingGroupRef.current.position.set(
+          walkTargetRef.current.x,
+          walkTargetRef.current.y + 0.045,
+          walkTargetRef.current.z
+        );
+      }
+      const pulse = 1 + Math.sin(state.clock.elapsedTime * 5.2) * 0.1;
+      if (walkRingOuterRef.current) {
+        walkRingOuterRef.current.scale.setScalar(pulse);
+        const mat = walkRingOuterRef.current.material as THREE.MeshBasicMaterial;
+        mat.opacity = walkRingOpacityRef.current * 0.85;
+      }
+      if (walkRingInnerRef.current) {
+        const mat = walkRingInnerRef.current.material as THREE.MeshBasicMaterial;
+        mat.opacity = walkRingOpacityRef.current * 0.42;
+      }
     }
 
     if (mode === 'first-person') {
@@ -808,6 +1009,30 @@ export const NavigationController: React.FC = () => {
           seated={cameraMode === 'seated'}
           visible={showAvatar}
         />
+      </group>
+
+      {/* Street-View style Click-to-Walk ground target ring */}
+      <group ref={walkRingGroupRef} name="walk-target-ring" visible={false}>
+        <mesh ref={walkRingOuterRef} rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[0.36, 0.46, 32]} />
+          <meshBasicMaterial
+            color="#4285F4"
+            transparent
+            opacity={0}
+            depthWrite={false}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+        <mesh ref={walkRingInnerRef} rotation={[-Math.PI / 2, 0, 0]}>
+          <circleGeometry args={[0.34, 32]} />
+          <meshBasicMaterial
+            color="#ffffff"
+            transparent
+            opacity={0}
+            depthWrite={false}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
       </group>
 
       {/* Architectural Inspection OrbitControls */}
