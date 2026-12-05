@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo } from 'react';
+import { PODIUM_ELEVATION } from '../../config/worldLayout';
 import {
   createOakWoodMaterial,
   createTerrazzoMaterial,
@@ -10,62 +11,68 @@ import { CafeZone } from './CafeZone';
 import { HuddleAndPopupZones } from './HuddleAndPopupZones';
 import { MuralsDiscoveryAndEggs } from './MuralsDiscoveryAndEggs';
 
-const FLOOR_Y = 0.04;
+const P = PODIUM_ELEVATION;
+const LOCAL_FLOOR_Y = 0.015;
 
 /**
- * Interior AABB colliders strictly aligned with interior partitions, display tables,
- * espresso counter, stage, and kiosks—leaving wide walkable doorways, all teleport
- * points, and all SEAT_POINTS completely unobstructed.
+ * v2 Interior AABB colliders in WORLD coordinates (sitting at Y = PODIUM_ELEVATION = 1.8m).
+ * Aligned strictly to the 4 side-by-side storefronts (Google Store, Pop-Up Shop, The Huddle,
+ * Café @ Mountain View + Elevated Patio), leaving all 4 exterior doors at z = -4,
+ * internal 5m passages (z = -14..-9), teleport points, and SEAT_POINTS completely clear.
  */
 const INTERIOR_COLLIDERS: ColliderBox[] = [
-  // Interior partition walls (leaving wide 6m–10m doorways)
-  { id: 'int-wall-store-north', min: [-32, 0, -14.1], max: [-18, 5.5, -13.7], tag: 'wall' },
-  { id: 'int-wall-cafe-north', min: [14, 0, -14.1], max: [30, 5.5, -13.7], tag: 'wall' },
-  { id: 'int-wall-huddle-west', min: [-18.1, 0, -30], max: [-17.7, 5.5, -14], tag: 'wall' },
-  { id: 'int-wall-huddle-north', min: [-18, 0, -30], max: [14, 5.5, -29.3], tag: 'wall' },
-  { id: 'int-wall-huddle-east', min: [13.7, 0, -30], max: [14.1, 5.5, -17.5], tag: 'wall' },
-  { id: 'int-wall-popup-east', min: [29.7, 0, 10], max: [30.1, 5.5, 22], tag: 'wall' },
-  { id: 'int-wall-lobby-mural', min: [-14, 0, 11.3], max: [-9, 4.5, 11.7], tag: 'wall' },
+  // Continuous north back wall & outer west/east enclosure walls
+  { id: 'int-wall-north', min: [-38, P, -24.15], max: [38, P + 5.5, -23.7], tag: 'wall' },
+  { id: 'int-wall-store-west', min: [-38.15, P, -24], max: [-37.7, P + 5.5, -4], tag: 'wall' },
+  { id: 'int-wall-cafe-east-n', min: [37.7, P, -24], max: [38.15, P + 5.5, -10], tag: 'wall' },
+
+  // Storefront partition dividers (leaving wide 5m internal doorways at z = -14..-9)
+  { id: 'int-div-store-popup-n', min: [-14.15, P, -24], max: [-13.85, P + 5.2, -14], tag: 'wall' },
+  { id: 'int-div-store-popup-s', min: [-14.15, P, -9], max: [-13.85, P + 5.2, -4.2], tag: 'wall' },
+  { id: 'int-div-popup-huddle-n', min: [-2.15, P, -24], max: [-1.85, P + 5.2, -14], tag: 'wall' },
+  { id: 'int-div-popup-huddle-s', min: [-2.15, P, -9], max: [-1.85, P + 5.2, -4.2], tag: 'wall' },
+  { id: 'int-div-huddle-cafe-n', min: [13.85, P, -24], max: [14.15, P + 5.2, -14], tag: 'wall' },
+  { id: 'int-div-huddle-cafe-s', min: [13.85, P, -9], max: [14.15, P + 5.2, -4.2], tag: 'wall' },
 
   // Google Store fixtures
-  { id: 'int-store-spine', min: [-31.0, 0, -11.5], max: [-28.2, 3.5, 9.5], tag: 'furniture' },
-  { id: 'int-store-checkout', min: [-18.7, 0, -12.7], max: [-12.3, 1.3, -11.3], tag: 'furniture' },
-  { id: 'int-store-table-pixel', min: [-21.2, 0, 3.3], max: [-18.8, 1.4, 4.7], tag: 'furniture' },
-  { id: 'int-store-table-watch', min: [-21.2, 0, -2.7], max: [-18.8, 1.4, -1.3], tag: 'furniture' },
-  { id: 'int-store-table-buds', min: [-21.2, 0, -8.7], max: [-18.8, 1.4, -7.3], tag: 'furniture' },
-  { id: 'int-store-pedestal-nest', min: [-27.1, 0, -7.1], max: [-25.9, 1.5, -5.9], tag: 'furniture' },
-  { id: 'int-store-pedestal-hub', min: [-27.1, 0, -0.1], max: [-25.9, 1.5, 1.1], tag: 'furniture' },
-  { id: 'int-store-merch-rack', min: [-27.4, 0, 6.4], max: [-25.6, 2.0, 7.6], tag: 'furniture' },
+  { id: 'int-store-spine', min: [-37.0, P, -22.5], max: [-34.2, P + 3.5, -5.5], tag: 'furniture' },
+  { id: 'int-store-checkout', min: [-26.7, P, -22.9], max: [-20.3, P + 1.3, -21.5], tag: 'furniture' },
+  { id: 'int-store-table-pixel', min: [-19.7, P, -10.2], max: [-17.3, P + 1.4, -8.8], tag: 'furniture' },
+  { id: 'int-store-table-watch', min: [-19.7, P, -15.2], max: [-17.3, P + 1.4, -13.8], tag: 'furniture' },
+  { id: 'int-store-table-buds', min: [-19.7, P, -20.2], max: [-17.3, P + 1.4, -18.8], tag: 'furniture' },
+  { id: 'int-store-pedestal-nest', min: [-30.1, P, -19.6], max: [-28.9, P + 1.5, -18.4], tag: 'furniture' },
+  { id: 'int-store-pedestal-hub', min: [-30.1, P, -14.1], max: [-28.9, P + 1.5, -12.9], tag: 'furniture' },
+  { id: 'int-store-merch-rack', min: [-30.4, P, -8.6], max: [-28.6, P + 2.0, -7.4], tag: 'furniture' },
 
-  // Café @ Mountain View espresso bar & backsplash
-  { id: 'int-cafe-counter', min: [23.9, 0, -10.6], max: [25.3, 1.6, 0.2], tag: 'furniture' },
-  { id: 'int-cafe-backsplash', min: [28.2, 0, -11.0], max: [28.7, 4.4, 0.6], tag: 'wall' },
+  // Pop-Up Shop fixtures
+  { id: 'int-popup-island', min: [-9.8, P, -16.6], max: [-6.2, P + 1.4, -15.0], tag: 'furniture' },
+  { id: 'int-popup-booth-w', min: [-13.6, P, -21.9], max: [-12.7, P + 2.8, -14.5], tag: 'furniture' },
+  { id: 'int-popup-booth-e', min: [-3.3, P, -21.9], max: [-2.4, P + 2.8, -14.5], tag: 'furniture' },
 
   // The Huddle stage
-  { id: 'int-huddle-stage', min: [-7.7, 0, -29.3], max: [3.7, 0.8, -25.5], tag: 'furniture' },
+  { id: 'int-huddle-stage', min: [0.7, P, -23.3], max: [11.3, P + 0.8, -19.5], tag: 'furniture' },
 
-  // Pop-Up Shop central island & booths
-  { id: 'int-popup-island', min: [21.9, 0, 15.2], max: [25.3, 1.4, 16.8], tag: 'furniture' },
-  { id: 'int-popup-booth-n', min: [20.5, 0, 10.4], max: [27.9, 2.8, 11.3], tag: 'furniture' },
-  { id: 'int-popup-booth-s', min: [20.5, 0, 20.7], max: [27.9, 2.8, 21.6], tag: 'furniture' },
+  // Café @ Mountain View espresso bar & backsplash
+  { id: 'int-cafe-counter', min: [32.1, P, -20.9], max: [33.5, P + 1.6, -10.1], tag: 'furniture' },
+  { id: 'int-cafe-backsplash', min: [36.0, P, -21.2], max: [36.5, P + 4.4, -9.8], tag: 'wall' },
 
-  // Discovery kiosks in central lobby
-  { id: 'int-kiosk-timeline', min: [-7.1, 0, 13.9], max: [-5.7, 2.1, 15.1], tag: 'furniture' },
-  { id: 'int-kiosk-doodles', min: [5.7, 0, 13.9], max: [7.1, 2.1, 15.1], tag: 'furniture' },
-  { id: 'int-kiosk-dino', min: [-7.0, 0, 4.6], max: [-5.8, 2.1, 5.8], tag: 'furniture' },
-  { id: 'int-kiosk-gemini', min: [-0.65, 0, 6.15], max: [0.65, 2.2, 7.45], tag: 'furniture' },
-  { id: 'int-kiosk-android', min: [5.8, 0, 4.6], max: [7.0, 2.1, 5.8], tag: 'furniture' },
+  // Discovery kiosks on covered promenade & Pop-Up alcove
+  { id: 'int-kiosk-timeline', min: [-16.2, P, -0.4], max: [-14.8, P + 2.1, 0.8], tag: 'furniture' },
+  { id: 'int-kiosk-doodles', min: [13.1, P, -0.4], max: [14.5, P + 2.1, 0.8], tag: 'furniture' },
+  { id: 'int-kiosk-dino', min: [-12.4, P, -6.8], max: [-11.2, P + 2.1, -5.6], tag: 'furniture' },
+  { id: 'int-kiosk-gemini', min: [-1.65, P, -1.45], max: [-0.35, P + 2.2, -0.15], tag: 'furniture' },
+  { id: 'int-kiosk-android', min: [-33.1, P, -0.4], max: [-31.9, P + 2.1, 0.8], tag: 'furniture' },
 ];
 
 /**
- * Top-level Interiors Group for the Google Visitor Experience at Gradient Canopy.
- * Composes seamless terrazzo/oak flooring, architectural partition walls,
- * Google Store, Café @ Mountain View + Outdoor Patio, The Huddle, Pop-Up Shop,
- * 4 indoor Artist-in-Residence murals, 5 Google Discovery kiosks, and 3 Easter eggs.
+ * Top-level v2 Interiors Group for the Google Visitor Experience at Gradient Canopy.
+ * Elevated cleanly on the +1.80m architectural podium (`PODIUM_ELEVATION`), hosting
+ * 4 separate side-by-side storefronts (Google Store, Pop-Up Shop, The Huddle,
+ * Café @ Mountain View + Elevated Patio) along `z = -4` with zero generic lobby.
  */
 export const InteriorsGroup: React.FC = () => {
-  const terrazzoMat = useMemo(() => createTerrazzoMaterial(14, 10), []);
-  const oakMat = useMemo(() => createOakWoodMaterial(3, 1), []);
+  const terrazzoMat = useMemo(() => createTerrazzoMaterial(18, 6), []);
+  const oakMat = useMemo(() => createOakWoodMaterial(6, 1), []);
 
   useEffect(() => {
     registerColliders(INTERIOR_COLLIDERS);
@@ -75,109 +82,75 @@ export const InteriorsGroup: React.FC = () => {
   }, []);
 
   return (
-    <group name="interiors-group">
+    <group name="interiors-group" position={[0, PODIUM_ELEVATION, 0]}>
       {/* ================================================================= */}
-      {/* SEAMLESS CONTINUOUS INTERIOR TERRAZZO FLOORING (non-overlapping)  */}
+      {/* CONTINUOUS ELEVATED INTERIOR TERRAZZO FLOOR (x: -38..38, z: -24..-4) */}
       {/* ================================================================= */}
       <group name="interior-flooring">
-        {/* The Huddle footprint (x: -18..14, z: -30..-14) */}
         <mesh
-          position={[-2, FLOOR_Y, -22]}
+          position={[0, LOCAL_FLOOR_Y, -14]}
           rotation={[-Math.PI / 2, 0, 0]}
           material={terrazzoMat}
           receiveShadow
         >
-          <planeGeometry args={[32, 16]} />
+          <planeGeometry args={[76, 20]} />
         </mesh>
 
-        {/* Main central strip: Google Store + Central Atrium + Café (x: -32..30, z: -14..10) */}
+        {/* Warm oak internal circulation runner linking all 4 storefronts along z = -11.5 */}
         <mesh
-          position={[-1, FLOOR_Y, -2]}
+          position={[0, LOCAL_FLOOR_Y + 0.005, -11.5]}
           rotation={[-Math.PI / 2, 0, 0]}
-          material={terrazzoMat}
+          material={oakMat}
           receiveShadow
         >
-          <planeGeometry args={[62, 24]} />
-        </mesh>
-
-        {/* Google Store south extension (x: -32..-14, z: 10..12) */}
-        <mesh
-          position={[-23, FLOOR_Y, 11]}
-          rotation={[-Math.PI / 2, 0, 0]}
-          material={terrazzoMat}
-          receiveShadow
-        >
-          <planeGeometry args={[18, 2]} />
-        </mesh>
-
-        {/* Visitor Entrance Lobby + Pop-Up Shop (x: -14..30, z: 10..22) */}
-        <mesh
-          position={[8, FLOOR_Y, 16]}
-          rotation={[-Math.PI / 2, 0, 0]}
-          material={terrazzoMat}
-          receiveShadow
-        >
-          <planeGeometry args={[44, 12]} />
-        </mesh>
-
-        {/* Warm Oak Wayfinding Floor Inlays connecting Entrance to every zone */}
-        <mesh position={[0, FLOOR_Y + 0.005, 3]} rotation={[-Math.PI / 2, 0, 0]} material={oakMat} receiveShadow>
-          <planeGeometry args={[2.6, 34]} />
-        </mesh>
-        <mesh position={[0, FLOOR_Y + 0.005, 1.2]} rotation={[-Math.PI / 2, 0, 0]} material={oakMat} receiveShadow>
-          <planeGeometry args={[18, 2.2]} />
+          <planeGeometry args={[72, 2.2]} />
         </mesh>
       </group>
 
       {/* ================================================================= */}
-      {/* ARCHITECTURAL INTERIOR PARTITION WALLS (wide walkable doorways)   */}
+      {/* INTERIOR PARTITION & BACK WALLS (leaving doors & passages open)   */}
       {/* ================================================================= */}
       <group name="interior-partition-walls">
-        {/* Google Store north wall */}
-        <mesh position={[-25, FLOOR_Y + 2.6, -13.9]} castShadow receiveShadow>
-          <boxGeometry args={[14, 5.2, 0.28]} />
+        {/* Continuous north back wall separating public wing from private office core */}
+        <mesh position={[0, LOCAL_FLOOR_Y + 2.6, -23.9]} castShadow receiveShadow>
+          <boxGeometry args={[76, 5.2, 0.28]} />
           <meshStandardMaterial color="#f0ede6" roughness={0.65} />
         </mesh>
 
-        {/* Café north feature wall (hosts Farm to Table Roadtrip mural) */}
-        <mesh position={[22, FLOOR_Y + 2.6, -13.9]} castShadow receiveShadow>
-          <boxGeometry args={[16, 5.2, 0.28]} />
+        {/* Google Store west enclosure wall */}
+        <mesh position={[-37.9, LOCAL_FLOOR_Y + 2.6, -14]} castShadow receiveShadow>
+          <boxGeometry args={[0.28, 5.2, 20]} />
           <meshStandardMaterial color="#f0ede6" roughness={0.65} />
         </mesh>
 
-        {/* The Huddle west acoustic backing wall (hosts The Optimist mural) */}
-        <mesh position={[-17.9, FLOOR_Y + 2.6, -22]} castShadow receiveShadow>
-          <boxGeometry args={[0.28, 5.2, 16]} />
-          <meshStandardMaterial color="#ede9e0" roughness={0.7} />
-        </mesh>
-
-        {/* The Huddle partial east wall (leaves wide open walkway to Café/atrium) */}
-        <mesh position={[13.9, FLOOR_Y + 2.6, -23.8]} castShadow receiveShadow>
-          <boxGeometry args={[0.28, 5.2, 12.4]} />
-          <meshStandardMaterial color="#ede9e0" roughness={0.7} />
-        </mesh>
-
-        {/* Pop-Up Shop east gallery wall (hosts Bay Area Woven Abstractions mural) */}
-        <mesh position={[29.9, FLOOR_Y + 2.6, 16]} castShadow receiveShadow>
-          <boxGeometry args={[0.28, 5.2, 12]} />
-          <meshStandardMaterial color="#f2efe8" roughness={0.65} />
-        </mesh>
-
-        {/* Lobby / Store threshold feature wall (hosts Regional Stories mural) */}
-        <mesh position={[-11.5, FLOOR_Y + 2.2, 11.5]} castShadow receiveShadow>
-          <boxGeometry args={[5.0, 4.4, 0.28]} />
+        {/* Café east enclosure wall (north portion; south z=-10..-4 opens onto East Patio) */}
+        <mesh position={[37.9, LOCAL_FLOOR_Y + 2.6, -17]} castShadow receiveShadow>
+          <boxGeometry args={[0.28, 5.2, 14]} />
           <meshStandardMaterial color="#f0ede6" roughness={0.65} />
         </mesh>
+
+        {/* Storefront dividers at x = -14, x = -2, x = +14 (open 5m doorways at z = -14..-9) */}
+        {[-14, -2, 14].map((dx) => (
+          <group key={dx}>
+            <mesh position={[dx, LOCAL_FLOOR_Y + 2.6, -19]} castShadow receiveShadow>
+              <boxGeometry args={[0.26, 5.2, 10]} />
+              <meshStandardMaterial color="#ede9e0" roughness={0.68} />
+            </mesh>
+            <mesh position={[dx, LOCAL_FLOOR_Y + 2.6, -6.5]} castShadow receiveShadow>
+              <boxGeometry args={[0.26, 5.2, 5]} />
+              <meshStandardMaterial color="#ede9e0" roughness={0.68} />
+            </mesh>
+          </group>
+        ))}
       </group>
 
       {/* Subtle Warm Architectural Interior Fill Lights */}
-      <pointLight position={[-20, 5.6, -1]} intensity={14} distance={28} decay={2} color="#fff4e0" />
-      <pointLight position={[20, 5.6, -3]} intensity={14} distance={28} decay={2} color="#ffefd4" />
-      <pointLight position={[-2, 5.8, -22]} intensity={12} distance={26} decay={2} color="#f5f0e8" />
-      <pointLight position={[23, 5.2, 16]} intensity={10} distance={20} decay={2} color="#fff5e6" />
-      <pointLight position={[0, 6.0, 10]} intensity={12} distance={24} decay={2} color="#fffaf0" />
+      <pointLight position={[-25, 5.4, -14]} intensity={14} distance={26} decay={2} color="#fff4e0" />
+      <pointLight position={[-8, 5.2, -14]} intensity={10} distance={20} decay={2} color="#fff5e6" />
+      <pointLight position={[6, 5.4, -14]} intensity={12} distance={24} decay={2} color="#f5f0e8" />
+      <pointLight position={[26, 5.4, -14]} intensity={14} distance={26} decay={2} color="#ffefd4" />
 
-      {/* Zone Modules */}
+      {/* v2 Storefront Modules */}
       <GoogleStoreZone />
       <CafeZone />
       <HuddleAndPopupZones />

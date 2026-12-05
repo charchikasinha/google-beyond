@@ -1,10 +1,13 @@
 import * as THREE from 'three';
+import { PODIUM_ELEVATION } from '../../config/worldLayout';
 import { InteractiveTarget } from '../../types/world';
 
+const P = PODIUM_ELEVATION;
+
 /**
- * Interactive targets for all interior zones, Google Store products, Café menu,
- * The Huddle, Pop-Up Shop, 4 indoor Artist-in-Residence murals, 5 Google Discovery
- * kiosks, and 3 hidden indoor Easter eggs.
+ * Interactive targets for all v2 elevated (+1.8m) interior zones, Google Store
+ * products, Café menu, The Huddle, Pop-Up Shop, 4 indoor Artist-in-Residence
+ * murals, 5 Google Discovery kiosks, and 3 hidden indoor Easter eggs.
  */
 
 export const STORE_PRODUCTS: Record<string, InteractiveTarget> = {
@@ -16,7 +19,7 @@ export const STORE_PRODUCTS: Record<string, InteractiveTarget> = {
     description:
       'Featuring the signature sculpted horizontal camera visor, 6.3-inch Super Actua LTPO OLED display reaching 3,000 nits, Google Tensor G4, and a triple Pro camera system with 5x optical telephoto.',
     zone: 'store',
-    position: [-20, 1.3, 4],
+    position: [-18.5, P + 1.3, -9.5],
     price: '$999 (128 GB)',
     accentColor: '#4285F4',
     specs: {
@@ -39,7 +42,7 @@ export const STORE_PRODUCTS: Record<string, InteractiveTarget> = {
     description:
       'Domed 3D Actua circular glass display with 2,000 nits peak brightness, 16% smaller bezels, advanced running readiness, Cardio Load tracking, and Loss of Pulse detection.',
     zone: 'store',
-    position: [-20, 1.3, -2],
+    position: [-18.5, P + 1.3, -14.5],
     price: '$349 (41 mm) / $399 (45 mm)',
     accentColor: '#34A853',
     specs: {
@@ -61,7 +64,7 @@ export const STORE_PRODUCTS: Record<string, InteractiveTarget> = {
     description:
       '27% smaller and lighter with a twist-to-adjust stabilizer wing, custom Google Tensor A1 audio chip, and Silent Seal 2.0 Active Noise Cancellation.',
     zone: 'store',
-    position: [-20, 1.3, -8],
+    position: [-18.5, P + 1.3, -19.5],
     price: '$229',
     accentColor: '#FBBC04',
     specs: {
@@ -82,7 +85,7 @@ export const STORE_PRODUCTS: Record<string, InteractiveTarget> = {
     description:
       'A sleek, floating crystal-domed smart thermostat featuring Soli presence radar, Adaptive Eco scheduling, System Health Monitor, and a bundled Nest Temperature Sensor (2nd gen).',
     zone: 'store',
-    position: [-26.5, 1.3, -6.5],
+    position: [-29.5, P + 1.3, -19.0],
     price: '$279',
     accentColor: '#EA4335',
     specs: {
@@ -103,7 +106,7 @@ export const STORE_PRODUCTS: Record<string, InteractiveTarget> = {
     description:
       '7-inch floating touchscreen smart display mounted on a soft recycled-fabric speaker base, offering Matter/Thread smart home control and contactless Sleep Sensing via Soli.',
     zone: 'store',
-    position: [-26.5, 1.3, 0.5],
+    position: [-29.5, P + 1.3, -13.5],
     price: '$99',
     accentColor: '#4285F4',
     specs: {
@@ -124,7 +127,7 @@ export const STORE_PRODUCTS: Record<string, InteractiveTarget> = {
     description:
       'Curated apparel and keepsakes exclusive to the Google Visitor Experience in Mountain View, including Gradient Canopy graphic tees, primary-color totes, Noogler caps, and ceramic campus mugs.',
     zone: 'store',
-    position: [-26.5, 1.4, 7],
+    position: [-29.5, P + 1.4, -8.0],
     price: '$16 – $58',
     accentColor: '#34A853',
     specs: {
@@ -147,7 +150,7 @@ export const CAFE_MENU_TARGET: InteractiveTarget = {
   description:
     "Google's first public dining venue—serving locally sourced Bay Area produce, Acme Bread levain, craft espresso specials, and house-baked pastries with reusable dishware and zero-waste stewardship.",
   zone: 'cafe',
-  position: [26.8, 2.3, -5],
+  position: [35.9, P + 2.75, -15.5],
   accentColor: '#FBBC04',
   menuItems: [
     {
@@ -213,11 +216,11 @@ export const HUDDLE_STAGE_TARGET: InteractiveTarget = {
   description:
     'Designed by OFFICEUNTITLED as a warm, modular gathering hub featuring acoustic oak slats, flexible tiered seating, and a panoramic 4K LED display. Reservable free of charge by Mountain View community organizations.',
   zone: 'huddle',
-  position: [-2, 2.6, -28.8],
+  position: [6, P + 2.65, -23.2],
   accentColor: '#4285F4',
   specs: {
-    Capacity: '50–80 seated (spills into atrium for larger talks)',
-    AV: '4.8 m × 2.7 m 4K LED presentation wall & acoustic oak slats',
+    Capacity: '50–80 seated (spills onto promenade for larger talks)',
+    AV: '5.5 m × 2.8 m 4K LED presentation wall & acoustic oak slats',
     Access: 'Free public programming & local nonprofit reservations',
   },
   facts: [
@@ -234,7 +237,7 @@ export const POPUP_SHOP_TARGET: InteractiveTarget = {
   description:
     'A dedicated zero-barrier retail gallery curated in partnership with MOMENT by San José Made, spotlighting independent Silicon Valley ceramicists, illustrators, textile makers, and small-batch food artisans.',
   zone: 'popup',
-  position: [23.5, 1.5, 16],
+  position: [-8, P + 1.5, -15.8],
   accentColor: '#EA4335',
   specs: {
     Curator: 'MOMENT by San José Made',
@@ -243,7 +246,7 @@ export const POPUP_SHOP_TARGET: InteractiveTarget = {
   },
   facts: [
     '100% of featured goods come from independent Bay Area and Mountain View makers.',
-    'Look for Miguel Arzabe’s "Bay Area Woven Abstractions" mural on the east gallery wall.',
+    'Look for Miguel Arzabe’s "Bay Area Woven Abstractions" mural on the north gallery wall.',
   ],
 };
 
@@ -258,7 +261,7 @@ export const INDOOR_MURALS: Record<string, InteractiveTarget> = {
     description:
       'A vibrant, sweeping illustrative mural celebrating California agriculture, coastal orchards, native flora, and the Bay Area food ecosystems that supply Café @ Mountain View.',
     zone: 'cafe',
-    position: [17, 2.4, -13.5],
+    position: [24, P + 2.5, -23.65],
     accentColor: '#34A853',
     facts: [
       'Commissioned through the Google Artist in Residence program for the opening of Gradient Canopy.',
@@ -275,7 +278,7 @@ export const INDOOR_MURALS: Record<string, InteractiveTarget> = {
     description:
       'Crisp architectural geometric linework layered gently over organic watercolor-like botanical forms in warm terracotta, deep indigo, and coastal sage—symbolizing community optimism and collaboration.',
     zone: 'huddle',
-    position: [-17.4, 2.4, -22],
+    position: [-1.65, P + 2.5, -18.5],
     accentColor: '#EA4335',
     facts: [
       'San Francisco-based artist Kelly Ording blends hand-drawn geometry with organic natural pigments.',
@@ -292,7 +295,7 @@ export const INDOOR_MURALS: Record<string, InteractiveTarget> = {
     description:
       'An energetic, colorful woven geometric composition translating traditional Andean weaving motifs and contemporary Bay Area cultural vibrancy into an interlocking architectural tapestry.',
     zone: 'popup',
-    position: [29.4, 2.3, 16],
+    position: [-8, P + 2.5, -23.65],
     accentColor: '#FBBC04',
     facts: [
       'Oakland-based artist Miguel Arzabe creates intricate hand-woven visual rhythms celebrating multicultural identity.',
@@ -302,16 +305,16 @@ export const INDOOR_MURALS: Record<string, InteractiveTarget> = {
     id: 'mural-regional-stories',
     category: 'artwork',
     title: 'Regional Stories',
-    subtitle: 'Google Artist in Residence · Visitor Lobby',
+    subtitle: 'Google Artist in Residence · Google Store',
     artist: 'Angelica Trimble-Yanu',
     year: '2023',
     description:
       'A contemporary textile-inspired narrative mural grounded in local Silicon Valley ecology, indigenous storytelling traditions, and enduring community kinship.',
-    zone: 'entrance',
-    position: [-11.5, 2.4, 11.4],
+    zone: 'store',
+    position: [-16.8, P + 2.5, -23.65],
     accentColor: '#4285F4',
     facts: [
-      'Welcomes visitors at the threshold between the sunlit Visitor Lobby, Google Store, and The Huddle.',
+      'Celebrates local Bayshore ecology and regional storytelling inside Gradient Canopy.',
     ],
   },
 };
@@ -325,7 +328,7 @@ export const DISCOVERY_KIOSKS: Record<string, InteractiveTarget> = {
     description:
       'Trace the journey from a Menlo Park garage and PageRank in 1998 to Android, Chrome, Maps, Tensor, Gemini AI, and the opening of Gradient Canopy in Mountain View.',
     zone: 'entrance',
-    position: [-6.4, 1.5, 14.5],
+    position: [-15.5, P + 1.5, 0.2],
     accentColor: '#4285F4',
     facts: [
       'Interactive virtual exhibit—distinct from the physical campus architecture.',
@@ -339,7 +342,7 @@ export const DISCOVERY_KIOSKS: Record<string, InteractiveTarget> = {
     description:
       'Browse beloved Google Doodles celebrating inventors, artists, global holidays, and playful playable mini-experiences crafted by the Doodle team.',
     zone: 'entrance',
-    position: [6.4, 1.5, 14.5],
+    position: [13.8, P + 1.5, 0.2],
     accentColor: '#EA4335',
     facts: [
       'Over 5,000 Doodles have appeared on the Google homepage since the first Burning Man stick figure in 1998.',
@@ -352,8 +355,8 @@ export const DISCOVERY_KIOSKS: Record<string, InteractiveTarget> = {
     subtitle: 'Virtual Discovery Experience · Playable Mini-Game',
     description:
       'Step up to the retro-modern arcade cabinet and play the iconic Chrome T-Rex Runner right inside the Visitor Experience!',
-    zone: 'entrance',
-    position: [-6.4, 1.4, 5.2],
+    zone: 'popup',
+    position: [-11.8, P + 1.4, -6.2],
     accentColor: '#34A853',
     facts: [
       'Created in 2014 by Chrome UX designers Sebastien Gabriel, Alan Bettes, and Edward Jung.',
@@ -367,10 +370,10 @@ export const DISCOVERY_KIOSKS: Record<string, InteractiveTarget> = {
     description:
       'Explore simulated multimodal Gemini prompts—from planning a Mountain View art walk to explaining Gradient Canopy’s dragonscale solar engineering.',
     zone: 'entrance',
-    position: [0, 1.5, 6.8],
+    position: [-1.0, P + 1.5, -0.8],
     accentColor: '#4285F4',
     facts: [
-      'Represented by a glowing floating four-point Gemini prism in the sunlit central atrium.',
+      'Represented by a glowing floating four-point Gemini prism on the elevated covered promenade.',
     ],
   },
   'android-mascot': {
@@ -381,7 +384,7 @@ export const DISCOVERY_KIOSKS: Record<string, InteractiveTarget> = {
     description:
       'Customize the iconic 3D Android Bugdroid mascot and revisit the sweet history of Android releases from Cupcake and KitKat to Upside Down Cake.',
     zone: 'entrance',
-    position: [6.4, 1.4, 5.2],
+    position: [-32.5, P + 1.4, 0.2],
     accentColor: '#34A853',
     facts: [
       'Designed by Irina Blok in 2007 and refreshed as a lively 3D Bot in 2023.',
@@ -398,7 +401,7 @@ export const INDOOR_EASTER_EGGS: InteractiveTarget[] = [
     description:
       'You spotted a Google-colored Easter egg tucked along the curved oak spine of the Google Store!',
     zone: 'store',
-    position: [-30.2, 0.55, -11.6],
+    position: [-36.5, P + 0.55, -22.2],
     accentColor: '#4285F4',
   },
   {
@@ -407,9 +410,9 @@ export const INDOOR_EASTER_EGGS: InteractiveTarget[] = [
     title: 'Barista’s Secret Egg',
     subtitle: 'Hidden Collectible (2 of 3 Indoors)',
     description:
-      'Hidden beside a sunlit planter on the Café @ Mountain View outdoor patio—good eye!',
+      'Hidden beside a sunlit planter on the Café @ Mountain View elevated outdoor patio—good eye!',
     zone: 'cafe',
-    position: [42.2, 0.65, 11.4],
+    position: [44.0, P + 0.55, -14.2],
     accentColor: '#FBBC04',
   },
   {
@@ -420,7 +423,7 @@ export const INDOOR_EASTER_EGGS: InteractiveTarget[] = [
     description:
       'Tucked neatly near the oak acoustic slats in the northeast corner of The Huddle!',
     zone: 'huddle',
-    position: [11.8, 0.55, -28.2],
+    position: [12.5, P + 0.55, -22.4],
     accentColor: '#34A853',
   },
 ];
@@ -464,7 +467,6 @@ export function getMuralTexture(
 ): THREE.CanvasTexture {
   return makeCachedTexture(muralId, 1024, 512, (ctx, w, h) => {
     if (muralId === 'mural-farm-to-table') {
-      // Vibrant California landscape & agriculture illustration
       const sky = ctx.createLinearGradient(0, 0, 0, h * 0.58);
       sky.addColorStop(0, '#4285F4');
       sky.addColorStop(0.55, '#89C4F4');
@@ -472,13 +474,11 @@ export function getMuralTexture(
       ctx.fillStyle = sky;
       ctx.fillRect(0, 0, w, h);
 
-      // Golden California sun
       ctx.fillStyle = '#FBBC04';
       ctx.beginPath();
       ctx.arc(w * 0.78, h * 0.24, 64, 0, Math.PI * 2);
       ctx.fill();
 
-      // Rolling Santa Clara Valley hills
       const hills = [
         { y: 0.48, amp: 45, color: '#6FA86B' },
         { y: 0.62, amp: 36, color: '#34A853' },
@@ -499,7 +499,6 @@ export function getMuralTexture(
         ctx.fill();
       });
 
-      // Winding farm road & California poppies
       ctx.strokeStyle = '#F7F1E1';
       ctx.lineWidth = 18;
       ctx.beginPath();
@@ -507,7 +506,6 @@ export function getMuralTexture(
       ctx.bezierCurveTo(w * 0.35, h * 0.75, w * 0.55, h * 0.68, w * 0.72, h * 0.55);
       ctx.stroke();
 
-      // Citrus trees & poppies
       for (let i = 0; i < 16; i++) {
         const tx = 60 + i * 60;
         const ty = h * 0.58 + (i % 3) * 32;
@@ -522,11 +520,9 @@ export function getMuralTexture(
         ctx.fill();
       }
     } else if (muralId === 'mural-the-optimist') {
-      // Kelly Ording inspired: architectural geometric linework over watercolor botanicals
       ctx.fillStyle = '#F4EFE6';
       ctx.fillRect(0, 0, w, h);
 
-      // Soft watercolor blobs in terracotta, indigo, sage
       const washes = [
         { x: 220, y: 240, r: 190, c: 'rgba(214, 108, 76, 0.34)' },
         { x: 520, y: 260, r: 220, c: 'rgba(66, 98, 152, 0.28)' },
@@ -543,7 +539,6 @@ export function getMuralTexture(
         ctx.fill();
       });
 
-      // Crisp concentric arcs & geometric architectural lines
       ctx.strokeStyle = '#2B3A55';
       ctx.lineWidth = 3;
       for (let i = 1; i <= 7; i++) {
@@ -560,7 +555,6 @@ export function getMuralTexture(
         ctx.stroke();
       }
     } else if (muralId === 'mural-woven-abstractions') {
-      // Miguel Arzabe inspired: energetic colorful woven geometric tapestry
       ctx.fillStyle = '#1E2430';
       ctx.fillRect(0, 0, w, h);
 
@@ -575,7 +569,6 @@ export function getMuralTexture(
           } else {
             ctx.fillRect(col * cell + 5, row * cell + 2, cell - 10, cell - 4);
           }
-          // Subtle diagonal weave accent
           if ((row + col) % 4 === 0) {
             ctx.fillStyle = 'rgba(255,255,255,0.28)';
             ctx.beginPath();
@@ -588,18 +581,15 @@ export function getMuralTexture(
         }
       }
     } else {
-      // Angelica Trimble-Yanu inspired: Regional Stories textile & ecological narrative
       ctx.fillStyle = '#EFE6D5';
       ctx.fillRect(0, 0, w, h);
 
-      // Horizontal narrative bands
       const bands = ['#3D5A80', '#D97B48', '#4F7759', '#E0B15C'];
       bands.forEach((col, i) => {
         ctx.fillStyle = col;
         ctx.fillRect(0, 32 + i * 116, w, 86);
       });
 
-      // Diamond textile motifs & stylized oak leaves
       for (let i = 0; i < 12; i++) {
         const cx = 48 + i * 86;
         ctx.fillStyle = '#F7F2E8';
@@ -629,12 +619,10 @@ export function getCafeMenuBoardTexture(): THREE.CanvasTexture {
     ctx.fillStyle = '#1E2328';
     ctx.fillRect(0, 0, w, h);
 
-    // Warm brass border
     ctx.strokeStyle = '#D4B48C';
     ctx.lineWidth = 10;
     ctx.strokeRect(12, 12, w - 24, h - 24);
 
-    // Header
     ctx.fillStyle = '#FBBC04';
     ctx.font = 'bold 42px sans-serif';
     ctx.fillText('CAFÉ @ MOUNTAIN VIEW', 48, 76);
@@ -643,7 +631,6 @@ export function getCafeMenuBoardTexture(): THREE.CanvasTexture {
     ctx.font = '22px sans-serif';
     ctx.fillText('SEASONAL CALIFORNIA FARE · ZERO-WASTE ESPRESSO BAR', 48, 112);
 
-    // Left column: Coffee & Specials
     ctx.fillStyle = '#4285F4';
     ctx.font = 'bold 26px sans-serif';
     ctx.fillText('COFFEE & HOUSE SPECIALS', 48, 174);
@@ -664,7 +651,6 @@ export function getCafeMenuBoardTexture(): THREE.CanvasTexture {
       ctx.fillText(price, 390, y);
     });
 
-    // Right column: Kitchen & Pastries
     ctx.fillStyle = '#34A853';
     ctx.font = 'bold 26px sans-serif';
     ctx.fillText('ALL-DAY KITCHEN & PASTRIES', 520, 174);
@@ -685,7 +671,6 @@ export function getCafeMenuBoardTexture(): THREE.CanvasTexture {
       ctx.fillText(price, 890, y);
     });
 
-    // Footer click hint
     ctx.fillStyle = '#D4B48C';
     ctx.font = 'bold 20px sans-serif';
     ctx.fillText('CLICK MENU BOARD TO CUSTOMIZE & PLACE A SIMULATED ORDER', 48, 474);
@@ -701,7 +686,6 @@ export function getHuddleScreenTexture(): THREE.CanvasTexture {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    // Google 4-color accent bar
     const cols = ['#4285F4', '#EA4335', '#FBBC04', '#34A853'];
     cols.forEach((c, i) => {
       ctx.fillStyle = c;
@@ -716,7 +700,6 @@ export function getHuddleScreenTexture(): THREE.CanvasTexture {
     ctx.font = '26px sans-serif';
     ctx.fillText('Mountain View Community & Event Space · Gradient Canopy', 48, 164);
 
-    // Event cards
     const events = [
       { title: 'AI & Gemini Community Workshop', meta: 'Recurring · Open to Public', color: '#4285F4' },
       { title: 'Bay Area Makers & Design Talk', meta: 'Recurring · With San José Made', color: '#EA4335' },
@@ -769,7 +752,6 @@ export function getSignTexture(
     ctx.font = '22px sans-serif';
     ctx.fillText(subtitle, w / 2, 166);
 
-    // 4-color dots
     const dots = ['#4285F4', '#EA4335', '#FBBC04', '#34A853'];
     dots.forEach((c, i) => {
       ctx.fillStyle = c;
