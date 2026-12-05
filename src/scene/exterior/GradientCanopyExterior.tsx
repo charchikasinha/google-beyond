@@ -6,6 +6,7 @@ import { JoaquinRoadAndPodium } from './JoaquinRoadAndPodium';
 import { PlazaAndGBikes } from './PlazaAndGBikes';
 import { NativeGardensAndTrees } from './NativeGardensAndTrees';
 import { DiscoveryAndEasterEggs } from './DiscoveryAndEasterEggs';
+import { CampusContextAndWayfinding } from './CampusContextAndWayfinding';
 import { EXTERIOR_COLLIDERS, EXTERIOR_COLLIDER_IDS } from './exteriorColliders';
 
 /**
@@ -38,6 +39,7 @@ export const GradientCanopyExterior: React.FC = () => {
       <PlazaAndGBikes />
       <NativeGardensAndTrees />
       <DiscoveryAndEasterEggs />
+      <CampusContextAndWayfinding />
     </group>
   );
 };
