@@ -1,12 +1,9 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
+import { HALO_KNOLL } from '../../config/worldLayout';
 import { createBarkMaterial, createGrassMaterial } from '../../materials/materials';
 
-/**
- * Deterministic PRNG so California oak groves, bunchgrasses, and poppy meadows
- * always appear in the exact same balanced positions.
- */
 function seededRandom(seed: number) {
   let s = seed >>> 0;
   return () => {
@@ -33,15 +30,20 @@ interface GrassPlacement {
   phase: number;
 }
 
+/**
+ * Ensures trees, bunchgrasses, and pollinator flowers stay clear of:
+ * - Elevated Gradient Canopy podium, stairs, ramps (x: -50..50, z: -32..9)
+ * - Joaquin Road & both sidewalks (z: 8.5..26.5)
+ * - Outdoor Art Plaza paved zones & sculptures (x: -42..26, z: 26..63)
+ * - Halo's grassy knoll crown (within 9.5 m of (30, 52))
+ * - South Green Loop path (z: 66..73)
+ */
 function isOutsideHardscape(x: number, z: number): boolean {
-  // Keep clear of Canopy building + promenade + Café patio
-  if (x > -44 && x < 46 && z > -36 && z < 26) return false;
-  // Keep clear of Outdoor Plaza
-  if (x > -42 && x < 42 && z >= 22 && z < 52) return false;
-  // Keep clear of Public Art Walk
-  if (x > -51 && x < -31 && z > 7 && z < 47) return false;
-  // Keep clear of South Green Loop road corridor
-  if (z > 53 && z < 60 && x > -56 && x < 56) return false;
+  if (x > -50 && x < 50 && z > -32 && z < 9.5) return false;
+  if (z >= 8.5 && z <= 26.8) return false;
+  if (x > -42 && x < 26 && z > 25.5 && z < 63.5) return false;
+  if (Math.hypot(x - HALO_KNOLL.centerX, z - HALO_KNOLL.centerZ) < 9.5) return false;
+  if (z > 66 && z < 73 && x > -58 && x < 58) return false;
   return true;
 }
 
@@ -86,56 +88,47 @@ export const NativeGardensAndTrees: React.FC = () => {
     []
   );
 
-  // Curated + procedurally distributed Coast Live Oaks around perimeter woodlands
   const trees = useMemo<TreePlacement[]>(() => {
-    const rand = seededRandom(4207);
+    const rand = seededRandom(4209);
     const list: TreePlacement[] = [];
 
-    // Hero perimeter Coast Live Oaks framing the campus
     const heroCoords: [number, number, number][] = [
-      // North woodland backdrop behind Huddle & Canopy
-      [-34, -44, 1.25],
-      [-18, -46, 1.35],
-      [0, -45, 1.4],
-      [18, -46, 1.3],
-      [34, -43, 1.2],
-      [-48, -36, 1.15],
-      [50, -34, 1.25],
-      // East native oak grove flanking Café patio & gardens
-      [52, -16, 1.2],
-      [56, 2, 1.35],
-      [52, 18, 1.15],
-      [60, 28, 1.25],
-      [50, 44, 1.3],
-      // West oak border flanking Art Walk
+      // North woodland backdrop behind Gradient Canopy
+      [-36, -38, 1.25],
+      [-16, -39, 1.35],
+      [4, -38, 1.4],
+      [24, -39, 1.3],
+      [42, -37, 1.2],
+      // West oak border flanking Google Store & Art Walk
       [-58, -18, 1.25],
-      [-60, 4, 1.35],
-      [-58, 22, 1.2],
-      [-60, 40, 1.3],
-      [-52, 50, 1.15],
-      // South-west & South-east arrival oaks beyond Green Loop
-      [-32, 63, 1.3],
-      [-12, 64, 1.15],
-      [14, 64, 1.2],
-      [34, 62, 1.35],
+      [-58, 0, 1.3],
+      [-54, 34, 1.25],
+      [-56, 52, 1.35],
+      [-46, 62, 1.2],
+      // East oak grove framing Elevated Café Patio & Halo's Knoll
+      [56, -16, 1.25],
+      [58, 2, 1.3],
+      [52, 34, 1.25],
+      [50, 50, 1.35],
+      [46, 64, 1.25],
+      // Charleston Park South Woodland beyond Green Loop
+      [-32, 75, 1.3],
+      [-10, 76, 1.25],
+      [12, 75, 1.35],
+      [34, 75, 1.25],
     ];
 
     for (const [x, z, scale] of heroCoords) {
       list.push({ x, z, scale, rotY: rand() * Math.PI * 2 });
     }
 
-    // Fill outer woodland ring up to 44 oaks
     let attempts = 0;
-    while (list.length < 44 && attempts < 500) {
+    while (list.length < 44 && attempts < 600) {
       attempts++;
       const x = -70 + rand() * 140;
-      const z = -56 + rand() * 122;
+      const z = -42 + rand() * 118;
       if (!isOutsideHardscape(x, z)) continue;
-      // Avoid crowding existing oaks
-      const tooClose = list.some(
-        (t) => Math.hypot(t.x - x, t.z - z) < 7.5
-      );
-      if (tooClose) continue;
+      if (list.some((t) => Math.hypot(t.x - x, t.z - z) < 7.5)) continue;
       list.push({
         x,
         z,
@@ -147,15 +140,14 @@ export const NativeGardensAndTrees: React.FC = () => {
     return list;
   }, []);
 
-  // Native California bunchgrass tufts (InstancedMesh)
   const grasses = useMemo<GrassPlacement[]>(() => {
-    const rand = seededRandom(8891);
+    const rand = seededRandom(8893);
     const list: GrassPlacement[] = [];
     let attempts = 0;
-    while (list.length < 300 && attempts < 2000) {
+    while (list.length < 300 && attempts < 2200) {
       attempts++;
       const x = -70 + rand() * 140;
-      const z = -54 + rand() * 120;
+      const z = -42 + rand() * 118;
       if (!isOutsideHardscape(x, z)) continue;
       list.push({
         x,
@@ -168,21 +160,19 @@ export const NativeGardensAndTrees: React.FC = () => {
     return list;
   }, []);
 
-  // Pollinator wildflower clusters (California Poppies & golden yarrow)
   const flowers = useMemo<GrassPlacement[]>(() => {
-    const rand = seededRandom(31415);
+    const rand = seededRandom(31417);
     const list: GrassPlacement[] = [];
 
-    // Concentrated vibrant pollinator beds along the east garden, Art Walk border & south loop
     const bedCenters: [number, number, number][] = [
-      [48, 28, 7],
-      [48, 12, 6],
-      [48, -6, 6],
-      [-54, 16, 6],
-      [-54, 34, 6],
-      [-26, 54, 7],
-      [26, 54, 7],
-      [0, -40, 8],
+      [44, 42, 7],
+      [44, 58, 7],
+      [38, 34, 5],
+      [-48, 42, 6],
+      [-48, 56, 6],
+      [-22, 68, 7],
+      [18, 68, 7],
+      [0, -36, 8],
     ];
 
     for (const [cx, cz, radius] of bedCenters) {
@@ -212,26 +202,22 @@ export const NativeGardensAndTrees: React.FC = () => {
 
   const dummy = useMemo(() => new THREE.Object3D(), []);
 
-  // Populate static oak tree instances once
   useEffect(() => {
     if (!trunkRef.current || !canopyMainRef.current || !canopyUpperRef.current) return;
 
     trees.forEach((t, i) => {
-      // Trunk
       dummy.position.set(t.x, 1.8 * t.scale, t.z);
       dummy.rotation.set(0, t.rotY, 0.04);
       dummy.scale.set(t.scale, t.scale, t.scale);
       dummy.updateMatrix();
       trunkRef.current!.setMatrixAt(i, dummy.matrix);
 
-      // Broad lower Coast Live Oak dome
       dummy.position.set(t.x, 4.3 * t.scale, t.z);
       dummy.rotation.set(0, t.rotY, 0);
       dummy.scale.set(t.scale * 1.45, t.scale * 0.92, t.scale * 1.35);
       dummy.updateMatrix();
       canopyMainRef.current!.setMatrixAt(i, dummy.matrix);
 
-      // Offset sunlit upper crown cluster
       dummy.position.set(
         t.x + Math.cos(t.rotY) * 0.9 * t.scale,
         5.5 * t.scale,
@@ -248,7 +234,6 @@ export const NativeGardensAndTrees: React.FC = () => {
     canopyUpperRef.current.instanceMatrix.needsUpdate = true;
   }, [trees, dummy]);
 
-  // Initial population of grass & pollinator flowers
   useEffect(() => {
     if (grassRef.current) {
       grasses.forEach((g, i) => {
@@ -280,7 +265,6 @@ export const NativeGardensAndTrees: React.FC = () => {
     }
   }, [grasses, flowers, dummy]);
 
-  // Smooth gentle California bay-breeze wind sway in useFrame (throttled every 2nd frame for 60fps)
   const frameCounter = useRef(0);
   useFrame(({ clock }) => {
     frameCounter.current++;
@@ -314,23 +298,21 @@ export const NativeGardensAndTrees: React.FC = () => {
     }
   });
 
-  // Landscaped perimeter earth berms
   const berms = useMemo(
     () => [
-      { pos: [-58, -0.4, -30] as [number, number, number], scale: [14, 2.2, 18] as [number, number, number] },
-      { pos: [0, -0.5, -48] as [number, number, number], scale: [34, 2.6, 12] as [number, number, number] },
-      { pos: [58, -0.4, -18] as [number, number, number], scale: [14, 2.1, 22] as [number, number, number] },
-      { pos: [56, -0.35, 36] as [number, number, number], scale: [13, 1.8, 16] as [number, number, number] },
-      { pos: [-62, -0.35, 34] as [number, number, number], scale: [12, 1.9, 18] as [number, number, number] },
-      { pos: [-26, -0.45, 64] as [number, number, number], scale: [18, 1.6, 8] as [number, number, number] },
-      { pos: [26, -0.45, 64] as [number, number, number], scale: [18, 1.6, 8] as [number, number, number] },
+      { pos: [-60, -0.4, -20] as [number, number, number], scale: [12, 2.0, 16] as [number, number, number] },
+      { pos: [0, -0.5, -40] as [number, number, number], scale: [36, 2.4, 9] as [number, number, number] },
+      { pos: [60, -0.4, -14] as [number, number, number], scale: [12, 2.0, 18] as [number, number, number] },
+      { pos: [58, -0.35, 48] as [number, number, number], scale: [13, 1.9, 16] as [number, number, number] },
+      { pos: [-58, -0.35, 48] as [number, number, number], scale: [12, 1.9, 18] as [number, number, number] },
+      { pos: [-26, -0.45, 76] as [number, number, number], scale: [20, 1.7, 7] as [number, number, number] },
+      { pos: [26, -0.45, 76] as [number, number, number], scale: [20, 1.7, 7] as [number, number, number] },
     ],
     []
   );
 
   return (
     <group name="native-gardens-and-trees">
-      {/* === SCULPTED LANDSCAPED PERIMETER BERMS === */}
       {berms.map((b, i) => (
         <mesh
           key={`berm-${i}`}
@@ -343,31 +325,13 @@ export const NativeGardensAndTrees: React.FC = () => {
         </mesh>
       ))}
 
-      {/* === RAINWATER HARVESTING BIOSWALE BASIN (East Plaza Edge) === */}
-      <group position={[26, 0.02, 24.5]}>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-          <circleGeometry args={[2.3, 24]} />
-          <meshStandardMaterial color="#8c8880" roughness={0.9} />
-        </mesh>
-        <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <circleGeometry args={[1.45, 24]} />
-          <meshStandardMaterial
-            color="#5b8ca8"
-            roughness={0.14}
-            metalness={0.25}
-            transparent
-            opacity={0.78}
-          />
-        </mesh>
-      </group>
-
-      {/* === MOSSY GARDEN BOULDER (Near Art Walk Oak Grove) === */}
-      <mesh position={[-48.5, 0.22, 11.5]} scale={[1.2, 0.55, 0.95]} castShadow receiveShadow>
+      {/* Mossy Garden Boulder near Southwest Art Walk Oak Grove (hosts Golden Chrome Dino) */}
+      <mesh position={[-44.5, 0.22, 48.0]} scale={[1.2, 0.55, 0.95]} castShadow receiveShadow>
         <dodecahedronGeometry args={[0.7, 1]} />
         <meshStandardMaterial color="#7d7a72" roughness={0.92} />
       </mesh>
 
-      {/* === INSTANCED CALIFORNIA COAST LIVE OAKS === */}
+      {/* Instanced California Coast Live Oaks */}
       <instancedMesh
         ref={trunkRef}
         args={[undefined, undefined, trees.length]}
@@ -377,7 +341,6 @@ export const NativeGardensAndTrees: React.FC = () => {
       >
         <cylinderGeometry args={[0.24, 0.42, 3.6, 8]} />
       </instancedMesh>
-
       <instancedMesh
         ref={canopyMainRef}
         args={[undefined, undefined, trees.length]}
@@ -387,7 +350,6 @@ export const NativeGardensAndTrees: React.FC = () => {
       >
         <dodecahedronGeometry args={[2.3, 1]} />
       </instancedMesh>
-
       <instancedMesh
         ref={canopyUpperRef}
         args={[undefined, undefined, trees.length]}
@@ -397,7 +359,7 @@ export const NativeGardensAndTrees: React.FC = () => {
         <dodecahedronGeometry args={[1.85, 1]} />
       </instancedMesh>
 
-      {/* === INSTANCED NATIVE BUNCHGRASSES (WIND-ANIMATED) === */}
+      {/* Instanced Native Bunchgrasses (Wind-Animated) */}
       <instancedMesh
         ref={grassRef}
         args={[undefined, undefined, grasses.length]}
@@ -406,7 +368,7 @@ export const NativeGardensAndTrees: React.FC = () => {
         <coneGeometry args={[0.38, 0.65, 6]} />
       </instancedMesh>
 
-      {/* === INSTANCED POLLINATOR WILDFLOWERS (WIND-ANIMATED) === */}
+      {/* Instanced Pollinator Wildflowers (Wind-Animated) */}
       <instancedMesh
         ref={flowerRef}
         args={[undefined, undefined, flowers.length]}

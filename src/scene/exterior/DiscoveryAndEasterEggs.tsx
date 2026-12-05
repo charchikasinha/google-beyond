@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
+import { PODIUM_ELEVATION } from '../../config/worldLayout';
 import { useAppStore } from '../../store/useAppStore';
 import { InteractiveTarget } from '../../types/world';
 
@@ -12,8 +13,8 @@ const ARCHITECTURAL_HOTSPOTS: InteractiveTarget[] = [
     subtitle: 'SunStyle Prismatic BIPV Canopy · BIG + Heatherwick',
     description:
       'Gradient Canopy’s signature undulating roof is clad in ~50,000 custom interlocking silver-gray prismatic glass solar tiles co-developed with SunStyle, generating roughly 40% of the building’s annual electricity without glare.',
-    zone: 'plaza',
-    position: [0, 10.6, 24.5],
+    zone: 'entrance',
+    position: [0, 10.6, 4.8],
     accentColor: '#4285F4',
     specs: {
       'Solar Tiles': '~50,000 SunStyle BIPV Shingles',
@@ -31,9 +32,9 @@ const ARCHITECTURAL_HOTSPOTS: InteractiveTarget[] = [
     title: 'Clerestory Daylighting',
     subtitle: '64 Smile-Shaped Skylights & FSC Blond Oak Soffits',
     description:
-      'Curved crescent "smile-shaped" clerestory skylights carved between the sweeping catenary roof bays flood the interior with soft, diffused indirect daylight while warm FSC-certified oak soffits soften acoustics.',
+      'Curved crescent "smile-shaped" clerestory skylights carved between the sweeping catenary roof bays flood the elevated interiors with soft, diffused indirect daylight while warm FSC-certified oak soffits soften acoustics.',
     zone: 'entrance',
-    position: [-14, 11.2, 16],
+    position: [-16, 11.2, -1.5],
     accentColor: '#FBBC04',
     specs: {
       'Skylight Count': '64 crescent clerestory openings',
@@ -42,7 +43,7 @@ const ARCHITECTURAL_HOTSPOTS: InteractiveTarget[] = [
     },
     facts: [
       'Indirect northern daylight minimizes screen glare and artificial lighting load.',
-      'Cruciform steel columns span wide column-free public bays.',
+      'Cruciform steel columns rise from the +1.80 m elevated podium.',
     ],
   },
   {
@@ -51,13 +52,13 @@ const ARCHITECTURAL_HOTSPOTS: InteractiveTarget[] = [
     title: 'Net-Zero Water Stewardship',
     subtitle: 'Rainwater Harvesting & On-Site Recycling',
     description:
-      'Gradient Canopy captures, treats, and recycles millions of gallons of rainwater and on-site wastewater each year to supply cooling towers, native landscape irrigation, and non-potable plumbing.',
-    zone: 'plaza',
-    position: [26, 2.2, 24.5],
+      'Gradient Canopy captures, treats, and recycles millions of gallons of rainwater and on-site wastewater each year to supply cooling towers, native retaining-wall planters, and non-potable plumbing.',
+    zone: 'entrance',
+    position: [11.5, PODIUM_ELEVATION + 1.5, 6.2],
     accentColor: '#4285F4',
     specs: {
       'Water Goal': 'Net-Zero Non-Potable Water',
-      'Bioswales': 'Permeable stormwater filtration basins',
+      'Bioswales': 'Permeable stormwater filtration terraces',
       'Materials': 'ILFI Living Building Challenge Red List Free',
     },
     facts: [
@@ -70,9 +71,9 @@ const ARCHITECTURAL_HOTSPOTS: InteractiveTarget[] = [
     title: 'Geothermal Energy Piles',
     subtitle: 'All-Electric Campus Heating & Cooling',
     description:
-      'Beneath the plaza and building foundation lies North America’s largest geothermal pile system, exchanging thermal energy directly with the earth for an all-electric, fossil-fuel-free campus.',
-    zone: 'plaza',
-    position: [-24, 2.2, 24.5],
+      'Beneath the +1.80 m flood-resilient podium and building foundation lies North America’s largest geothermal pile system, exchanging thermal energy directly with the earth for an all-electric, fossil-fuel-free campus.',
+    zone: 'entrance',
+    position: [-11.5, PODIUM_ELEVATION + 1.5, 6.2],
     accentColor: '#EA4335',
     specs: {
       'Natural Gas': 'Zero on-site fossil fuel combustion',
@@ -89,9 +90,9 @@ const ARCHITECTURAL_HOTSPOTS: InteractiveTarget[] = [
     title: 'Native Pollinator Gardens',
     subtitle: '4+ Acres of Restored Silicon Valley Ecology',
     description:
-      'Over 90% of the surrounding campus flora consists of native California species—including Coast Live Oaks, California Golden Poppies, coastal sagebrush, and bunchgrasses supporting native bees and butterflies.',
+      'Over 90% of the flora across Charleston Park and Halo’s grassy knoll consists of native California species—Coast Live Oaks, California Golden Poppies, coastal sagebrush, and bunchgrasses supporting native bees and butterflies.',
     zone: 'gardens',
-    position: [44, 2.2, 34],
+    position: [40, 2.2, 46],
     accentColor: '#34A853',
     specs: {
       'Restored Habitat': '4+ acres of California oak woodland',
@@ -111,9 +112,9 @@ const EASTER_EGG_TARGETS: InteractiveTarget[] = [
     title: 'Secret Found: Miniature Google Cube',
     subtitle: 'Hidden Campus Collectible (1 of 3)',
     description:
-      'You spotted the spinning 4-color Google Cube tucked beside the GBike docking station! A playful nod to Mountain View campus whimsy.',
-    zone: 'plaza',
-    position: [-35.5, 0.55, 22.5],
+      'You spotted the spinning 4-color Google Cube tucked beside the Joaquin Road GBike docking station!',
+    zone: 'entrance',
+    position: [-46.6, 0.55, 10.0],
     accentColor: '#4285F4',
   },
   {
@@ -122,9 +123,9 @@ const EASTER_EGG_TARGETS: InteractiveTarget[] = [
     title: 'Secret Found: Rainbow Canopy Umbrella',
     subtitle: 'Hidden Campus Collectible (2 of 3)',
     description:
-      'You discovered the miniature Google-colored umbrella nestled along the native California poppy meadow near the Café Patio!',
-    zone: 'gardens',
-    position: [44.5, 0.65, 16.5],
+      'You discovered the miniature Google-colored umbrella tucked at the corner of the Elevated Café Patio overlooking Halo!',
+    zone: 'cafe',
+    position: [44.2, PODIUM_ELEVATION + 0.65, -2.2],
     accentColor: '#34A853',
   },
   {
@@ -133,9 +134,9 @@ const EASTER_EGG_TARGETS: InteractiveTarget[] = [
     title: 'Secret Found: Golden Chrome Dino',
     subtitle: 'Hidden Campus Collectible (3 of 3)',
     description:
-      'You found the legendary Golden Chrome Dino perched on a mossy boulder by the Art Walk oak grove! No Wi-Fi required.',
+      'You found the legendary Golden Chrome Dino perched on a mossy boulder by the Southwest Art Walk oak grove! No Wi-Fi required.',
     zone: 'art-walk',
-    position: [-48.5, 0.75, 11.5],
+    position: [-44.5, 0.75, 48.0],
     accentColor: '#FBBC04',
   },
 ];
@@ -192,7 +193,6 @@ const HotspotBeacon: React.FC<HotspotBeaconProps> = ({
         document.body.style.cursor = 'auto';
       }}
     >
-      {/* Floating glowing architectural diamond */}
       <mesh ref={orbRef}>
         <octahedronGeometry args={[0.38, 0]} />
         <meshStandardMaterial
@@ -205,8 +205,6 @@ const HotspotBeacon: React.FC<HotspotBeaconProps> = ({
           opacity={prominent || hovered ? 0.95 : 0.7}
         />
       </mesh>
-
-      {/* Pulsing halo ring */}
       <mesh ref={ringRef} rotation={[Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.52, 0.66, 24]} />
         <meshBasicMaterial
@@ -229,20 +227,22 @@ export const DiscoveryAndEasterEggs: React.FC = () => {
   const umbrellaRef = useRef<THREE.Group>(null);
   const dinoRef = useRef<THREE.Group>(null);
 
+  const [eggCube, eggUmbrella, eggDino] = EASTER_EGG_TARGETS;
+
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
     if (cubeRef.current) {
       cubeRef.current.rotation.y = t * 1.1;
       cubeRef.current.rotation.x = Math.sin(t * 0.9) * 0.25;
-      cubeRef.current.position.y = 0.55 + Math.sin(t * 2.2) * 0.08;
+      cubeRef.current.position.y = eggCube.position[1] + Math.sin(t * 2.2) * 0.08;
     }
     if (umbrellaRef.current) {
       umbrellaRef.current.rotation.y = t * 0.8;
-      umbrellaRef.current.position.y = 0.65 + Math.sin(t * 2.0 + 1.2) * 0.06;
+      umbrellaRef.current.position.y = eggUmbrella.position[1] + Math.sin(t * 2.0 + 1.2) * 0.06;
     }
     if (dinoRef.current) {
       dinoRef.current.rotation.y = Math.sin(t * 1.2) * 0.35 + 0.5;
-      dinoRef.current.position.y = 0.72 + Math.abs(Math.sin(t * 2.6)) * 0.1;
+      dinoRef.current.position.y = eggDino.position[1] + Math.abs(Math.sin(t * 2.6)) * 0.1;
     }
   });
 
@@ -265,14 +265,12 @@ export const DiscoveryAndEasterEggs: React.FC = () => {
     []
   );
 
-  const [eggCube, eggUmbrella, eggDino] = EASTER_EGG_TARGETS;
   const cubeFound = collectedEggs.includes(eggCube.id);
   const umbrellaFound = collectedEggs.includes(eggUmbrella.id);
   const dinoFound = collectedEggs.includes(eggDino.id);
 
   return (
     <group name="discovery-and-easter-eggs">
-      {/* === 5 ARCHITECTURAL DISCOVERY HOTSPOTS === */}
       {ARCHITECTURAL_HOTSPOTS.map((spot) => (
         <HotspotBeacon
           key={spot.id}
@@ -282,7 +280,7 @@ export const DiscoveryAndEasterEggs: React.FC = () => {
         />
       ))}
 
-      {/* === EASTER EGG 1: MINIATURE 4-COLOR GOOGLE CUBE === */}
+      {/* EASTER EGG 1: MINIATURE 4-COLOR GOOGLE CUBE */}
       <group
         ref={cubeRef}
         position={eggCube.position}
@@ -319,7 +317,7 @@ export const DiscoveryAndEasterEggs: React.FC = () => {
         ))}
       </group>
 
-      {/* === EASTER EGG 2: MINIATURE RAINBOW CANOPY UMBRELLA === */}
+      {/* EASTER EGG 2: MINIATURE RAINBOW CANOPY UMBRELLA */}
       <group
         ref={umbrellaRef}
         position={eggUmbrella.position}
@@ -333,12 +331,10 @@ export const DiscoveryAndEasterEggs: React.FC = () => {
           document.body.style.cursor = 'auto';
         }}
       >
-        {/* Pole */}
         <mesh position={[0, -0.12, 0]} castShadow>
           <cylinderGeometry args={[0.025, 0.025, 0.75, 8]} />
           <meshStandardMaterial color="#e8eaed" metalness={0.7} roughness={0.25} />
         </mesh>
-        {/* 4 Google-colored umbrella quarters */}
         {['#4285F4', '#EA4335', '#FBBC04', '#34A853'].map((col, i) => (
           <mesh
             key={col}
@@ -358,7 +354,7 @@ export const DiscoveryAndEasterEggs: React.FC = () => {
         ))}
       </group>
 
-      {/* === EASTER EGG 3: GOLDEN CHROME DINO FIGURINE === */}
+      {/* EASTER EGG 3: GOLDEN CHROME DINO FIGURINE */}
       <group
         ref={dinoRef}
         position={eggDino.position}
@@ -372,28 +368,22 @@ export const DiscoveryAndEasterEggs: React.FC = () => {
           document.body.style.cursor = 'auto';
         }}
       >
-        {/* Pixelated T-Rex head */}
         <mesh position={[0.14, 0.36, 0]} material={goldMat} castShadow>
           <boxGeometry args={[0.28, 0.2, 0.16]} />
         </mesh>
-        {/* Eye */}
         <mesh position={[0.18, 0.4, 0.085]}>
           <boxGeometry args={[0.04, 0.04, 0.02]} />
           <meshBasicMaterial color="#202124" />
         </mesh>
-        {/* Torso */}
         <mesh position={[0, 0.16, 0]} material={goldMat} castShadow>
           <boxGeometry args={[0.24, 0.26, 0.16]} />
         </mesh>
-        {/* Tail */}
         <mesh position={[-0.2, 0.18, 0]} rotation={[0, 0, 0.3]} material={goldMat} castShadow>
           <boxGeometry args={[0.22, 0.1, 0.12]} />
         </mesh>
-        {/* Tiny arms */}
         <mesh position={[0.15, 0.18, 0]} material={goldMat}>
           <boxGeometry args={[0.1, 0.05, 0.18]} />
         </mesh>
-        {/* Legs */}
         <mesh position={[-0.04, -0.04, 0.05]} material={goldMat} castShadow>
           <boxGeometry args={[0.07, 0.16, 0.06]} />
         </mesh>
