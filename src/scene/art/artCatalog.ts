@@ -1,4 +1,5 @@
 import { ColliderBox, InteractiveTarget, LocationId, Vec3 } from '../../types/world';
+import { ART_POSITIONS, getGroundHeightAt } from '../../config/worldLayout';
 
 export type ArtworkId =
   | 'the-orb'
@@ -17,26 +18,31 @@ export interface ArtworkDefinition {
   target: InteractiveTarget;
 }
 
+function makePlaqueOffset(artPos: Vec3, dx: number, dz: number): Vec3 {
+  const groundAtPlaque = getGroundHeightAt(artPos[0] + dx, artPos[2] + dz);
+  return [dx, groundAtPlaque - artPos[1], dz];
+}
+
 export const OUTDOOR_ARTWORKS: ArtworkDefinition[] = [
   {
     id: 'the-orb',
-    position: [-14, 0, 41],
+    position: [...ART_POSITIONS['the-orb']],
     rotationY: 0.35,
-    plaqueOffset: [5.4, 0, 3.6],
+    plaqueOffset: makePlaqueOffset(ART_POSITIONS['the-orb'], 5.6, 3.6),
     colliderHalfExtents: [2.2, 4.5, 2.2],
     target: {
       id: 'the-orb',
       category: 'artwork',
       title: 'The Orb',
-      subtitle: 'Outdoor Plaza Centerpiece · Burning Man Project',
+      subtitle: 'Outdoor Art Plaza Centerpiece · Burning Man Project',
       artist: 'Marc Fornes / THEVERYMANY',
       year: '2023',
       zone: 'plaza' as LocationId,
-      position: [-14, 3.2, 41],
+      position: [ART_POSITIONS['the-orb'][0], ART_POSITIONS['the-orb'][1] + 3.2, ART_POSITIONS['the-orb'][2]],
       accentColor: '#EA4335',
       cameraOffset: [10, 4.5, 11],
       description:
-        'A monumental, self-supporting biomorphic aluminum shell crafted from 6,441 unique perforated panels joined by 217,847 rivets. Visitors can walk directly beneath its coral-inspired vaulted ribs and sky-facing oculus.',
+        'A monumental, self-supporting biomorphic aluminum shell crafted from 6,441 unique perforated panels joined by 217,847 rivets. Anchoring the Outdoor Art Plaza across Joaquin Road from the Google Store, visitors can walk directly beneath its vaulted coral-white ribs and sky-facing oculus.',
       specs: {
         Artist: 'Marc Fornes / THEVERYMANY',
         Material: '3 mm perforated chromatic & matte-white aluminum',
@@ -52,9 +58,9 @@ export const OUTDOOR_ARTWORKS: ArtworkDefinition[] = [
   },
   {
     id: 'halo',
-    position: [24, 0.35, 39],
+    position: [...ART_POSITIONS.halo],
     rotationY: -0.4,
-    plaqueOffset: [-4.6, -0.35, 3.2],
+    plaqueOffset: makePlaqueOffset(ART_POSITIONS.halo, -5.2, -2.6),
     colliderHalfExtents: [3.2, 4.5, 3.2],
     target: {
       id: 'halo',
@@ -63,12 +69,12 @@ export const OUTDOOR_ARTWORKS: ArtworkDefinition[] = [
       subtitle: 'Dichroic Crystalline Pavilion · Burning Man Project',
       artist: 'SOFTlab',
       year: '2023',
-      zone: 'plaza' as LocationId,
-      position: [24, 3.4, 39],
+      zone: 'gardens' as LocationId,
+      position: [ART_POSITIONS.halo[0], ART_POSITIONS.halo[1] + 3.4, ART_POSITIONS.halo[2]],
       accentColor: '#FBBC04',
       cameraOffset: [-8, 3.8, 9],
       description:
-        'A luminous cylindrical pavilion ringed with vertical anodized aluminum louvers enclosing a faceted crystalline dome of dichroic glass and acrylic panels that shift through sunset golds, greens, and violets as you move.',
+        'Perched on a landscaped grassy knoll in the southeast park directly across Joaquin Road from the Elevated Café Patio, Halo rings a faceted dichroic glass inner dome with vertical anodized aluminum louvers that shift through sunset golds, greens, and violets.',
       specs: {
         Artist: 'SOFTlab',
         Material: 'Anodized aluminum louvers, dichroic translucent panels, LEDs',
@@ -77,16 +83,16 @@ export const OUTDOOR_ARTWORKS: ArtworkDefinition[] = [
       },
       facts: [
         'Thin-film dichroic surfaces split sunlight like soap bubbles into shifting warm and cool hues.',
-        'Perched on a landscaped native-grass knoll framing views of Gradient Canopy and the sky.',
+        'Perched on a +0.80 m landscaped native-grass knoll framing views of Gradient Canopy and the sky.',
         'Transitions from sunlit amber-gold by day to cool emerald, cyan, and violet illumination at night.',
       ],
     },
   },
   {
     id: 'go',
-    position: [-28, 0, 35],
+    position: [...ART_POSITIONS.go],
     rotationY: 0.6,
-    plaqueOffset: [3.4, 0, 2.8],
+    plaqueOffset: makePlaqueOffset(ART_POSITIONS.go, 3.4, 2.8),
     colliderHalfExtents: [2.4, 2.8, 2.4],
     target: {
       id: 'go',
@@ -95,8 +101,8 @@ export const OUTDOOR_ARTWORKS: ArtworkDefinition[] = [
       subtitle: 'Interactive Pavilion · Burning Man Project',
       artist: 'Hou de Sousa',
       year: '2023',
-      zone: 'plaza' as LocationId,
-      position: [-28, 1.8, 35],
+      zone: 'art-walk' as LocationId,
+      position: [ART_POSITIONS.go[0], ART_POSITIONS.go[1] + 1.8, ART_POSITIONS.go[2]],
       accentColor: '#4285F4',
       cameraOffset: [6.5, 2.6, 6.5],
       description:
@@ -110,15 +116,15 @@ export const OUTDOOR_ARTWORKS: ArtworkDefinition[] = [
       facts: [
         'Features 600 double-sided discs contrasting charred dark wood with luminous marble white.',
         'Inscribed prompts celebrate human curiosity and the billions of daily questions asked on Search.',
-        'Designed as an open social shelter inviting collaborative pattern-making on the plaza.',
+        'Positioned west of The Orb near the Google Store crosswalk across Joaquin Road.',
       ],
     },
   },
   {
     id: 'curious',
-    position: [-40, 0, 21],
-    rotationY: 0.75,
-    plaqueOffset: [2.2, 0, 2.2],
+    position: [...ART_POSITIONS.curious],
+    rotationY: 0.65,
+    plaqueOffset: makePlaqueOffset(ART_POSITIONS.curious, 2.3, -2.0),
     colliderHalfExtents: [1.4, 2.8, 1.4],
     target: {
       id: 'curious',
@@ -128,16 +134,16 @@ export const OUTDOOR_ARTWORKS: ArtworkDefinition[] = [
       artist: 'Mr & Mrs Ferguson Art',
       year: '2023',
       zone: 'art-walk' as LocationId,
-      position: [-40, 1.9, 21],
+      position: [ART_POSITIONS.curious[0], ART_POSITIONS.curious[1] + 1.9, ART_POSITIONS.curious[2]],
       accentColor: '#B87333',
-      cameraOffset: [4.8, 2.1, 4.8],
+      cameraOffset: [4.8, 2.1, -4.8],
       description:
-        'A life-sized inquisitive California grizzly bear standing alert along the Public Art Walk, clad in over 160,000 shimmering copper pennies with blown-glass eyes and a hammered dark steel nose.',
+        'A life-sized inquisitive California grizzly bear standing alert along the southwest Public Art Walk, clad in over 160,000 shimmering copper pennies with blown-glass eyes and a hammered dark steel nose.',
       specs: {
         Artist: 'Lisa & Kevin Ferguson (Mr & Mrs Ferguson Art)',
         Material: '160,000+ copper pennies over steel armature, blown-glass eyes',
         Dimensions: '2.7 m (9 ft) tall',
-        Location: 'Public Art Walk, west garden edge',
+        Location: 'Southwest Public Art Walk & native oak garden edge',
       },
       facts: [
         'Over 160,000 individual copper coins create a rich, tactile metallic-patina fur coat.',
@@ -148,9 +154,9 @@ export const OUTDOOR_ARTWORKS: ArtworkDefinition[] = [
   },
   {
     id: 'rockspinner',
-    position: [14, 0, 43],
+    position: [...ART_POSITIONS.rockspinner],
     rotationY: 0,
-    plaqueOffset: [2.4, 0, 2.0],
+    plaqueOffset: makePlaqueOffset(ART_POSITIONS.rockspinner, 2.4, -1.8),
     colliderHalfExtents: [1.5, 2.6, 1.5],
     target: {
       id: 'rockspinner',
@@ -160,11 +166,11 @@ export const OUTDOOR_ARTWORKS: ArtworkDefinition[] = [
       artist: 'Zachary Coffin',
       year: '2023',
       zone: 'plaza' as LocationId,
-      position: [14, 1.6, 43],
+      position: [ART_POSITIONS.rockspinner[0], ART_POSITIONS.rockspinner[1] + 1.6, ART_POSITIONS.rockspinner[2]],
       accentColor: '#34A853',
-      cameraOffset: [-4.5, 2.2, 5.2],
+      cameraOffset: [-4.5, 2.2, -5.2],
       description:
-        'A multi-ton natural Sierra granite boulder balanced effortlessly on a precision low-friction stainless-steel ball-bearing pivot. Click the boulder to give it a kinetic spin!',
+        'A multi-ton natural Sierra granite boulder balanced effortlessly on a precision low-friction stainless-steel ball-bearing pivot along the central-east plaza promenade. Click the boulder to give it a kinetic spin!',
       specs: {
         Artist: 'Zachary Coffin',
         Material: 'Speckled Sierra granite, precision stainless-steel bearing pivot',
@@ -180,9 +186,9 @@ export const OUTDOOR_ARTWORKS: ArtworkDefinition[] = [
   },
   {
     id: 'quantum-meditation',
-    position: [-42, 0, 37],
-    rotationY: 0.45,
-    plaqueOffset: [2.2, 0, 2.1],
+    position: [...ART_POSITIONS['quantum-meditation']],
+    rotationY: 0,
+    plaqueOffset: makePlaqueOffset(ART_POSITIONS['quantum-meditation'], 2.3, -1.9),
     colliderHalfExtents: [1.35, 2.6, 1.35],
     target: {
       id: 'quantum-meditation',
@@ -192,11 +198,15 @@ export const OUTDOOR_ARTWORKS: ArtworkDefinition[] = [
       artist: 'Julian Voss-Andreae',
       year: '2023',
       zone: 'art-walk' as LocationId,
-      position: [-42, 1.5, 37],
+      position: [
+        ART_POSITIONS['quantum-meditation'][0],
+        ART_POSITIONS['quantum-meditation'][1] + 1.5,
+        ART_POSITIONS['quantum-meditation'][2],
+      ],
       accentColor: '#9AA0A6',
-      cameraOffset: [4.6, 2.0, 4.6],
+      cameraOffset: [4.6, 2.0, -4.6],
       description:
-        'A serene cross-legged meditating figure sculpted from parallel slices of mirror-polished stainless steel. Walk around it to watch the figure shimmer and optically dissolve into the landscape behind it.',
+        'A serene cross-legged meditating figure sculpted from parallel slices of mirror-polished stainless steel on the southern promenade behind The Orb. Walk straight toward it to watch the figure shimmer and optically dissolve into the landscape.',
       specs: {
         Artist: 'Julian Voss-Andreae',
         Material: 'Mirror-polished marine-grade stainless steel parallel planes',

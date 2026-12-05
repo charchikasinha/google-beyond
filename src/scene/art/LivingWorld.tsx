@@ -3,6 +3,11 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { useAppStore } from '../../store/useAppStore';
 import { ActivityMode } from '../../types/world';
+import {
+  getGroundHeightAt,
+  PODIUM_ELEVATION,
+  ROAD_BOUNDS,
+} from '../../config/worldLayout';
 
 /* -------------------------------------------------------------------------- */
 /* Types & Palettes                                                           */
@@ -140,7 +145,6 @@ const ArticulatedHuman: React.FC<ArticulatedHumanProps> = ({
         headRef.current.rotation.y = Math.sin(t * 0.6) * 0.14;
       }
     } else if (activity === 'photo') {
-      // Hold camera up and occasionally trigger a subtle camera flash
       if (leftArmRef.current) {
         leftArmRef.current.rotation.x = -1.35 + Math.sin(t * 0.8) * 0.08;
         leftArmRef.current.rotation.z = -0.22;
@@ -354,15 +358,15 @@ const ArticulatedHuman: React.FC<ArticulatedHumanProps> = ({
 };
 
 /* -------------------------------------------------------------------------- */
-/* Waypoint Walking Visitor                                                   */
+/* Elevation-Aware Waypoint Walking Visitor                                   */
 /* -------------------------------------------------------------------------- */
 
 const WalkingVisitor: React.FC<{ spec: WalkerSpec }> = ({ spec }) => {
   const groupRef = useRef<THREE.Group>(null);
   const progressRef = useRef(spec.startProgress);
   const walkCycleRef = useRef(spec.startProgress * 12);
+  const currentYRef = useRef<number | null>(null);
 
-  // Precompute segment lengths for uniform speed along waypoints
   const pathData = useMemo(() => {
     const pts = spec.waypoints;
     const lengths: number[] = [];
@@ -395,11 +399,17 @@ const WalkingVisitor: React.FC<{ spec: WalkerSpec }> = ({ spec }) => {
 
     const x = a[0] + (b[0] - a[0]) * t;
     const z = a[1] + (b[1] - a[1]) * t;
+    const targetY = getGroundHeightAt(x, z) + 0.02;
+    if (currentYRef.current === null) {
+      currentYRef.current = targetY;
+    } else {
+      currentYRef.current = THREE.MathUtils.lerp(currentYRef.current, targetY, Math.min(1, dt * 14));
+    }
+
     const targetYaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
 
     if (groupRef.current) {
-      groupRef.current.position.set(x, 0.02, z);
-      // Shortest-angle smooth yaw interpolation
+      groupRef.current.position.set(x, currentYRef.current, z);
       let diff = targetYaw - groupRef.current.rotation.y;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
@@ -420,27 +430,22 @@ const WalkingVisitor: React.FC<{ spec: WalkerSpec }> = ({ spec }) => {
 };
 
 /* -------------------------------------------------------------------------- */
-/* Animated Google-Colored GBikes on the Green Loop                           */
+/* Animated Google-Colored GBikes on Joaquin Road's Green Class II Bike Lanes */
 /* -------------------------------------------------------------------------- */
 
 interface GBikeSpec {
   id: string;
   frameColor: string;
-  startProgress: number;
+  laneZ: number;
+  direction: 1 | -1; // +1 = eastbound (+X), -1 = westbound (-X)
+  startX: number;
   speed: number;
   appearance: PersonAppearance;
 }
 
-const GREEN_LOOP_WAYPOINTS: [number, number][] = [
-  [-54, 54],
-  [54, 54],
-  [58, 28],
-  [56, -34],
-  [28, -46],
-  [-34, -46],
-  [-56, -24],
-  [-58, 28],
-];
+const BIKE_MIN_X = -72;
+const BIKE_MAX_X = 72;
+const BIKE_SPAN = BIKE_MAX_X - BIKE_MIN_X;
 
 const AnimatedGBike: React.FC<{ spec: GBikeSpec }> = ({ spec }) => {
   const bikeRef = useRef<THREE.Group>(null);
@@ -448,47 +453,25 @@ const AnimatedGBike: React.FC<{ spec: GBikeSpec }> = ({ spec }) => {
   const rearWheelRef = useRef<THREE.Group>(null);
   const leftLegRef = useRef<THREE.Group>(null);
   const rightLegRef = useRef<THREE.Group>(null);
-  const progressRef = useRef(spec.startProgress);
-  const pedalPhaseRef = useRef(spec.startProgress * 20);
+  const xRef = useRef(spec.startX);
+  const yRef = useRef(getGroundHeightAt(spec.startX, spec.laneZ));
+  const pedalPhaseRef = useRef(Math.abs(spec.startX) * 0.5);
 
-  const pathData = useMemo(() => {
-    const pts = GREEN_LOOP_WAYPOINTS;
-    const lengths: number[] = [];
-    let total = 0;
-    for (let i = 0; i < pts.length; i++) {
-      const a = pts[i];
-      const b = pts[(i + 1) % pts.length];
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      lengths.push(len);
-      total += len;
-    }
-    return { pts, lengths, total };
-  }, []);
+  const yaw = spec.direction === 1 ? Math.PI / 2 : -Math.PI / 2;
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
-    progressRef.current = (progressRef.current + (spec.speed * dt) / pathData.total) % 1;
+    xRef.current += spec.direction * spec.speed * dt;
+    if (xRef.current > BIKE_MAX_X) xRef.current -= BIKE_SPAN;
+    if (xRef.current < BIKE_MIN_X) xRef.current += BIKE_SPAN;
+
+    const targetY = getGroundHeightAt(xRef.current, spec.laneZ) + 0.01;
+    yRef.current = THREE.MathUtils.lerp(yRef.current, targetY, Math.min(1, dt * 16));
     pedalPhaseRef.current += spec.speed * dt * 2.8;
 
-    let dist = progressRef.current * pathData.total;
-    let segIdx = 0;
-    while (segIdx < pathData.lengths.length - 1 && dist > pathData.lengths[segIdx]) {
-      dist -= pathData.lengths[segIdx];
-      segIdx++;
-    }
-    const a = pathData.pts[segIdx];
-    const b = pathData.pts[(segIdx + 1) % pathData.pts.length];
-    const t = dist / Math.max(pathData.lengths[segIdx], 0.001);
-    const x = a[0] + (b[0] - a[0]) * t;
-    const z = a[1] + (b[1] - a[1]) * t;
-    const targetYaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
-
     if (bikeRef.current) {
-      bikeRef.current.position.set(x, 0.02, z);
-      let diff = targetYaw - bikeRef.current.rotation.y;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      bikeRef.current.rotation.y += diff * Math.min(1, dt * 5);
+      bikeRef.current.position.set(xRef.current, yRef.current, spec.laneZ);
+      bikeRef.current.rotation.y = yaw;
     }
 
     const wheelSpin = spec.speed * dt * 2.8;
@@ -570,12 +553,10 @@ const AnimatedGBike: React.FC<{ spec: GBikeSpec }> = ({ spec }) => {
 
       {/* Rider */}
       <group position={[0, 0.96, -0.16]}>
-        {/* Torso leaning gently toward handlebars */}
         <mesh position={[0, 0.3, 0.08]} rotation={[0.25, 0, 0]} castShadow>
           <boxGeometry args={[0.34, 0.46, 0.18]} />
           <meshStandardMaterial color={spec.appearance.shirt} roughness={0.78} />
         </mesh>
-        {/* Head + helmet */}
         <mesh position={[0, 0.66, 0.16]} castShadow>
           <sphereGeometry args={[0.125, 12, 12]} />
           <meshStandardMaterial color={spec.appearance.skin} roughness={0.68} />
@@ -584,7 +565,6 @@ const AnimatedGBike: React.FC<{ spec: GBikeSpec }> = ({ spec }) => {
           <sphereGeometry args={[0.138, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
           <meshStandardMaterial color={spec.frameColor} roughness={0.35} />
         </mesh>
-        {/* Arms reaching handlebars */}
         <mesh position={[-0.2, 0.26, 0.34]} rotation={[-1.08, 0, 0.06]} castShadow>
           <capsuleGeometry args={[0.045, 0.42, 4, 8]} />
           <meshStandardMaterial color={spec.appearance.shirt} roughness={0.78} />
@@ -593,7 +573,6 @@ const AnimatedGBike: React.FC<{ spec: GBikeSpec }> = ({ spec }) => {
           <capsuleGeometry args={[0.045, 0.42, 4, 8]} />
           <meshStandardMaterial color={spec.appearance.shirt} roughness={0.78} />
         </mesh>
-        {/* Pedaling legs */}
         <group ref={leftLegRef} position={[-0.1, 0.04, 0]}>
           <mesh position={[0, -0.26, 0.06]} castShadow>
             <capsuleGeometry args={[0.058, 0.46, 4, 8]} />
@@ -680,122 +659,140 @@ export const LivingWorld: React.FC = () => {
   const timeOfDay = useAppStore((s) => s.timeOfDay);
   const density = getDensityForMode(activityMode);
 
-  // Walking paths across Plaza, Art Walk, Entrance, Store, and Gardens
+  // Elevation-aware walking routes crossing Joaquin Rd crosswalks, grand stairs, ramps & Art Plaza
   const walkers = useMemo<WalkerSpec[]>(
     () => [
       {
-        id: 'walker-plaza-loop',
+        // Crosses West Crosswalk -> ascends Store Stairs -> strolls Elevated Promenade -> descends Central Stairs -> crosses Center Crosswalk
+        id: 'walker-store-stairs-loop',
         waypoints: [
-          [-6, 30],
-          [8, 30],
-          [10, 46],
-          [-6, 46],
+          [-23, 28],
+          [-23, 10],
+          [-23, 2],
+          [4.5, 2],
+          [4.5, 10],
+          [0, 10.5],
+          [0, 28],
+          [-16, 30],
         ],
         speed: 1.25,
-        startProgress: 0.1,
+        startProgress: 0.08,
         prop: 'coffee',
         appearance: makeAppearance(1, false, true),
         minDensity: 0.1,
       },
       {
+        // Art Walk loop linking Go, The Orb, Curious, and Quantum Meditation II across Joaquin Rd
         id: 'walker-art-walk',
         waypoints: [
-          [-34, 16],
-          [-34, 42],
-          [-46, 44],
-          [-46, 16],
+          [-20, 32],
+          [-34, 34],
+          [-38, 46],
+          [-24, 58],
+          [-6, 56],
+          [-2, 42],
         ],
         speed: 1.15,
-        startProgress: 0.35,
+        startProgress: 0.32,
         prop: 'none',
         appearance: makeAppearance(2, false, false),
         minDensity: 0.2,
       },
       {
-        id: 'walker-entrance-store',
+        // Crosses East Crosswalk -> climbs Café Terrace Stairs -> strolls Elevated Patio & back
+        id: 'walker-cafe-stairs-loop',
         waypoints: [
-          [0, 24],
-          [-4, 16],
-          [-12, 8],
-          [-16, -2],
-          [-10, 8],
-          [2, 18],
+          [23, 29],
+          [23, 10],
+          [23, 1.5],
+          [19, 1.5],
+          [19, 10],
+          [23, 11],
+          [23, 29],
+          [14, 36],
+          [18, 42],
         ],
-        speed: 1.1,
-        startProgress: 0.6,
-        prop: 'none',
+        speed: 1.18,
+        startProgress: 0.55,
+        prop: 'coffee',
         appearance: makeAppearance(3, true, false),
         minDensity: 0.3,
       },
       {
-        id: 'walker-east-patio',
+        // Strolls past Rockspinner and up/around Halo's +0.80m grassy knoll
+        id: 'walker-halo-knoll',
         waypoints: [
-          [22, 26],
-          [34, 24],
-          [44, 16],
-          [44, 28],
-          [30, 32],
+          [14, 34],
+          [22, 46],
+          [24, 56],
+          [38, 56],
+          [38, 44],
+          [24, 36],
         ],
-        speed: 1.2,
-        startProgress: 0.45,
-        prop: 'coffee',
+        speed: 1.12,
+        startProgress: 0.42,
+        prop: 'none',
         appearance: makeAppearance(4, false, true),
         minDensity: 0.45,
       },
       {
-        id: 'walker-orb-stroll',
+        // Uses West ADA Ramp (x: -46 -> -29, z: 5.8) up to Google Store promenade and down West Stairs
+        id: 'walker-west-ramp',
         waypoints: [
-          [-22, 26],
-          [-6, 26],
-          [-4, 34],
-          [-22, 34],
+          [-45.5, 10],
+          [-45.5, 5.8],
+          [-28, 5.8],
+          [-26, 2.0],
+          [-20, 2.0],
+          [-20, 10.5],
         ],
-        speed: 1.05,
-        startProgress: 0.8,
+        speed: 1.08,
+        startProgress: 0.72,
         prop: 'none',
         appearance: makeAppearance(5, false, false),
         minDensity: 0.6,
       },
       {
-        id: 'walker-plaza-south',
+        // Elevated Promenade staff walking between Google Store, Pop-Up, The Huddle, and Café
+        id: 'walker-promenade-staff',
         waypoints: [
-          [-26, 48],
-          [24, 48],
-          [24, 51],
-          [-26, 51],
+          [-30, 0.5],
+          [28, 0.5],
+          [28, -2.0],
+          [-30, -2.0],
         ],
-        speed: 1.35,
-        startProgress: 0.22,
-        prop: 'none',
-        appearance: makeAppearance(6, false, true),
+        speed: 1.25,
+        startProgress: 0.2,
+        prop: 'coffee',
+        appearance: makeAppearance(6, true, false),
         minDensity: 0.75,
       },
       {
-        id: 'walker-staff-huddle',
+        // South Sidewalk & Outdoor Art Plaza stroll
+        id: 'walker-south-sidewalk',
         waypoints: [
-          [2, 14],
-          [4, -8],
-          [2, -14],
-          [8, -8],
-          [6, 14],
+          [-32, 24.5],
+          [32, 24.5],
+          [32, 28.5],
+          [-32, 28.5],
         ],
-        speed: 1.2,
+        speed: 1.3,
         startProgress: 0.5,
-        prop: 'coffee',
-        appearance: makeAppearance(7, true, false),
+        prop: 'none',
+        appearance: makeAppearance(7, false, true),
         minDensity: 0.85,
       },
     ],
     []
   );
 
-  // Static / expressive activity visitors
+  // Static / expressive visitors aligned to v2 elevated podium (Y = 1.8m) & Art Plaza (Y = 0)
   const staticVisitors = useMemo<StaticPersonSpec[]>(
     () => [
-      // Photographers near The Orb & Halo
+      // Photographers near The Orb (-10, 0, 38) & Halo (+30, 0.8, 52)
       {
         id: 'photo-orb',
-        position: [-7.2, 0.02, 45.2],
+        position: [-4.5, 0.02, 43.2],
         rotationY: -2.25,
         activity: 'photo',
         prop: 'camera',
@@ -805,8 +802,8 @@ export const LivingWorld: React.FC = () => {
       },
       {
         id: 'photo-halo',
-        position: [18.5, 0.02, 42.5],
-        rotationY: 2.15,
+        position: [22.2, getGroundHeightAt(22.2, 54.5) + 0.02, 54.5],
+        rotationY: 1.85,
         activity: 'photo',
         prop: 'camera',
         appearance: makeAppearance(11, false, false),
@@ -814,11 +811,11 @@ export const LivingWorld: React.FC = () => {
         phase: 2.1,
       },
 
-      // Google Store browsers & staff
+      // Google Store browsers & staff (x: -38..-14, z: -24..-4, Y = 1.80)
       {
         id: 'store-browse-1',
-        position: [-20.5, 0.04, 3.2],
-        rotationY: -1.4,
+        position: [-26.5, PODIUM_ELEVATION + 0.02, -10.5],
+        rotationY: -1.2,
         activity: 'browse',
         prop: 'none',
         appearance: makeAppearance(12, false, true),
@@ -827,7 +824,7 @@ export const LivingWorld: React.FC = () => {
       },
       {
         id: 'store-browse-2',
-        position: [-24.5, 0.04, -4.5],
+        position: [-20.5, PODIUM_ELEVATION + 0.02, -16.5],
         rotationY: 0.9,
         activity: 'browse',
         prop: 'none',
@@ -837,7 +834,7 @@ export const LivingWorld: React.FC = () => {
       },
       {
         id: 'store-staff-1',
-        position: [-18.2, 0.04, -3.0],
+        position: [-23.5, PODIUM_ELEVATION + 0.02, -13.0],
         rotationY: -2.1,
         activity: 'chat',
         prop: 'none',
@@ -846,10 +843,22 @@ export const LivingWorld: React.FC = () => {
         phase: 2.5,
       },
 
-      // Café indoor & outdoor patio guests
+      // Pop-Up Shop browser (x: -14..-2, z: -24..-4, Y = 1.80)
+      {
+        id: 'popup-browse-1',
+        position: [-8.5, PODIUM_ELEVATION + 0.02, -13.5],
+        rotationY: 0.4,
+        activity: 'browse',
+        prop: 'none',
+        appearance: makeAppearance(32, false, true),
+        minDensity: 0.4,
+        phase: 1.2,
+      },
+
+      // Café @ Mountain View indoor guests (x: +14..+38, z: -24..-4, Y = 1.80)
       {
         id: 'cafe-indoor-1',
-        position: [13.5, 0.04, -4.0],
+        position: [19.5, PODIUM_ELEVATION + 0.02, -12.5],
         rotationY: 1.1,
         activity: 'cafe-seat',
         prop: 'laptop',
@@ -859,7 +868,7 @@ export const LivingWorld: React.FC = () => {
       },
       {
         id: 'cafe-indoor-2',
-        position: [17.5, 0.04, 3.5],
+        position: [26.5, PODIUM_ELEVATION + 0.02, -10.0],
         rotationY: -0.7,
         activity: 'cafe-seat',
         prop: 'coffee',
@@ -867,10 +876,12 @@ export const LivingWorld: React.FC = () => {
         minDensity: 0.55,
         phase: 1.5,
       },
+
+      // Elevated Outdoor Café Patio guests (x: +14..+46, z: -16..+4, Y = 1.80)
       {
         id: 'cafe-patio-1',
-        position: [34.2, 0.02, 5.2],
-        rotationY: -0.6,
+        position: [34.5, PODIUM_ELEVATION + 0.02, 0.6],
+        rotationY: 0.2,
         activity: 'cafe-seat',
         prop: 'coffee',
         appearance: makeAppearance(17, false, false),
@@ -879,8 +890,8 @@ export const LivingWorld: React.FC = () => {
       },
       {
         id: 'cafe-patio-2',
-        position: [39.5, 0.02, -1.5],
-        rotationY: -2.4,
+        position: [40.8, PODIUM_ELEVATION + 0.02, -4.5],
+        rotationY: -1.9,
         activity: 'cafe-seat',
         prop: 'laptop',
         appearance: makeAppearance(18, true, false),
@@ -889,8 +900,8 @@ export const LivingWorld: React.FC = () => {
       },
       {
         id: 'cafe-patio-3',
-        position: [36.5, 0.02, 9.5],
-        rotationY: 0.4,
+        position: [41.5, PODIUM_ELEVATION + 0.02, -10.5],
+        rotationY: 0.5,
         activity: 'cafe-seat',
         prop: 'coffee',
         appearance: makeAppearance(19, false, false),
@@ -898,10 +909,10 @@ export const LivingWorld: React.FC = () => {
         phase: 3.1,
       },
 
-      // Plaza chatting clusters
+      // Outdoor Art Plaza chatting clusters (across Joaquin Rd, Y = 0)
       {
         id: 'plaza-chat-1a',
-        position: [5.5, 0.02, 34.5],
+        position: [3.2, 0.02, 34.5],
         rotationY: 1.35,
         activity: 'chat',
         prop: 'coffee',
@@ -911,7 +922,7 @@ export const LivingWorld: React.FC = () => {
       },
       {
         id: 'plaza-chat-1b',
-        position: [7.1, 0.02, 34.8],
+        position: [4.8, 0.02, 34.8],
         rotationY: -1.75,
         activity: 'chat',
         prop: 'none',
@@ -921,7 +932,7 @@ export const LivingWorld: React.FC = () => {
       },
       {
         id: 'plaza-chat-2a',
-        position: [-19.5, 0.02, 28.5],
+        position: [-19.5, 0.02, 44.5],
         rotationY: 0.8,
         activity: 'chat',
         prop: 'none',
@@ -931,7 +942,7 @@ export const LivingWorld: React.FC = () => {
       },
       {
         id: 'plaza-chat-2b',
-        position: [-18.0, 0.02, 29.4],
+        position: [-18.0, 0.02, 45.4],
         rotationY: -2.3,
         activity: 'chat',
         prop: 'coffee',
@@ -940,10 +951,10 @@ export const LivingWorld: React.FC = () => {
         phase: 3.3,
       },
 
-      // The Huddle Workshop — Presenter + Seated Audience (expands in special-event)
+      // The Huddle Workshop — Presenter + Seated Audience (x: -2..+14, z: -24..-4, Y = 1.80)
       {
         id: 'huddle-presenter',
-        position: [-2.0, 0.04, -26.2],
+        position: [6.0, PODIUM_ELEVATION + 0.02, -21.2],
         rotationY: 0,
         activity: 'huddle-presenter',
         prop: 'none',
@@ -953,7 +964,7 @@ export const LivingWorld: React.FC = () => {
       },
       {
         id: 'huddle-aud-1',
-        position: [-5.5, 0.04, -21.2],
+        position: [2.2, PODIUM_ELEVATION + 0.02, -15.5],
         rotationY: Math.PI,
         activity: 'huddle-audience',
         prop: 'none',
@@ -963,7 +974,7 @@ export const LivingWorld: React.FC = () => {
       },
       {
         id: 'huddle-aud-2',
-        position: [-3.2, 0.04, -21.2],
+        position: [4.6, PODIUM_ELEVATION + 0.02, -15.5],
         rotationY: Math.PI,
         activity: 'huddle-audience',
         prop: 'none',
@@ -973,7 +984,7 @@ export const LivingWorld: React.FC = () => {
       },
       {
         id: 'huddle-aud-3',
-        position: [0.8, 0.04, -21.2],
+        position: [7.4, PODIUM_ELEVATION + 0.02, -15.5],
         rotationY: Math.PI,
         activity: 'huddle-audience',
         prop: 'none',
@@ -983,7 +994,7 @@ export const LivingWorld: React.FC = () => {
       },
       {
         id: 'huddle-aud-4',
-        position: [3.2, 0.04, -21.2],
+        position: [9.8, PODIUM_ELEVATION + 0.02, -15.5],
         rotationY: Math.PI,
         activity: 'huddle-audience',
         prop: 'none',
@@ -993,7 +1004,7 @@ export const LivingWorld: React.FC = () => {
       },
       {
         id: 'huddle-aud-5',
-        position: [-6.5, 0.04, -18.5],
+        position: [2.5, PODIUM_ELEVATION + 0.02, -12.8],
         rotationY: Math.PI,
         activity: 'huddle-audience',
         prop: 'none',
@@ -1003,7 +1014,7 @@ export const LivingWorld: React.FC = () => {
       },
       {
         id: 'huddle-aud-6',
-        position: [-1.5, 0.04, -18.5],
+        position: [6.0, PODIUM_ELEVATION + 0.02, -12.8],
         rotationY: Math.PI,
         activity: 'huddle-audience',
         prop: 'none',
@@ -1013,7 +1024,7 @@ export const LivingWorld: React.FC = () => {
       },
       {
         id: 'huddle-aud-7',
-        position: [2.0, 0.04, -18.5],
+        position: [9.5, PODIUM_ELEVATION + 0.02, -12.8],
         rotationY: Math.PI,
         activity: 'huddle-audience',
         prop: 'none',
@@ -1025,51 +1036,62 @@ export const LivingWorld: React.FC = () => {
     []
   );
 
-  // 4 Google primary-colored GBikes cruising the Green Loop
+  // 4 Google primary-colored GBikes cruising Joaquin Road's green Class II bike lanes
+  const wbLaneZ = (ROAD_BOUNDS.westboundBikeLane.minZ + ROAD_BOUNDS.westboundBikeLane.maxZ) * 0.5;
+  const ebLaneZ = (ROAD_BOUNDS.eastboundBikeLane.minZ + ROAD_BOUNDS.eastboundBikeLane.maxZ) * 0.5;
+
   const gbikes = useMemo<GBikeSpec[]>(
     () => [
       {
         id: 'blue',
         frameColor: '#4285F4',
-        startProgress: 0.02,
-        speed: 4.4,
+        laneZ: wbLaneZ,
+        direction: -1,
+        startX: 48,
+        speed: 5.2,
         appearance: makeAppearance(40, true),
       },
       {
         id: 'red',
         frameColor: '#EA4335',
-        startProgress: 0.27,
-        speed: 4.1,
+        laneZ: wbLaneZ,
+        direction: -1,
+        startX: -18,
+        speed: 4.8,
         appearance: makeAppearance(41, false),
       },
       {
         id: 'yellow',
         frameColor: '#FBBC04',
-        startProgress: 0.52,
-        speed: 4.6,
+        laneZ: ebLaneZ,
+        direction: 1,
+        startX: -46,
+        speed: 5.4,
         appearance: makeAppearance(42, false),
       },
       {
         id: 'green',
         frameColor: '#34A853',
-        startProgress: 0.77,
-        speed: 4.2,
+        laneZ: ebLaneZ,
+        direction: 1,
+        startX: 22,
+        speed: 4.9,
         appearance: makeAppearance(43, true),
       },
     ],
-    []
+    [wbLaneZ, ebLaneZ]
   );
 
-  // Graceful circling birds above Gradient Canopy & gardens
+  // Graceful circling birds above Gradient Canopy & Charleston Park
   const birds = useMemo<BirdSpec[]>(
     () =>
       Array.from({ length: 10 }).map((_, i) => ({
         id: i,
         centerX: (i % 2 === 0 ? -10 : 14) + ((i * 7) % 12) - 6,
-        centerZ: (i % 3 === 0 ? 18 : -8) + ((i * 5) % 10) - 5,
+        centerZ: (i % 3 === 0 ? 34 : 4) + ((i * 5) % 10) - 5,
         radiusX: 16 + (i % 4) * 5.5,
         radiusZ: 14 + ((i + 2) % 4) * 4.5,
-        altitude: 22 + (i % 5) * 2.4,
+        altitude: 23 + (i % 5) * 2.4,
         speed: 0.22 + (i % 3) * 0.05,
         phase: (i / 10) * Math.PI * 2,
         flapSpeed: 5.2 + (i % 4) * 0.7,
@@ -1081,14 +1103,14 @@ export const LivingWorld: React.FC = () => {
 
   return (
     <group name="living-world">
-      {/* Walking visitors */}
+      {/* Elevation-aware walking visitors */}
       {walkers
         .filter((w) => w.minDensity <= density)
         .map((w) => (
           <WalkingVisitor key={w.id} spec={w} />
         ))}
 
-      {/* Stationary / interactive visitors */}
+      {/* Stationary / expressive visitors */}
       {staticVisitors
         .filter((p) => p.minDensity <= density)
         .map((p) => (
@@ -1102,7 +1124,7 @@ export const LivingWorld: React.FC = () => {
           </group>
         ))}
 
-      {/* 4 Animated Google-colored GBikes on the Green Loop */}
+      {/* 4 Animated Google-colored GBikes in Joaquin Road's green bike lanes */}
       {gbikes.map((bike) => (
         <AnimatedGBike key={bike.id} spec={bike} />
       ))}

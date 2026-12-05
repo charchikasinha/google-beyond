@@ -12,7 +12,8 @@ interface AudioGraph {
   noiseBuffer: AudioBuffer;
 }
 
-const OUTDOOR_ZONES: Set<LocationId> = new Set(['plaza', 'art-walk', 'gardens']);
+const OUTDOOR_ZONES: Set<LocationId> = new Set(['plaza', 'art-walk', 'gardens', 'entrance']);
+const SEMI_OUTDOOR_ZONES: Set<LocationId> = new Set(['entrance']);
 
 function createPinkNoiseBuffer(ctx: AudioContext, seconds = 3): AudioBuffer {
   const sampleRate = ctx.sampleRate;
@@ -259,16 +260,25 @@ export const SpatialAudioManager: React.FC = () => {
 
     const [px, py, pz] = state.playerPosition;
     const isOutdoors = OUTDOOR_ZONES.has(state.currentLocation);
+    const isSemiOutdoor = SEMI_OUTDOOR_ZONES.has(state.currentLocation);
     const isNight = state.timeOfDay === 'night';
 
-    // Proximity to Café @ Mountain View & Outdoor Patio (centered around x: 24, z: 0)
-    const cafeDist = Math.hypot(px - 24, pz - 0);
-    const cafeProximity = Math.max(0, 1 - cafeDist / 26);
+    // Proximity to v2 Café @ Mountain View (x: 14..38, z: -24..-4) & Elevated Patio (x: 14..46, z: -16..4)
+    const cafeDist = Math.hypot(px - 28, pz - -10);
+    const cafeProximity = Math.max(0, 1 - cafeDist / 28);
 
     // Smooth crossfade continuous ambient beds
-    const targetBreeze = isOutdoors ? (isNight ? 0.16 : 0.28) : 0.04;
+    const targetBreeze = isOutdoors
+      ? isSemiOutdoor
+        ? isNight
+          ? 0.11
+          : 0.18
+        : isNight
+          ? 0.16
+          : 0.28
+      : 0.04;
     const targetCafe = cafeProximity * (state.activityMode === 'quiet-morning' ? 0.14 : 0.24);
-    const targetIndoor = isOutdoors ? 0.02 : 0.16;
+    const targetIndoor = isOutdoors ? (isSemiOutdoor ? 0.07 : 0.02) : 0.16;
 
     graph.breezeGain.gain.setTargetAtTime(targetBreeze, now, 0.35);
     graph.cafeGain.gain.setTargetAtTime(targetCafe, now, 0.35);

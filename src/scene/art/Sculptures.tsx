@@ -404,13 +404,9 @@ const HaloSculpture: React.FC<{ isNight: boolean; isDusk: boolean }> = ({ isNigh
 
   return (
     <group name="sculpture-halo">
-      {/* Subtle landscaped native-grass knoll base */}
-      <mesh position={[0, -0.22, 0]} receiveShadow>
-        <cylinderGeometry args={[4.4, 5.6, 0.46, 36]} />
-        <meshStandardMaterial color="#688052" roughness={0.9} metalness={0} />
-      </mesh>
-      <mesh position={[0, 0.03, 0]} receiveShadow>
-        <cylinderGeometry args={[3.75, 3.85, 0.08, 36]} />
+      {/* Stone plaza pad flush atop Halo's +0.80m landscaped grassy knoll */}
+      <mesh position={[0, -0.06, 0]} receiveShadow>
+        <cylinderGeometry args={[3.85, 4.2, 0.24, 36]} />
         <meshStandardMaterial color="#d4cfc4" roughness={0.78} metalness={0.02} />
       </mesh>
 
