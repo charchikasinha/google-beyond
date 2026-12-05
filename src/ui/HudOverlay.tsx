@@ -62,39 +62,39 @@ type ManualModalState =
 const TOUR_STOPS = [
   {
     id: 'plaza' as const,
-    title: 'Outdoor Plaza & The Orb',
+    title: 'Outdoor Art Plaza & Joaquin Road',
     caption:
-      'Welcome to Gradient Canopy! Anchor centerpiece The Orb (Marc Fornes) rises 33 ft in front of ~50,000 dragonscale solar tiles.',
+      'Welcome to Gradient Canopy! Look across Joaquin Road toward the elevated +1.8m terrace, grand staircases, and ~50,000 dragonscale solar tiles—anchored here by The Orb.',
   },
   {
     id: 'art-walk' as const,
     title: 'Burning Man Project Art Walk',
     caption:
-      'Stroll past Curious (160,000 copper pennies), Go (600 flip-discs), and Julian Voss-Andreae’s Quantum Meditation II.',
+      'Across Joaquin Road in the Outdoor Art Plaza, stroll past Go (600 flip-discs), Curious (160,000 copper pennies), and Quantum Meditation II.',
   },
   {
     id: 'store' as const,
     title: 'Google Store Mountain View',
     caption:
-      'Google’s first West Coast brick-and-mortar store featuring Aidlin Darling’s 120-ft curved oak display spine.',
+      'Climb the West Grand Staircase or ADA Ramp to the dedicated Google Store entrance—featuring Aidlin Darling’s 120-ft curved oak display spine.',
   },
   {
     id: 'huddle' as const,
     title: 'The Huddle Community Hub',
     caption:
-      'A modular civic living room designed by OFFICEUNTITLED for free community workshops, talks, and local nonprofits.',
+      'Enter via its own promenade storefront into OFFICEUNTITLED’s modular civic living room for free community workshops and local nonprofits.',
   },
   {
     id: 'cafe' as const,
-    title: 'Café @ Mountain View',
+    title: 'Café @ Mountain View & Elevated Patio',
     caption:
-      'Google’s first public café—zero-waste dining, local California fare, and John Patrick Thomas’s Farm to Table Roadtrip mural.',
+      'On the east wing above the Café Terrace Stairs: zero-waste dining, local California fare, and an elevated patio overlooking Halo’s grassy knoll.',
   },
   {
     id: 'gardens' as const,
-    title: 'California Oak Woodlands',
+    title: 'Charleston Park & Halo Knoll',
     caption:
-      '4+ acres of restored native habitat with >90% pollinator-supporting flora connecting to the North Bayshore Green Loop.',
+      '4+ acres of restored California oak woodlands and pollinator meadows featuring SOFTlab’s dichroic Halo pavilion perched on a grassy knoll.',
   },
 ];
 

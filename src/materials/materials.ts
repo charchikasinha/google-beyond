@@ -8,7 +8,8 @@ type TextureKey =
   | 'grass'
   | 'bark'
   | 'brushedAluminum'
-  | 'concrete';
+  | 'concrete'
+  | 'asphalt';
 
 const textureCache = new Map<string, THREE.CanvasTexture>();
 
@@ -241,6 +242,23 @@ export function getProceduralTexture(
       }
       break;
     }
+
+    case 'asphalt': {
+      ctx.fillStyle = '#383b40';
+      ctx.fillRect(0, 0, size, size);
+      for (let i = 0; i < 6000; i++) {
+        const v = 46 + Math.floor(rand() * 38);
+        ctx.fillStyle = `rgba(${v}, ${v + 2}, ${v + 5}, ${0.35 + rand() * 0.45})`;
+        ctx.fillRect(rand() * size, rand() * size, 1.5 + rand() * 2.5, 1.5 + rand() * 2.5);
+      }
+      // Subtle aggregate flecks
+      for (let i = 0; i < 500; i++) {
+        const v = 100 + Math.floor(rand() * 45);
+        ctx.fillStyle = `rgba(${v}, ${v}, ${v + 4}, 0.28)`;
+        ctx.fillRect(rand() * size, rand() * size, 1.5, 1.5);
+      }
+      break;
+    }
   }
 
   const tex = finalizeTexture(canvas, repeatX, repeatY, true);
@@ -327,5 +345,13 @@ export function createConcreteMaterial(repeatX = 6, repeatY = 6): THREE.MeshStan
     map: getProceduralTexture('concrete', repeatX, repeatY),
     roughness: 0.75,
     metalness: 0.05,
+  });
+}
+
+export function createAsphaltMaterial(repeatX = 16, repeatY = 3): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    map: getProceduralTexture('asphalt', repeatX, repeatY),
+    roughness: 0.88,
+    metalness: 0.04,
   });
 }

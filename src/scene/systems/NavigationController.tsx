@@ -6,14 +6,16 @@ import * as THREE from 'three';
 import { useAppStore } from '../../store/useAppStore';
 import {
   INITIAL_SPAWN,
+  PODIUM_ELEVATION,
   WORLD_BOUNDS,
+  getGroundHeightAt,
   getLocationAtPosition,
 } from '../../config/worldLayout';
 import { resolveMovement } from '../../systems/collision';
 import { LocationId, Vec3 } from '../../types/world';
 import { VisitorAvatar } from './VisitorAvatar';
 
-const EYE_HEIGHT = 1.7;
+const EYE_HEIGHT = 1.65;
 const WALK_SPEED = 4.8;
 const SPRINT_SPEED = 8.4;
 const DRONE_SPEED = 14.5;
@@ -29,35 +31,35 @@ interface TourStop {
 }
 
 const GUIDED_TOUR_STOPS: TourStop[] = [
-  // 1. Aerial Overview
-  { position: [42, 23, 52], lookAt: [0, 6.5, 4], zone: 'plaza' },
-  // 2. Main Entrance
-  { position: [0, 2.6, 26], lookAt: [0, 4.5, 10], zone: 'entrance' },
-  // 3. Outdoor Plaza & Public Art
-  { position: [-34, 3.0, 34], lookAt: [-41, 3.4, 18], zone: 'art-walk' },
-  // 4. Google Store
-  { position: [-14, 2.2, 6], lookAt: [-23, 1.8, -4], zone: 'store' },
-  // 5. Café @ Mountain View
-  { position: [14, 2.3, 4], lookAt: [24, 1.8, -5], zone: 'cafe' },
-  // 6. The Huddle
-  { position: [-2, 2.5, -14], lookAt: [-2, 2.8, -28], zone: 'huddle' },
-  // 7. Gardens & Canopy Overlook
-  { position: [44, 15, 24], lookAt: [0, 7, 2], zone: 'gardens' },
+  // 1. Aerial Overview (Dragonscale Canopy + Joaquin Rd + Outdoor Art Plaza)
+  { position: [44, 24, 44], lookAt: [0, 6.5, 4], zone: 'plaza' },
+  // 2. Outdoor Art Plaza & The Orb across Joaquin Road
+  { position: [-16, 3.2, 46], lookAt: [-10, 4.5, 36], zone: 'art-walk' },
+  // 3. Elevated Promenade & Grand Stairs Overlook
+  { position: [0, PODIUM_ELEVATION + 2.4, 3.5], lookAt: [0, 3.0, 26], zone: 'entrance' },
+  // 4. Google Store (West Wing)
+  { position: [-23, PODIUM_ELEVATION + 2.1, -6], lookAt: [-26, PODIUM_ELEVATION + 1.8, -18], zone: 'store' },
+  // 5. Pop-Up Shop & The Huddle (Center Wings)
+  { position: [4, PODIUM_ELEVATION + 2.2, -7], lookAt: [6, PODIUM_ELEVATION + 2.4, -22], zone: 'huddle' },
+  // 6. Café @ Mountain View & Elevated Patio (East Wing)
+  { position: [24, PODIUM_ELEVATION + 2.2, -6], lookAt: [28, PODIUM_ELEVATION + 1.8, -16], zone: 'cafe' },
+  // 7. Charleston Park & Halo Knoll Overlook
+  { position: [18, 9.5, 60], lookAt: [30, 3.5, 52], zone: 'gardens' },
 ];
 
 const INTRO_POS_POINTS = [
-  new THREE.Vector3(48, 27, 56),
-  new THREE.Vector3(24, 21, 40),
-  new THREE.Vector3(-18, 14, 38),
-  new THREE.Vector3(-6, 5.2, 39),
+  new THREE.Vector3(48, 28, 38),
+  new THREE.Vector3(24, 19, 22),
+  new THREE.Vector3(-20, 12, 46),
+  new THREE.Vector3(-6, 4.6, 36),
   new THREE.Vector3(...INITIAL_SPAWN.position),
 ];
 
 const INTRO_LOOK_POINTS = [
-  new THREE.Vector3(0, 8, 0),
-  new THREE.Vector3(0, 8.5, 4),
-  new THREE.Vector3(0, 7.5, 8),
-  new THREE.Vector3(0, 6.5, 11),
+  new THREE.Vector3(0, 7.5, -4),
+  new THREE.Vector3(-4, 5.5, 4),
+  new THREE.Vector3(0, 5.5, 8),
+  new THREE.Vector3(0, 4.8, 2),
   new THREE.Vector3(...INITIAL_SPAWN.lookAt),
 ];
 
@@ -103,7 +105,14 @@ export const NavigationController: React.FC = () => {
   );
 
   // Persistent navigation refs (zero React re-renders per frame)
-  const playerPosRef = useRef(new THREE.Vector3(...INITIAL_SPAWN.position));
+  const groundYRef = useRef(getGroundHeightAt(INITIAL_SPAWN.position[0], INITIAL_SPAWN.position[2]));
+  const playerPosRef = useRef(
+    new THREE.Vector3(
+      INITIAL_SPAWN.position[0],
+      groundYRef.current + EYE_HEIGHT,
+      INITIAL_SPAWN.position[2]
+    )
+  );
   const yawRef = useRef(initialOrientation.yaw);
   const pitchRef = useRef(THREE.MathUtils.clamp(initialOrientation.pitch, -1.1, 1.1));
   const avatarYawRef = useRef(initialOrientation.yaw + Math.PI);
@@ -209,10 +218,10 @@ export const NavigationController: React.FC = () => {
     if (cameraMode === 'orbit' && prev !== 'orbit') {
       // Position camera at a flattering architectural overview if it was indoors/eye-level
       if (camera.position.y < 10) {
-        camera.position.set(46, 28, 54);
+        camera.position.set(48, 30, 58);
       }
       if (orbitRef.current) {
-        orbitRef.current.target.set(0, 4, 2);
+        orbitRef.current.target.set(0, 4.5, 10);
         orbitRef.current.update();
       }
     }
@@ -256,9 +265,10 @@ export const NavigationController: React.FC = () => {
 
     const destPos = new THREE.Vector3(...teleportTarget.position);
     const destLook = new THREE.Vector3(...teleportTarget.lookAt);
+    const destGroundY = getGroundHeightAt(destPos.x, destPos.z);
 
     if (cameraMode === 'drone') {
-      anim.endPos.set(destPos.x, Math.max(15, destPos.y + 12), destPos.z + 10);
+      anim.endPos.set(destPos.x, Math.max(15, destGroundY + 13), destPos.z + 10);
       anim.endLook.copy(destLook);
       dronePosRef.current.copy(anim.endPos);
       const { yaw, pitch } = computeYawPitch(anim.endPos, destLook);
@@ -267,14 +277,17 @@ export const NavigationController: React.FC = () => {
     } else if (cameraMode === 'seated') {
       anim.endPos.set(destPos.x, destPos.y + 0.55, destPos.z);
       anim.endLook.copy(destLook);
-      playerPosRef.current.set(destPos.x, EYE_HEIGHT, destPos.z);
+      groundYRef.current = destGroundY;
+      playerPosRef.current.set(destPos.x, destGroundY + EYE_HEIGHT, destPos.z);
       const { yaw, pitch } = computeYawPitch(anim.endPos, destLook);
       seatBaseYawRef.current = yaw;
       seatYawOffsetRef.current = 0;
       seatPitchRef.current = THREE.MathUtils.clamp(pitch, -0.45, 0.55);
       avatarYawRef.current = yaw + Math.PI;
     } else {
-      playerPosRef.current.set(destPos.x, EYE_HEIGHT, destPos.z);
+      groundYRef.current = destGroundY;
+      const eyeY = destGroundY + EYE_HEIGHT;
+      playerPosRef.current.set(destPos.x, eyeY, destPos.z);
       const { yaw, pitch } = computeYawPitch(playerPosRef.current, destLook);
       yawRef.current = yaw;
       pitchRef.current = THREE.MathUtils.clamp(pitch, -1.1, 1.1);
@@ -285,10 +298,10 @@ export const NavigationController: React.FC = () => {
         const p = thirdPersonPitchRef.current;
         anim.endPos.set(
           destPos.x + Math.sin(yaw) * Math.cos(p) * dist,
-          Math.max(1.2, 1.4 + Math.sin(p) * dist),
+          Math.max(destGroundY + 1.2, destGroundY + 1.4 + Math.sin(p) * dist),
           destPos.z + Math.cos(yaw) * Math.cos(p) * dist
         );
-        anim.endLook.set(destPos.x, 1.35, destPos.z);
+        anim.endLook.set(destPos.x, destGroundY + 1.35, destPos.z);
       } else {
         anim.endPos.copy(playerPosRef.current);
         anim.endLook.copy(destLook);
@@ -298,7 +311,7 @@ export const NavigationController: React.FC = () => {
     if (teleportTarget.locationId) {
       lastLocationRef.current = teleportTarget.locationId;
     }
-    useAppStore.getState().setPlayerPosition([destPos.x, EYE_HEIGHT, destPos.z]);
+    useAppStore.getState().setPlayerPosition([destPos.x, destGroundY + EYE_HEIGHT, destPos.z]);
     useAppStore.getState().clearTeleportTarget();
   }, [teleportTarget, camera, cameraMode, tmpForward]);
 
@@ -492,7 +505,11 @@ export const NavigationController: React.FC = () => {
       camera.lookAt(tmpLook);
 
       if (avatarGroupRef.current && (mode === 'third-person' || mode === 'seated')) {
-        avatarGroupRef.current.position.set(playerPosRef.current.x, 0, playerPosRef.current.z);
+        avatarGroupRef.current.position.set(
+          playerPosRef.current.x,
+          groundYRef.current,
+          playerPosRef.current.z
+        );
         avatarGroupRef.current.rotation.y = avatarYawRef.current;
       }
 
@@ -536,7 +553,12 @@ export const NavigationController: React.FC = () => {
 
       if (rawT >= 1) {
         store.setGuidedTourActive(false);
-        playerPosRef.current.set(...INITIAL_SPAWN.position);
+        groundYRef.current = getGroundHeightAt(INITIAL_SPAWN.position[0], INITIAL_SPAWN.position[2]);
+        playerPosRef.current.set(
+          INITIAL_SPAWN.position[0],
+          groundYRef.current + EYE_HEIGHT,
+          INITIAL_SPAWN.position[2]
+        );
         yawRef.current = initialOrientation.yaw;
         pitchRef.current = initialOrientation.pitch;
         store.setCameraMode('first-person');
@@ -562,7 +584,12 @@ export const NavigationController: React.FC = () => {
 
       if (rawT >= 1) {
         introDoneRef.current = true;
-        playerPosRef.current.set(...INITIAL_SPAWN.position);
+        groundYRef.current = getGroundHeightAt(INITIAL_SPAWN.position[0], INITIAL_SPAWN.position[2]);
+        playerPosRef.current.set(
+          INITIAL_SPAWN.position[0],
+          groundYRef.current + EYE_HEIGHT,
+          INITIAL_SPAWN.position[2]
+        );
         yawRef.current = initialOrientation.yaw;
         pitchRef.current = initialOrientation.pitch;
         store.setCameraMode('first-person');
@@ -664,7 +691,7 @@ export const NavigationController: React.FC = () => {
       return;
     }
 
-    // 6. First-Person & Third-Person Ground Locomotion
+    // 6. First-Person & Third-Person Ground Locomotion (elevation-aware for stairs, ramps, road & Halo knoll)
     const yaw = yawRef.current;
     tmpForward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
     tmpRight.set(Math.cos(yaw), 0, -Math.sin(yaw));
@@ -676,16 +703,25 @@ export const NavigationController: React.FC = () => {
     if (hasInput) {
       tmpMove.normalize();
       const speed = isSprinting ? SPRINT_SPEED : WALK_SPEED;
-      const curPos: Vec3 = [playerPosRef.current.x, EYE_HEIGHT, playerPosRef.current.z];
-      const nextPos: Vec3 = [
-        curPos[0] + tmpMove.x * speed * delta,
-        EYE_HEIGHT,
-        curPos[2] + tmpMove.z * speed * delta,
+      const curPos: Vec3 = [
+        playerPosRef.current.x,
+        groundYRef.current + EYE_HEIGHT,
+        playerPosRef.current.z,
       ];
+      const nextX = curPos[0] + tmpMove.x * speed * delta;
+      const nextZ = curPos[2] + tmpMove.z * speed * delta;
+      const nextGroundY = getGroundHeightAt(nextX, nextZ);
+      const nextPos: Vec3 = [nextX, nextGroundY + EYE_HEIGHT, nextZ];
 
       const resolved = resolveMovement(curPos, nextPos, PLAYER_RADIUS);
       const movedDist = Math.hypot(resolved[0] - curPos[0], resolved[2] - curPos[2]);
-      playerPosRef.current.set(resolved[0], EYE_HEIGHT, resolved[2]);
+      const resolvedGroundY = getGroundHeightAt(resolved[0], resolved[2]);
+      groundYRef.current = THREE.MathUtils.lerp(
+        groundYRef.current,
+        resolvedGroundY,
+        1 - Math.exp(-delta * 14)
+      );
+      playerPosRef.current.set(resolved[0], groundYRef.current + EYE_HEIGHT, resolved[2]);
 
       const normalizedSpeed = Math.min(1.4, movedDist / Math.max(WALK_SPEED * delta, 1e-4));
       avatarSpeedRef.current = THREE.MathUtils.lerp(avatarSpeedRef.current, normalizedSpeed, 1 - Math.exp(-delta * 12));
@@ -697,6 +733,14 @@ export const NavigationController: React.FC = () => {
       while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
       avatarYawRef.current += angleDiff * (1 - Math.exp(-delta * 11));
     } else {
+      // Smoothly settle vertical height if standing on a transition edge
+      const targetGroundY = getGroundHeightAt(playerPosRef.current.x, playerPosRef.current.z);
+      groundYRef.current = THREE.MathUtils.lerp(
+        groundYRef.current,
+        targetGroundY,
+        1 - Math.exp(-delta * 14)
+      );
+      playerPosRef.current.y = groundYRef.current + EYE_HEIGHT;
       avatarSpeedRef.current = THREE.MathUtils.lerp(avatarSpeedRef.current, 0, 1 - Math.exp(-delta * 10));
     }
 
@@ -713,13 +757,21 @@ export const NavigationController: React.FC = () => {
       );
 
       const bobY = Math.sin(bobPhaseRef.current) * bobAmpRef.current;
-      camera.position.set(playerPosRef.current.x, EYE_HEIGHT + bobY, playerPosRef.current.z);
+      camera.position.set(
+        playerPosRef.current.x,
+        groundYRef.current + EYE_HEIGHT + bobY,
+        playerPosRef.current.z
+      );
       tmpEuler.set(pitchRef.current, yawRef.current, 0, 'YXZ');
       camera.quaternion.setFromEuler(tmpEuler);
     } else if (mode === 'third-person') {
-      // Update avatar transform
+      // Update avatar transform with feet planted cleanly on groundY
       if (avatarGroupRef.current) {
-        avatarGroupRef.current.position.set(playerPosRef.current.x, 0, playerPosRef.current.z);
+        avatarGroupRef.current.position.set(
+          playerPosRef.current.x,
+          groundYRef.current,
+          playerPosRef.current.z
+        );
         avatarGroupRef.current.rotation.y = avatarYawRef.current;
       }
 
@@ -727,16 +779,19 @@ export const NavigationController: React.FC = () => {
       const dist = thirdPersonDistRef.current;
       const pitch = thirdPersonPitchRef.current;
       const camX = playerPosRef.current.x + Math.sin(yaw) * Math.cos(pitch) * dist;
-      const camY = Math.max(0.75, 1.45 + Math.sin(pitch) * dist);
+      const camY = Math.max(
+        groundYRef.current + 0.75,
+        groundYRef.current + 1.45 + Math.sin(pitch) * dist
+      );
       const camZ = playerPosRef.current.z + Math.cos(yaw) * Math.cos(pitch) * dist;
 
       tmpPos.set(camX, camY, camZ);
       camera.position.lerp(tmpPos, 1 - Math.exp(-delta * 10));
-      tmpLook.set(playerPosRef.current.x, 1.38, playerPosRef.current.z);
+      tmpLook.set(playerPosRef.current.x, groundYRef.current + 1.38, playerPosRef.current.z);
       camera.lookAt(tmpLook);
     }
 
-    syncLocation(playerPosRef.current.x, EYE_HEIGHT, playerPosRef.current.z);
+    syncLocation(playerPosRef.current.x, groundYRef.current + EYE_HEIGHT, playerPosRef.current.z);
   });
 
   const showAvatar =
@@ -762,9 +817,9 @@ export const NavigationController: React.FC = () => {
           makeDefault
           enableDamping
           dampingFactor={0.06}
-          target={[0, 4, 2]}
+          target={[0, 4.5, 10]}
           minDistance={12}
-          maxDistance={135}
+          maxDistance={145}
           maxPolarAngle={Math.PI * 0.485}
           minPolarAngle={0.12}
         />

@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Environment, Lightformer } from '@react-three/drei';
 import * as THREE from 'three';
 import { useAppStore } from '../../store/useAppStore';
+import { PODIUM_ELEVATION } from '../../config/worldLayout';
 import { TimeOfDay } from '../../types/world';
 
 interface AtmospherePreset {
@@ -201,22 +202,24 @@ interface ArchitecturalLightDef {
 }
 
 const ARCHITECTURAL_LIGHTS: ArchitecturalLightDef[] = [
-  // Welcome Atrium warm canopy downlight
-  { id: 'atrium-main', position: [0, 7.6, 15], color: '#ffdfa8', baseIntensity: 18, distance: 26 },
-  // Google Store warm gallery glow
-  { id: 'store-main', position: [-20, 6.5, -1], color: '#fff1d9', baseIntensity: 16, distance: 24 },
-  { id: 'store-front', position: [-16, 5.5, 8], color: '#e6f0ff', baseIntensity: 10, distance: 18, highOnly: true },
-  // Café @ Mountain View cozy amber glow
-  { id: 'cafe-main', position: [19, 5.8, -2], color: '#ffcc80', baseIntensity: 17, distance: 24 },
-  { id: 'cafe-patio', position: [36, 4.5, 0], color: '#ffd591', baseIntensity: 11, distance: 20, highOnly: true },
-  // The Huddle community stage wash
-  { id: 'huddle-stage', position: [-2, 6.8, -23], color: '#bcd8ff', baseIntensity: 15, distance: 24 },
-  // Pop-Up Shop local maker warm light
-  { id: 'popup-main', position: [22, 5.5, 16], color: '#ffda9e', baseIntensity: 12, distance: 19, highOnly: true },
-  // Outdoor Plaza & Art Walk pathway glow
-  { id: 'plaza-west', position: [-18, 4.2, 33], color: '#ffd89b', baseIntensity: 10, distance: 22 },
-  { id: 'plaza-east', position: [18, 4.2, 33], color: '#ffd89b', baseIntensity: 10, distance: 22 },
-  { id: 'art-walk', position: [-40, 4.8, 24], color: '#ffe0a8', baseIntensity: 11, distance: 22, highOnly: true },
+  // Elevated Promenade & Grand Stairs warm canopy soffit glow (Y = PODIUM_ELEVATION + ...)
+  { id: 'promenade-center', position: [0, PODIUM_ELEVATION + 5.2, 2], color: '#ffdfa8', baseIntensity: 18, distance: 28 },
+  // Google Store warm gallery glow (x: -38..-14, z: -24..-4)
+  { id: 'store-main', position: [-26, PODIUM_ELEVATION + 5.2, -14], color: '#fff1d9', baseIntensity: 17, distance: 26 },
+  { id: 'store-front', position: [-23, PODIUM_ELEVATION + 4.0, -3], color: '#e6f0ff', baseIntensity: 11, distance: 20, highOnly: true },
+  // Pop-Up Shop local maker warm light (x: -14..-2, z: -24..-4)
+  { id: 'popup-main', position: [-8, PODIUM_ELEVATION + 4.8, -14], color: '#ffda9e', baseIntensity: 13, distance: 20, highOnly: true },
+  // The Huddle community stage wash (x: -2..+14, z: -24..-4)
+  { id: 'huddle-stage', position: [6, PODIUM_ELEVATION + 5.4, -16], color: '#bcd8ff', baseIntensity: 16, distance: 24 },
+  // Café @ Mountain View & Elevated Outdoor Patio cozy amber glow (x: +14..+46, z: -24..+4)
+  { id: 'cafe-main', position: [26, PODIUM_ELEVATION + 4.8, -14], color: '#ffcc80', baseIntensity: 18, distance: 26 },
+  { id: 'cafe-patio', position: [36, PODIUM_ELEVATION + 3.6, -2], color: '#ffd591', baseIntensity: 12, distance: 22, highOnly: true },
+  // Joaquin Road crosswalk & street corridor glow (z: 12..23)
+  { id: 'joaquin-west', position: [-23, 4.2, 17.5], color: '#ffdca8', baseIntensity: 10, distance: 24 },
+  { id: 'joaquin-east', position: [23, 4.2, 17.5], color: '#ffdca8', baseIntensity: 10, distance: 24, highOnly: true },
+  // Outdoor Art Plaza sculpture accent glow (z: 26..66: The Orb & Halo knoll)
+  { id: 'plaza-orb', position: [-10, 5.2, 38], color: '#ffe2b5', baseIntensity: 12, distance: 26 },
+  { id: 'plaza-halo', position: [30, 4.8, 52], color: '#d6e6ff', baseIntensity: 12, distance: 24, highOnly: true },
 ];
 
 /**
@@ -631,12 +634,12 @@ export const AtmosphereAndLighting: React.FC = () => {
         castShadow={graphicsQuality !== 'low'}
         shadow-mapSize-width={shadowMapSize}
         shadow-mapSize-height={shadowMapSize}
-        shadow-camera-left={-68}
-        shadow-camera-right={68}
-        shadow-camera-top={68}
-        shadow-camera-bottom={-68}
+        shadow-camera-left={-78}
+        shadow-camera-right={78}
+        shadow-camera-top={78}
+        shadow-camera-bottom={-78}
         shadow-camera-near={5}
-        shadow-camera-far={230}
+        shadow-camera-far={240}
         shadow-bias={-0.00035}
         shadow-normalBias={0.04}
       />
