@@ -1,0 +1,902 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import type {
+  CameraMode,
+  LocationId,
+  SeatSpot,
+  SurfaceType,
+  Vec3Tuple,
+} from '../types/world';
+import {
+  CINEMATIC_LAUNCH_KEYFRAMES,
+  GUIDED_TOUR_STOPS,
+  LOCATIONS,
+  getSurfaceTypeAt,
+} from '../scene/siteLayout';
+import type { CollisionSystem } from './collision';
+import type { VisitorAvatar } from './avatarBuilder';
+
+export interface CameraControllerCallbacks {
+  onModeChange: (mode: CameraMode) => void;
+  onCinematicComplete: () => void;
+  onPointerLockChange: (locked: boolean) => void;
+  onFootstep: (surface: SurfaceType, sprinting: boolean) => void;
+  onGuidedTourStopChange: (index: number) => void;
+  onGuidedTourComplete: () => void;
+  onStandUp: () => void;
+  onInteractKey: () => void;
+  isInputBlocked: () => boolean;
+}
+
+interface TransitionState {
+  active: boolean;
+  elapsed: number;
+  duration: number;
+  startPos: THREE.Vector3;
+  endPos: THREE.Vector3;
+  startLook: THREE.Vector3;
+  endLook: THREE.Vector3;
+  targetMode: CameraMode;
+  targetYaw: number;
+  targetPitch: number;
+}
+
+const EYE_HEIGHT = 1.66;
+const WALK_SPEED = 5.4;
+const SPRINT_SPEED = 9.4;
+const DRONE_SPEED = 17.0;
+const DRONE_BOOST_SPEED = 32.0;
+
+function smoothstep(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
+}
+
+function yawPitchFromDirection(dir: THREE.Vector3): { yaw: number; pitch: number } {
+  const norm = dir.clone().normalize();
+  const yaw = Math.atan2(-norm.x, -norm.z);
+  const pitch = Math.asin(THREE.MathUtils.clamp(norm.y, -0.98, 0.98));
+  return { yaw, pitch };
+}
+
+export class CameraController {
+  public readonly camera: THREE.PerspectiveCamera;
+  public readonly playerPosition = new THREE.Vector3(...LOCATIONS.entrance.position);
+  public playerYaw = 0;
+
+  private readonly domElement: HTMLElement;
+  private readonly collision: CollisionSystem;
+  private readonly avatar: VisitorAvatar;
+  private readonly callbacks: CameraControllerCallbacks;
+  private readonly orbitControls: OrbitControls;
+
+  private mode: CameraMode = 'cinematic';
+  private previousWalkMode: 'first-person' | 'third-person' = 'first-person';
+
+  private yaw = 0;
+  private pitch = -0.05;
+  private dronePosition = new THREE.Vector3(24, 18, 42);
+  private velocity = new THREE.Vector3();
+  private thirdPersonDist = 4.6;
+  private headBobPhase = 0;
+  private stepAccum = 0;
+
+  // Input tracking
+  private keys = new Set<string>();
+  private isDragging = false;
+  private pointerDownPos = { x: 0, y: 0 };
+  private lastPointerPos = { x: 0, y: 0 };
+  private dragDistance = 0;
+  private pointerLocked = false;
+
+  // Launch cinematic spline
+  private cinematicPosCurve: THREE.CatmullRomCurve3;
+  private cinematicLookCurve: THREE.CatmullRomCurve3;
+  private cinematicElapsed = 0;
+  private readonly cinematicDuration = 7.8;
+
+  // Seated state
+  private activeSeat: SeatSpot | null = null;
+  private seatLerp = 0;
+  private seatBaseYaw = 0;
+
+  // Guided tour state
+  private tourStopIndex = 0;
+  private tourStopElapsed = 0;
+  private tourPaused = false;
+  private tourFromPos = new THREE.Vector3();
+  private tourFromLook = new THREE.Vector3();
+  private currentLookTarget = new THREE.Vector3(...LOCATIONS.entrance.lookAt);
+
+  // Smooth teleport transition
+  private transition: TransitionState = {
+    active: false,
+    elapsed: 0,
+    duration: 0.65,
+    startPos: new THREE.Vector3(),
+    endPos: new THREE.Vector3(),
+    startLook: new THREE.Vector3(),
+    endLook: new THREE.Vector3(),
+    targetMode: 'first-person',
+    targetYaw: 0,
+    targetPitch: 0,
+  };
+
+  private readonly tmpVecA = new THREE.Vector3();
+  private readonly tmpVecB = new THREE.Vector3();
+  private readonly tmpForward = new THREE.Vector3();
+  private readonly tmpRight = new THREE.Vector3();
+  private readonly tmpEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+  constructor(
+    camera: THREE.PerspectiveCamera,
+    domElement: HTMLElement,
+    collision: CollisionSystem,
+    avatar: VisitorAvatar,
+    callbacks: CameraControllerCallbacks,
+  ) {
+    this.camera = camera;
+    this.domElement = domElement;
+    this.collision = collision;
+    this.avatar = avatar;
+    this.callbacks = callbacks;
+
+    // Initialize entrance orientation
+    const initDir = new THREE.Vector3(...LOCATIONS.entrance.lookAt)
+      .sub(new THREE.Vector3(LOCATIONS.entrance.position[0], EYE_HEIGHT, LOCATIONS.entrance.position[2]));
+    const { yaw, pitch } = yawPitchFromDirection(initDir);
+    this.yaw = yaw;
+    this.pitch = pitch;
+    this.playerYaw = yaw + Math.PI;
+
+    // Cinematic flyover curves
+    this.cinematicPosCurve = new THREE.CatmullRomCurve3(
+      CINEMATIC_LAUNCH_KEYFRAMES.map((k) => new THREE.Vector3(...k.position)),
+    );
+    this.cinematicLookCurve = new THREE.CatmullRomCurve3(
+      CINEMATIC_LAUNCH_KEYFRAMES.map((k) => new THREE.Vector3(...k.lookAt)),
+    );
+
+    // Damped architectural OrbitControls
+    this.orbitControls = new OrbitControls(this.camera, this.domElement);
+    this.orbitControls.enableDamping = true;
+    this.orbitControls.dampingFactor = 0.065;
+    this.orbitControls.minDistance = 12;
+    this.orbitControls.maxDistance = 135;
+    this.orbitControls.maxPolarAngle = Math.PI * 0.475;
+    this.orbitControls.minPolarAngle = 0.14;
+    this.orbitControls.target.set(0, 7, -10);
+    this.orbitControls.enabled = false;
+
+    // Place initial camera at cinematic start
+    const startP = this.cinematicPosCurve.getPoint(0);
+    const startL = this.cinematicLookCurve.getPoint(0);
+    this.camera.position.copy(startP);
+    this.camera.lookAt(startL);
+    this.currentLookTarget.copy(startL);
+
+    this.avatar.root.position.copy(this.playerPosition);
+    this.avatar.setVisible(false);
+
+    this.bindEvents();
+  }
+
+  public getMode(): CameraMode {
+    return this.mode;
+  }
+
+  public wasRecentDrag(): boolean {
+    return this.dragDistance > 5;
+  }
+
+  public getActiveSeat(): SeatSpot | null {
+    return this.activeSeat;
+  }
+
+  public setMode(nextMode: CameraMode, silent = false): void {
+    if (this.mode === nextMode) return;
+
+    if (this.mode === 'orbit' && nextMode !== 'orbit') {
+      this.orbitControls.enabled = false;
+    }
+
+    if (nextMode === 'first-person' || nextMode === 'third-person') {
+      this.previousWalkMode = nextMode;
+    }
+
+    // Release pointer lock when switching into orbit / guided-tour / cinematic
+    if (
+      (nextMode === 'orbit' || nextMode === 'guided-tour' || nextMode === 'cinematic') &&
+      document.pointerLockElement === this.domElement
+    ) {
+      document.exitPointerLock();
+    }
+
+    if (nextMode === 'drone') {
+      this.dronePosition.copy(this.camera.position);
+      if (this.dronePosition.y < 3.0) {
+        this.dronePosition.y = 6.5;
+      }
+    }
+
+    if (nextMode === 'orbit') {
+      this.orbitControls.enabled = true;
+      if (this.camera.position.y < 8) {
+        this.camera.position.set(
+          this.playerPosition.x + 28,
+          24,
+          this.playerPosition.z + 36,
+        );
+        this.orbitControls.target.set(0, 7, -10);
+      }
+      this.orbitControls.update();
+    }
+
+    if (nextMode !== 'seated') {
+      this.activeSeat = null;
+    }
+
+    this.mode = nextMode;
+    this.velocity.set(0, 0, 0);
+    this.avatar.setVisible(nextMode === 'third-person' || nextMode === 'seated' || nextMode === 'orbit' || nextMode === 'drone');
+
+    if (!silent) {
+      this.callbacks.onModeChange(nextMode);
+    }
+  }
+
+  public skipCinematic(): void {
+    if (this.mode !== 'cinematic') return;
+    const entrance = LOCATIONS.entrance;
+    this.teleportTo(entrance.position, entrance.lookAt, 'first-person', true);
+    this.callbacks.onCinematicComplete();
+  }
+
+  public teleportToLocation(locationId: LocationId, instant = false): boolean {
+    const preset = LOCATIONS[locationId];
+    if (!preset) return false;
+    const targetMode: CameraMode =
+      preset.preferredMode === 'orbit'
+        ? 'orbit'
+        : this.mode === 'third-person'
+          ? 'third-person'
+          : 'first-person';
+    this.teleportTo(preset.position, preset.lookAt, targetMode, instant);
+    return true;
+  }
+
+  public teleportTo(
+    position: Vec3Tuple,
+    lookAt: Vec3Tuple,
+    targetMode?: CameraMode,
+    instant = false,
+  ): void {
+    const resolvedMode: CameraMode =
+      targetMode ??
+      (this.mode === 'cinematic' || this.mode === 'guided-tour' || this.mode === 'seated'
+        ? this.previousWalkMode
+        : this.mode);
+
+    const endPos = new THREE.Vector3(...position);
+    const endLook = new THREE.Vector3(...lookAt);
+    const isAerial = resolvedMode === 'orbit' || resolvedMode === 'drone';
+
+    const eyeStart = isAerial
+      ? endPos.clone()
+      : new THREE.Vector3(endPos.x, this.collision.getGroundElevation(endPos.x, endPos.z) + EYE_HEIGHT, endPos.z);
+
+    const dir = endLook.clone().sub(eyeStart);
+    const { yaw, pitch } = yawPitchFromDirection(dir);
+
+    if (instant) {
+      this.transition.active = false;
+      this.activeSeat = null;
+      if (isAerial) {
+        this.dronePosition.copy(endPos);
+        this.camera.position.copy(endPos);
+        this.camera.lookAt(endLook);
+        this.orbitControls.target.copy(endLook);
+      } else {
+        this.playerPosition.set(
+          endPos.x,
+          this.collision.getGroundElevation(endPos.x, endPos.z),
+          endPos.z,
+        );
+        this.yaw = yaw;
+        this.pitch = pitch;
+        this.playerYaw = yaw + Math.PI;
+        this.avatar.root.position.copy(this.playerPosition);
+        this.avatar.root.rotation.y = this.playerYaw;
+        this.applyPlayerCameraImmediate();
+      }
+      this.currentLookTarget.copy(endLook);
+      this.setMode(resolvedMode);
+      return;
+    }
+
+    this.activeSeat = null;
+    this.orbitControls.enabled = false;
+    this.transition = {
+      active: true,
+      elapsed: 0,
+      duration: 0.62,
+      startPos: this.camera.position.clone(),
+      endPos: eyeStart,
+      startLook: this.currentLookTarget.clone(),
+      endLook,
+      targetMode: resolvedMode,
+      targetYaw: yaw,
+      targetPitch: pitch,
+    };
+
+    if (!isAerial) {
+      this.playerPosition.set(
+        endPos.x,
+        this.collision.getGroundElevation(endPos.x, endPos.z),
+        endPos.z,
+      );
+      this.playerYaw = yaw + Math.PI;
+      this.avatar.root.position.copy(this.playerPosition);
+      this.avatar.root.rotation.y = this.playerYaw;
+    }
+  }
+
+  public sitAt(seat: SeatSpot): void {
+    this.transition.active = false;
+    this.activeSeat = seat;
+    this.seatLerp = 0;
+
+    const seatPos = new THREE.Vector3(...seat.position);
+    const lookPos = new THREE.Vector3(...seat.lookAt);
+    const dir = lookPos.clone().sub(new THREE.Vector3(seatPos.x, seatPos.y + 1.18, seatPos.z));
+    const { yaw, pitch } = yawPitchFromDirection(dir);
+    this.seatBaseYaw = yaw;
+    this.yaw = yaw;
+    this.pitch = THREE.MathUtils.clamp(pitch, -0.4, 0.45);
+    this.playerYaw = yaw + Math.PI;
+
+    this.playerPosition.copy(seatPos);
+    this.avatar.root.position.copy(seatPos);
+    this.avatar.root.rotation.y = this.playerYaw;
+
+    this.setMode('seated');
+  }
+
+  public standUp(): void {
+    if (this.mode !== 'seated' || !this.activeSeat) return;
+    const stand = this.activeSeat.standPosition;
+    const groundY = this.collision.getGroundElevation(stand[0], stand[2]);
+    this.playerPosition.set(stand[0], groundY, stand[2]);
+    this.avatar.root.position.copy(this.playerPosition);
+    this.activeSeat = null;
+    this.setMode(this.previousWalkMode);
+    this.callbacks.onStandUp();
+  }
+
+  public startGuidedTour(startIndex = 0): void {
+    this.transition.active = false;
+    this.tourStopIndex = Math.max(0, Math.min(GUIDED_TOUR_STOPS.length - 1, startIndex));
+    this.tourStopElapsed = 0;
+    this.tourPaused = false;
+    this.tourFromPos.copy(this.camera.position);
+    this.tourFromLook.copy(this.currentLookTarget);
+    this.setMode('guided-tour', true);
+    this.callbacks.onGuidedTourStopChange(this.tourStopIndex);
+  }
+
+  public jumpGuidedTourStop(index: number): void {
+    const clamped = Math.max(0, Math.min(GUIDED_TOUR_STOPS.length - 1, index));
+    if (this.tourStopIndex === clamped && this.tourStopElapsed === 0) return;
+    this.tourStopIndex = clamped;
+    this.tourStopElapsed = 0;
+    this.tourFromPos.copy(this.camera.position);
+    this.tourFromLook.copy(this.currentLookTarget);
+    this.callbacks.onGuidedTourStopChange(clamped);
+  }
+
+  public setGuidedTourPaused(paused: boolean): void {
+    this.tourPaused = paused;
+  }
+
+  public stopGuidedTour(): void {
+    if (this.mode !== 'guided-tour') return;
+    this.setMode(this.previousWalkMode);
+  }
+
+  public requestPointerLock(): void {
+    if (this.mode === 'orbit' || this.mode === 'cinematic' || this.mode === 'guided-tour') return;
+    if (document.pointerLockElement !== this.domElement) {
+      this.domElement.requestPointerLock?.();
+    }
+  }
+
+  public update(dt: number): void {
+    const clampedDt = Math.min(dt, 0.05);
+
+    // 1. Active smooth teleport transition
+    if (this.transition.active) {
+      this.updateTransition(clampedDt);
+      this.avatar.update(clampedDt, 0, false);
+      return;
+    }
+
+    // 2. Mode-specific update
+    switch (this.mode) {
+      case 'cinematic':
+        this.updateCinematic(clampedDt);
+        break;
+      case 'first-person':
+      case 'third-person':
+        this.updateWalkMode(clampedDt);
+        break;
+      case 'drone':
+        this.updateDroneMode(clampedDt);
+        break;
+      case 'orbit':
+        this.orbitControls.update();
+        this.currentLookTarget.copy(this.orbitControls.target);
+        this.avatar.update(clampedDt, 0, false);
+        break;
+      case 'seated':
+        this.updateSeatedMode(clampedDt);
+        break;
+      case 'guided-tour':
+        this.updateGuidedTour(clampedDt);
+        break;
+    }
+  }
+
+  private updateTransition(dt: number): void {
+    this.transition.elapsed += dt;
+    const rawT = Math.min(1, this.transition.elapsed / this.transition.duration);
+    const t = smoothstep(rawT);
+
+    this.camera.position.lerpVectors(this.transition.startPos, this.transition.endPos, t);
+    this.currentLookTarget.lerpVectors(this.transition.startLook, this.transition.endLook, t);
+    this.camera.lookAt(this.currentLookTarget);
+
+    if (rawT >= 1) {
+      this.transition.active = false;
+      this.yaw = this.transition.targetYaw;
+      this.pitch = this.transition.targetPitch;
+      if (this.transition.targetMode === 'orbit') {
+        this.orbitControls.target.copy(this.transition.endLook);
+        this.orbitControls.enabled = true;
+        this.orbitControls.update();
+      } else if (this.transition.targetMode === 'drone') {
+        this.dronePosition.copy(this.transition.endPos);
+      }
+      this.setMode(this.transition.targetMode);
+      if (this.mode === 'first-person' || this.mode === 'third-person') {
+        this.applyPlayerCameraImmediate();
+      }
+    }
+  }
+
+  private updateCinematic(dt: number): void {
+    this.cinematicElapsed += dt;
+    const rawT = Math.min(1, this.cinematicElapsed / this.cinematicDuration);
+    const t = smoothstep(rawT);
+
+    const pos = this.cinematicPosCurve.getPoint(t);
+    const look = this.cinematicLookCurve.getPoint(t);
+    this.camera.position.copy(pos);
+    this.currentLookTarget.copy(look);
+    this.camera.lookAt(look);
+    this.avatar.update(dt, 0, false);
+
+    if (rawT >= 1) {
+      const entrance = LOCATIONS.entrance;
+      this.playerPosition.set(...entrance.position);
+      const dir = new THREE.Vector3(...entrance.lookAt).sub(
+        new THREE.Vector3(entrance.position[0], EYE_HEIGHT, entrance.position[2]),
+      );
+      const { yaw, pitch } = yawPitchFromDirection(dir);
+      this.yaw = yaw;
+      this.pitch = pitch;
+      this.playerYaw = yaw + Math.PI;
+      this.avatar.root.position.copy(this.playerPosition);
+      this.avatar.root.rotation.y = this.playerYaw;
+      this.setMode('first-person');
+      this.callbacks.onCinematicComplete();
+    }
+  }
+
+  private updateWalkMode(dt: number): void {
+    const blocked = this.callbacks.isInputBlocked();
+
+    let moveForward = 0;
+    let moveRight = 0;
+
+    if (!blocked) {
+      if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) moveForward += 1;
+      if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) moveForward -= 1;
+      if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) moveRight += 1;
+      if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) moveRight -= 1;
+
+      // Optional Q/E gentle yaw turn for keyboard-only navigation
+      if (this.keys.has('KeyQ')) this.yaw += 1.65 * dt;
+      if (this.keys.has('KeyE') && this.keys.has('AltLeft')) this.yaw -= 1.65 * dt;
+    }
+
+    const sprinting = !blocked && (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'));
+    const maxSpeed = sprinting ? SPRINT_SPEED : WALK_SPEED;
+
+    this.tmpForward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    this.tmpRight.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+
+    this.tmpVecA
+      .set(0, 0, 0)
+      .addScaledVector(this.tmpForward, moveForward)
+      .addScaledVector(this.tmpRight, moveRight);
+
+    if (this.tmpVecA.lengthSq() > 0.001) {
+      this.tmpVecA.normalize().multiplyScalar(maxSpeed);
+    }
+
+    const accel = this.tmpVecA.lengthSq() > 0.01 ? 14 : 11;
+    this.velocity.lerp(this.tmpVecA, Math.min(1, dt * accel));
+
+    const horizSpeed = Math.hypot(this.velocity.x, this.velocity.z);
+    if (horizSpeed > 0.02) {
+      this.tmpVecB.copy(this.playerPosition);
+      this.tmpVecB.x += this.velocity.x * dt;
+      this.tmpVecB.z += this.velocity.z * dt;
+      const resolved = this.collision.resolveHorizontalMove(this.playerPosition, this.tmpVecB);
+      this.playerPosition.copy(resolved);
+
+      // Smoothly face movement direction for 3rd-person avatar
+      const desiredAvatarYaw = Math.atan2(this.velocity.x, this.velocity.z);
+      let deltaAngle = desiredAvatarYaw - this.playerYaw;
+      while (deltaAngle > Math.PI) deltaAngle -= Math.PI * 2;
+      while (deltaAngle < -Math.PI) deltaAngle += Math.PI * 2;
+      this.playerYaw += deltaAngle * Math.min(1, dt * 11);
+
+      // Head-bob & footstep cadence
+      const stepStride = sprinting ? 2.15 : 1.55;
+      this.stepAccum += horizSpeed * dt;
+      this.headBobPhase += horizSpeed * dt * 2.25;
+      if (this.stepAccum >= stepStride) {
+        this.stepAccum = 0;
+        const surface = getSurfaceTypeAt(this.playerPosition.x, this.playerPosition.z);
+        this.callbacks.onFootstep(surface, sprinting);
+      }
+    } else {
+      this.headBobPhase = THREE.MathUtils.lerp(this.headBobPhase, Math.round(this.headBobPhase / Math.PI) * Math.PI, Math.min(1, dt * 6));
+    }
+
+    this.avatar.root.position.copy(this.playerPosition);
+    this.avatar.root.rotation.y = this.playerYaw;
+    this.avatar.update(dt, horizSpeed, false);
+
+    if (this.mode === 'first-person') {
+      const bobY = horizSpeed > 0.2 ? Math.sin(this.headBobPhase * 2) * (sprinting ? 0.045 : 0.028) : 0;
+      this.camera.position.set(
+        this.playerPosition.x,
+        this.playerPosition.y + EYE_HEIGHT + bobY,
+        this.playerPosition.z,
+      );
+      this.tmpEuler.set(this.pitch, this.yaw, 0, 'YXZ');
+      this.camera.quaternion.setFromEuler(this.tmpEuler);
+
+      // Keep currentLookTarget updated for smooth transitions
+      this.tmpVecA.set(0, 0, -10).applyQuaternion(this.camera.quaternion);
+      this.currentLookTarget.copy(this.camera.position).add(this.tmpVecA);
+    } else {
+      // Third-person trailing camera with collision pull-in
+      const pivot = this.tmpVecA.set(
+        this.playerPosition.x,
+        this.playerPosition.y + 1.55,
+        this.playerPosition.z,
+      );
+
+      const cosP = Math.cos(this.pitch);
+      const offsetX = Math.sin(this.yaw) * cosP * this.thirdPersonDist;
+      const offsetY = -Math.sin(this.pitch) * this.thirdPersonDist + 0.55;
+      const offsetZ = Math.cos(this.yaw) * cosP * this.thirdPersonDist;
+
+      const idealCamPos = this.tmpVecB.set(
+        pivot.x + offsetX,
+        Math.max(this.playerPosition.y + 0.55, pivot.y + offsetY),
+        pivot.z + offsetZ,
+      );
+
+      const rayT = this.collision.castCameraRay(pivot, idealCamPos, 0.25);
+      const targetCamPos = pivot.clone().lerp(idealCamPos, rayT);
+
+      this.camera.position.lerp(targetCamPos, Math.min(1, dt * 15));
+      this.currentLookTarget.copy(pivot);
+      this.camera.lookAt(pivot);
+    }
+  }
+
+  private updateDroneMode(dt: number): void {
+    const blocked = this.callbacks.isInputBlocked();
+    this.tmpEuler.set(this.pitch, this.yaw, 0, 'YXZ');
+    this.camera.quaternion.setFromEuler(this.tmpEuler);
+
+    const move = this.tmpVecA.set(0, 0, 0);
+    if (!blocked) {
+      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+      const up = new THREE.Vector3(0, 1, 0);
+
+      if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) move.add(forward);
+      if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) move.sub(forward);
+      if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) move.add(right);
+      if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) move.sub(right);
+      if (this.keys.has('Space') || this.keys.has('KeyE')) move.add(up);
+      if (this.keys.has('KeyQ') || this.keys.has('KeyC')) move.sub(up);
+    }
+
+    const boost = !blocked && (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'));
+    const speed = boost ? DRONE_BOOST_SPEED : DRONE_SPEED;
+    if (move.lengthSq() > 0.001) {
+      move.normalize().multiplyScalar(speed);
+    }
+
+    this.velocity.lerp(move, Math.min(1, dt * 7.5));
+    const nextPos = this.dronePosition.clone().addScaledVector(this.velocity, dt);
+    this.dronePosition.copy(this.collision.resolveDroneMove(nextPos));
+    this.camera.position.copy(this.dronePosition);
+
+    const lookDir = new THREE.Vector3(0, 0, -14).applyQuaternion(this.camera.quaternion);
+    this.currentLookTarget.copy(this.camera.position).add(lookDir);
+    this.avatar.update(dt, 0, false);
+  }
+
+  private updateSeatedMode(dt: number): void {
+    if (!this.activeSeat) {
+      this.setMode(this.previousWalkMode);
+      return;
+    }
+
+    const blocked = this.callbacks.isInputBlocked();
+    // Stand up smoothly if user presses movement or Space
+    if (
+      !blocked &&
+      (this.keys.has('KeyW') ||
+        this.keys.has('KeyS') ||
+        this.keys.has('KeyA') ||
+        this.keys.has('KeyD') ||
+        this.keys.has('Space'))
+    ) {
+      this.standUp();
+      return;
+    }
+
+    this.seatLerp = Math.min(1, this.seatLerp + dt * 4.5);
+    const seatEyeY = (this.activeSeat.seatHeight ?? 0.48) + 0.82;
+    const seatPos = this.tmpVecA.set(
+      this.activeSeat.position[0],
+      this.activeSeat.position[1] + seatEyeY,
+      this.activeSeat.position[2],
+    );
+
+    // Clamp seated look within natural comfortable neck/torso swivel (±1.25 rad)
+    let yawDelta = this.yaw - this.seatBaseYaw;
+    while (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
+    while (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
+    yawDelta = THREE.MathUtils.clamp(yawDelta, -1.25, 1.25);
+    this.yaw = this.seatBaseYaw + yawDelta;
+
+    // Slight elevated seated over-shoulder view so visitor sees the cozy spot & scenery
+    const offsetBack = new THREE.Vector3(
+      Math.sin(this.yaw) * 1.15,
+      0.24,
+      Math.cos(this.yaw) * 1.15,
+    );
+    const desiredCam = seatPos.clone().add(offsetBack);
+    this.camera.position.lerp(desiredCam, Math.min(1, dt * 8));
+
+    this.tmpEuler.set(this.pitch, this.yaw, 0, 'YXZ');
+    const lookDir = new THREE.Vector3(0, 0, -8).applyEuler(this.tmpEuler);
+    this.currentLookTarget.copy(seatPos).add(lookDir);
+    this.camera.lookAt(this.currentLookTarget);
+    this.avatar.update(dt, 0, true);
+  }
+
+  private updateGuidedTour(dt: number): void {
+    const stop = GUIDED_TOUR_STOPS[this.tourStopIndex];
+    if (!stop) {
+      this.callbacks.onGuidedTourComplete();
+      this.setMode(this.previousWalkMode);
+      return;
+    }
+
+    if (!this.tourPaused) {
+      this.tourStopElapsed += dt;
+    }
+
+    const glideDuration = Math.min(3.0, stop.durationSec * 0.42);
+    const t = smoothstep(Math.min(1, this.tourStopElapsed / glideDuration));
+
+    const targetPos = this.tmpVecA.set(...stop.cameraPosition);
+    const targetLook = this.tmpVecB.set(...stop.lookAt);
+
+    // Gentle subtle cinema drift once arrived at a stop
+    const driftPhase = Math.max(0, this.tourStopElapsed - glideDuration) * 0.35;
+    const driftX = Math.sin(driftPhase) * 0.85;
+    const driftY = Math.cos(driftPhase * 0.7) * 0.22;
+
+    this.camera.position.lerpVectors(this.tourFromPos, targetPos, t);
+    this.camera.position.x += driftX * t;
+    this.camera.position.y += driftY * t;
+
+    this.currentLookTarget.lerpVectors(this.tourFromLook, targetLook, t);
+    this.camera.lookAt(this.currentLookTarget);
+    this.avatar.update(dt, 0, false);
+
+    if (!this.tourPaused && this.tourStopElapsed >= stop.durationSec) {
+      if (this.tourStopIndex + 1 < GUIDED_TOUR_STOPS.length) {
+        this.jumpGuidedTourStop(this.tourStopIndex + 1);
+      } else {
+        // Tour completed -> settle visitor cleanly at entrance
+        const entrance = LOCATIONS.entrance;
+        this.teleportTo(entrance.position, entrance.lookAt, this.previousWalkMode, false);
+        this.callbacks.onGuidedTourComplete();
+      }
+    }
+  }
+
+  private applyPlayerCameraImmediate(): void {
+    if (this.mode === 'first-person') {
+      this.camera.position.set(
+        this.playerPosition.x,
+        this.playerPosition.y + EYE_HEIGHT,
+        this.playerPosition.z,
+      );
+      this.tmpEuler.set(this.pitch, this.yaw, 0, 'YXZ');
+      this.camera.quaternion.setFromEuler(this.tmpEuler);
+    } else if (this.mode === 'third-person') {
+      const pivot = new THREE.Vector3(
+        this.playerPosition.x,
+        this.playerPosition.y + 1.55,
+        this.playerPosition.z,
+      );
+      const cosP = Math.cos(this.pitch);
+      this.camera.position.set(
+        pivot.x + Math.sin(this.yaw) * cosP * this.thirdPersonDist,
+        pivot.y - Math.sin(this.pitch) * this.thirdPersonDist + 0.55,
+        pivot.z + Math.cos(this.yaw) * cosP * this.thirdPersonDist,
+      );
+      this.camera.lookAt(pivot);
+    }
+  }
+
+  // ============================================================================
+  // DOM INPUT HANDLERS
+  // ============================================================================
+
+  private onKeyDown = (e: KeyboardEvent): void => {
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+    this.keys.add(e.code);
+
+    if (this.mode === 'cinematic') {
+      if (
+        e.code === 'Space' ||
+        e.code === 'Escape' ||
+        e.code === 'KeyW' ||
+        e.code === 'ArrowUp'
+      ) {
+        this.skipCinematic();
+      }
+      return;
+    }
+
+    if (this.callbacks.isInputBlocked()) return;
+
+    if (e.code === 'KeyE' && this.mode !== 'drone') {
+      this.callbacks.onInteractKey();
+    } else if (e.code === 'Digit1') {
+      this.setMode('first-person');
+    } else if (e.code === 'Digit2') {
+      this.setMode('third-person');
+    } else if (e.code === 'Digit3') {
+      this.setMode('drone');
+    } else if (e.code === 'Digit4') {
+      this.setMode('orbit');
+    } else if (e.code === 'KeyL') {
+      if (document.pointerLockElement === this.domElement) {
+        document.exitPointerLock();
+      } else {
+        this.requestPointerLock();
+      }
+    }
+  };
+
+  private onKeyUp = (e: KeyboardEvent): void => {
+    this.keys.delete(e.code);
+  };
+
+  private onBlur = (): void => {
+    this.keys.clear();
+    this.isDragging = false;
+  };
+
+  private onPointerDown = (e: PointerEvent): void => {
+    if (e.button !== 0 || this.callbacks.isInputBlocked()) return;
+    if (this.mode === 'orbit' || this.mode === 'cinematic' || this.mode === 'guided-tour') return;
+    this.isDragging = true;
+    this.dragDistance = 0;
+    this.pointerDownPos = { x: e.clientX, y: e.clientY };
+    this.lastPointerPos = { x: e.clientX, y: e.clientY };
+  };
+
+  private onPointerMove = (e: PointerEvent): void => {
+    if (this.callbacks.isInputBlocked()) return;
+    if (this.mode === 'orbit' || this.mode === 'cinematic' || this.mode === 'guided-tour') return;
+
+    if (this.pointerLocked) {
+      const sensitivity = 0.0022;
+      this.yaw -= e.movementX * sensitivity;
+      this.pitch = THREE.MathUtils.clamp(
+        this.pitch - e.movementY * sensitivity,
+        -1.38,
+        1.38,
+      );
+      return;
+    }
+
+    if (!this.isDragging) return;
+    const dx = e.clientX - this.lastPointerPos.x;
+    const dy = e.clientY - this.lastPointerPos.y;
+    this.lastPointerPos = { x: e.clientX, y: e.clientY };
+    this.dragDistance += Math.hypot(dx, dy);
+
+    const sensitivity = 0.0036;
+    this.yaw -= dx * sensitivity;
+    this.pitch = THREE.MathUtils.clamp(
+      this.pitch - dy * sensitivity,
+      this.mode === 'third-person' ? -0.95 : -1.36,
+      this.mode === 'third-person' ? 0.65 : 1.36,
+    );
+  };
+
+  private onPointerUp = (): void => {
+    this.isDragging = false;
+    // Reset pointerDownPos cleanly after click handlers finish on the same tick
+    void this.pointerDownPos;
+  };
+
+  private onWheel = (e: WheelEvent): void => {
+    if (this.callbacks.isInputBlocked()) return;
+    if (this.mode === 'third-person') {
+      this.thirdPersonDist = THREE.MathUtils.clamp(
+        this.thirdPersonDist + e.deltaY * 0.004,
+        2.5,
+        8.5,
+      );
+    }
+  };
+
+  private onPointerLockChange = (): void => {
+    this.pointerLocked = document.pointerLockElement === this.domElement;
+    this.callbacks.onPointerLockChange(this.pointerLocked);
+  };
+
+  private bindEvents(): void {
+    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('blur', this.onBlur);
+    this.domElement.addEventListener('pointerdown', this.onPointerDown);
+    window.addEventListener('pointermove', this.onPointerMove);
+    window.addEventListener('pointerup', this.onPointerUp);
+    this.domElement.addEventListener('wheel', this.onWheel, { passive: true });
+    document.addEventListener('pointerlockchange', this.onPointerLockChange);
+  }
+
+  public dispose(): void {
+    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('blur', this.onBlur);
+    this.domElement.removeEventListener('pointerdown', this.onPointerDown);
+    window.removeEventListener('pointermove', this.onPointerMove);
+    window.removeEventListener('pointerup', this.onPointerUp);
+    this.domElement.removeEventListener('wheel', this.onWheel);
+    document.removeEventListener('pointerlockchange', this.onPointerLockChange);
+    this.orbitControls.dispose();
+  }
+}
