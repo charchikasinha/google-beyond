@@ -306,6 +306,240 @@ function buildSingleGBike(
   return bike;
 }
 
+/**
+ * Generates a high-resolution seamless tileable hexagonal concrete paver PBR texture set
+ * (12 × 14 pointy-top hex grid, aspect 0.99 -> ~0.30m real-world precast pavers) matching
+ * the Mountain View plaza pavers beneath *Go* and around *The Orb* (Photos 5, 6, 7).
+ */
+function createHexConcretePaverTextures(): {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const size = 1024;
+  const makeCvs = (): [HTMLCanvasElement, CanvasRenderingContext2D] => {
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d');
+    if (!ctx) throw new Error('Unable to create 2D context for hexagonal paver textures');
+    return [c, ctx];
+  };
+
+  const [cDiff, ctxD] = makeCvs();
+  const [cRough, ctxR] = makeCvs();
+  const [cBump, ctxB] = makeCvs();
+
+  // Recessed darker mortar joint bed
+  ctxD.fillStyle = '#8b9196';
+  ctxD.fillRect(0, 0, size, size);
+  ctxR.fillStyle = '#ebebeb';
+  ctxR.fillRect(0, 0, size, size);
+  ctxB.fillStyle = '#222222';
+  ctxB.fillRect(0, 0, size, size);
+
+  const cols = 12;
+  const rows = 14; // Even row count guarantees 100% seamless vertical & horizontal tiling!
+  const dx = size / cols;
+  const dy = size / rows;
+  const rx = (dx / Math.sqrt(3)) * 0.945;
+  const ry = (dy / 1.5) * 0.945;
+
+  const hashCell = (c: number, r: number, salt: number): number => {
+    const wc = ((c % cols) + cols) % cols;
+    const wr = ((r % rows) + rows) % rows;
+    const n = Math.sin(wc * 127.1 + wr * 311.7 + salt * 74.7) * 43758.5453123;
+    return n - Math.floor(n);
+  };
+
+  const traceHex = (ctx: CanvasRenderingContext2D, cx: number, cy: number, sx: number, sy: number) => {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      // Pointy-top hexagon angles (-90° + i*60°)
+      const ang = -Math.PI * 0.5 + (i * Math.PI) / 3;
+      const px = cx + Math.cos(ang) * sx;
+      const py = cy + Math.sin(ang) * sy;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  };
+
+  // Pale sunlit architectural precast concrete paver palette (Photos 5, 6, 7)
+  const paverTones = ['#e5e7e6', '#dcdfe0', '#eaebe8', '#d6dad9', '#e2e4e2', '#cfd4d6'];
+
+  for (let r = -1; r <= rows; r++) {
+    const rowShift = (((r % 2) + 2) % 2) * 0.5;
+    for (let c = -1; c <= cols; c++) {
+      const cx = (c + rowShift) * dx;
+      const cy = r * dy;
+      const h1 = hashCell(c, r, 1);
+      const h2 = hashCell(c, r, 2);
+      const h3 = hashCell(c, r, 3);
+
+      // Subtle bevel rim shadow + crisp precast top face
+      const baseTone = paverTones[Math.floor(h1 * paverTones.length)];
+      traceHex(ctxD, cx, cy, rx, ry);
+      ctxD.fillStyle = '#c2c7ca';
+      ctxD.fill();
+
+      traceHex(ctxD, cx, cy, rx * 0.91, ry * 0.91);
+      ctxD.fillStyle = baseTone;
+      ctxD.fill();
+
+      // Delicate directional sunlit top-left chamfer glint
+      ctxD.strokeStyle = 'rgba(255, 255, 255, 0.36)';
+      ctxD.lineWidth = 1.6;
+      traceHex(ctxD, cx - 1, cy - 1, rx * 0.89, ry * 0.89);
+      ctxD.stroke();
+
+      // Fine precast concrete aggregate micro-speckle inside each paver
+      for (let sp = 0; sp < 14; sp++) {
+        const a = hashCell(c, r, 10 + sp) * Math.PI * 2;
+        const dist = Math.sqrt(hashCell(c, r, 40 + sp)) * rx * 0.72;
+        const sx = cx + Math.cos(a) * dist;
+        const sy = cy + Math.sin(a) * dist;
+        ctxD.fillStyle =
+          sp % 2 === 0 ? 'rgba(128, 134, 140, 0.14)' : 'rgba(255, 255, 255, 0.18)';
+        ctxD.fillRect(sx, sy, 2.2, 2.2);
+      }
+
+      // Roughness per paver (matte concrete ~0.78..0.88)
+      const rv = Math.floor(194 + h2 * 26);
+      traceHex(ctxR, cx, cy, rx * 0.93, ry * 0.93);
+      ctxR.fillStyle = `rgb(${rv},${rv},${rv})`;
+      ctxR.fill();
+
+      // Crisp bevelled height map for realistic raking sunlight across hex joints
+      traceHex(ctxB, cx, cy, rx, ry);
+      ctxB.fillStyle = '#8e8e8e';
+      ctxB.fill();
+      const bv = Math.floor(204 + h3 * 22);
+      traceHex(ctxB, cx, cy, rx * 0.89, ry * 0.89);
+      ctxB.fillStyle = `rgb(${bv},${bv},${bv})`;
+      ctxB.fill();
+    }
+  }
+
+  const wrap = (canvas: HTMLCanvasElement, srgb: boolean): THREE.CanvasTexture => {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 8;
+    tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  };
+
+  return {
+    map: wrap(cDiff, true),
+    roughnessMap: wrap(cRough, false),
+    bumpMap: wrap(cBump, false),
+  };
+}
+
+/**
+ * Circular brushed architectural concrete medallion texture with radial expansion joints
+ * matching the wide circular pedestal pad directly beneath *The Orb* (Photo 7).
+ */
+function createOrbConcretePadTextures(): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const size = 512;
+  const cD = document.createElement('canvas');
+  cD.width = size;
+  cD.height = size;
+  const ctxD = cD.getContext('2d');
+  const cB = document.createElement('canvas');
+  cB.width = size;
+  cB.height = size;
+  const ctxB = cB.getContext('2d');
+  if (!ctxD || !ctxB) throw new Error('Unable to create 2D context for Orb concrete pad texture');
+
+  const cx = size * 0.5;
+  const cy = size * 0.5;
+
+  // Smooth pale cool-grey troweled concrete radial gradient
+  const grad = ctxD.createRadialGradient(cx, cy, 12, cx, cy, size * 0.5);
+  grad.addColorStop(0.0, '#d7dbde');
+  grad.addColorStop(0.7, '#d0d5d9');
+  grad.addColorStop(0.95, '#c8ced2');
+  grad.addColorStop(1.0, '#bec4c9');
+  ctxD.fillStyle = grad;
+  ctxD.fillRect(0, 0, size, size);
+
+  ctxB.fillStyle = '#c4c4c4';
+  ctxB.fillRect(0, 0, size, size);
+
+  // Subtle fine brushed-concrete grain
+  let s = 3602023 >>> 0;
+  const rand = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+  for (let i = 0; i < 4200; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    ctxD.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(90,98,108,0.07)';
+    ctxD.fillRect(x, y, 2, 2);
+    const b = 176 + Math.floor(rand() * 34);
+    ctxB.fillStyle = `rgb(${b},${b},${b})`;
+    ctxB.fillRect(x, y, 2, 2);
+  }
+
+  // Crisp radial saw-cut expansion joints (12 sectors) + subtle inner & outer control circles
+  ctxD.strokeStyle = 'rgba(116, 122, 130, 0.36)';
+  ctxD.lineWidth = 2.0;
+  ctxB.strokeStyle = '#4e4e4e';
+  ctxB.lineWidth = 2.6;
+  for (let i = 0; i < 12; i++) {
+    const ang = (i / 12) * Math.PI * 2;
+    ctxD.beginPath();
+    ctxD.moveTo(cx + Math.cos(ang) * 58, cy + Math.sin(ang) * 58);
+    ctxD.lineTo(cx + Math.cos(ang) * (size * 0.49), cy + Math.sin(ang) * (size * 0.49));
+    ctxD.stroke();
+
+    ctxB.beginPath();
+    ctxB.moveTo(cx + Math.cos(ang) * 58, cy + Math.sin(ang) * 58);
+    ctxB.lineTo(cx + Math.cos(ang) * (size * 0.49), cy + Math.sin(ang) * (size * 0.49));
+    ctxB.stroke();
+  }
+
+  for (const ringR of [58, size * 0.486]) {
+    ctxD.beginPath();
+    ctxD.arc(cx, cy, ringR, 0, Math.PI * 2);
+    ctxD.stroke();
+
+    ctxB.beginPath();
+    ctxB.arc(cx, cy, ringR, 0, Math.PI * 2);
+    ctxB.stroke();
+  }
+
+  const map = new THREE.CanvasTexture(cD);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  map.needsUpdate = true;
+
+  const bumpMap = new THREE.CanvasTexture(cB);
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  bumpMap.anisotropy = 8;
+  bumpMap.needsUpdate = true;
+
+  return { map, bumpMap };
+}
+
+/** Creates a CircleGeometry with world-meter tiled UVs so hex pavers stay uniform size across medallions */
+function createWorldUVCircleGeometry(radius: number, segments: number, tileMeters: number): THREE.CircleGeometry {
+  const geo = new THREE.CircleGeometry(radius, segments);
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < pos.count; i++) {
+    uv.setXY(i, pos.getX(i) / tileMeters, pos.getY(i) / tileMeters);
+  }
+  return geo;
+}
+
 export function buildHardscape(
   ctx: SceneModuleContext,
   texFactory: PlazaTextureFactory,
@@ -319,6 +553,7 @@ export function buildHardscape(
 
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
+  const textures: THREE.Texture[] = [];
 
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geometries.push(g);
@@ -327,6 +562,10 @@ export function buildHardscape(
   const trackMat = <T extends THREE.Material>(m: T): T => {
     materials.push(m);
     return m;
+  };
+  const trackTex = <T extends THREE.Texture>(t: T): T => {
+    textures.push(t);
+    return t;
   };
 
   // ============================================================================
@@ -436,11 +675,52 @@ export function buildHardscape(
       metalness: 0.08,
     }),
   );
-  const warmStoneMedallionMat = trackMat(
+
+  // High-res hexagonal concrete plaza pavers beneath *Go* and surrounding *The Orb* (Photos 5, 6, 7)
+  const hexPaverTex = createHexConcretePaverTextures();
+  trackTex(hexPaverTex.map);
+  trackTex(hexPaverTex.roughnessMap);
+  trackTex(hexPaverTex.bumpMap);
+  const hexPaverMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#c8bfb1',
-      roughness: 0.80,
+      map: hexPaverTex.map,
+      roughnessMap: hexPaverTex.roughnessMap,
+      bumpMap: hexPaverTex.bumpMap,
+      bumpScale: 0.022,
+      color: '#ecefed',
+      roughness: 0.84,
+      metalness: 0.02,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
+  );
+
+  // Smooth circular brushed-concrete pedestal pad directly beneath *The Orb* (Photo 7)
+  const orbPadTex = createOrbConcretePadTextures();
+  trackTex(orbPadTex.map);
+  trackTex(orbPadTex.bumpMap);
+  const orbConcretePadMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: orbPadTex.map,
+      bumpMap: orbPadTex.bumpMap,
+      bumpScale: 0.014,
+      color: '#dce0e3',
+      roughness: 0.76,
       metalness: 0.04,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }),
+  );
+  const orbPadSeamMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#8f969d',
+      roughness: 0.78,
+      metalness: 0.06,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
     }),
   );
 
@@ -1382,24 +1662,88 @@ export function buildHardscape(
   eastCourt.receiveShadow = true;
   group.add(eastCourt);
 
-  // Concentric architectural stone medallion framing *The Orb* ([2, 0, 36])
-  const orbPadOuter = new THREE.Mesh(
-    trackGeo(new THREE.RingGeometry(6.7, 7.15, 64)),
+  // Photo-accurate Hexagonal Concrete Paver Medallion + Circular Brushed-Concrete Pad beneath *The Orb* ([2, 0, 36])
+  const orbHexMedallion = new THREE.Mesh(
+    trackGeo(createWorldUVCircleGeometry(10.1, 64, 3.6)),
+    hexPaverMat,
+  );
+  orbHexMedallion.rotation.x = -Math.PI / 2;
+  orbHexMedallion.position.set(
+    SITE_ANCHORS.artOrb.position[0],
+    0.004,
+    SITE_ANCHORS.artOrb.position[2],
+  );
+  orbHexMedallion.receiveShadow = true;
+  group.add(orbHexMedallion);
+
+  const orbHexBorder = new THREE.Mesh(
+    trackGeo(new THREE.RingGeometry(10.06, 10.22, 64)),
     slateTrimMat,
   );
+  orbHexBorder.rotation.x = -Math.PI / 2;
+  orbHexBorder.position.set(
+    SITE_ANCHORS.artOrb.position[0],
+    0.0045,
+    SITE_ANCHORS.artOrb.position[2],
+  );
+  orbHexBorder.receiveShadow = true;
+  group.add(orbHexBorder);
+
+  // Flush circular brushed-concrete pedestal pad (r = 6.2m) directly beneath *The Orb* (Photo 7!)
+  const orbPadInner = new THREE.Mesh(
+    trackGeo(new THREE.CircleGeometry(6.2, 64)),
+    orbConcretePadMat,
+  );
+  orbPadInner.rotation.x = -Math.PI / 2;
+  orbPadInner.position.set(
+    SITE_ANCHORS.artOrb.position[0],
+    0.006,
+    SITE_ANCHORS.artOrb.position[2],
+  );
+  orbPadInner.receiveShadow = true;
+  group.add(orbPadInner);
+
+  const orbPadOuter = new THREE.Mesh(
+    trackGeo(new THREE.RingGeometry(6.16, 6.27, 64)),
+    orbPadSeamMat,
+  );
   orbPadOuter.rotation.x = -Math.PI / 2;
-  orbPadOuter.position.set(SITE_ANCHORS.artOrb.position[0], 0.005, SITE_ANCHORS.artOrb.position[2]);
+  orbPadOuter.position.set(
+    SITE_ANCHORS.artOrb.position[0],
+    0.007,
+    SITE_ANCHORS.artOrb.position[2],
+  );
   orbPadOuter.receiveShadow = true;
   group.add(orbPadOuter);
 
-  const orbPadInner = new THREE.Mesh(
-    trackGeo(new THREE.CircleGeometry(6.7, 64)),
-    warmStoneMedallionMat,
+  // Photo-accurate Hexagonal Concrete Paver Medallion beneath *Go* ([34, 0, 29.5], Photos 5 & 6!)
+  // Sized at r = 4.65m so it generously frames Go's curved concrete curb & walk-in polka-dot shadows
+  // while staying cleanly clear of Visitor Drive's south curb (Z = 24.08)!
+  const goHexMedallion = new THREE.Mesh(
+    trackGeo(createWorldUVCircleGeometry(4.65, 64, 3.6)),
+    hexPaverMat,
   );
-  orbPadInner.rotation.x = -Math.PI / 2;
-  orbPadInner.position.set(SITE_ANCHORS.artOrb.position[0], 0.004, SITE_ANCHORS.artOrb.position[2]);
-  orbPadInner.receiveShadow = true;
-  group.add(orbPadInner);
+  goHexMedallion.rotation.x = -Math.PI / 2;
+  goHexMedallion.position.set(
+    SITE_ANCHORS.artGo.position[0],
+    0.004,
+    SITE_ANCHORS.artGo.position[2],
+  );
+  goHexMedallion.receiveShadow = true;
+  group.add(goHexMedallion);
+
+  const goHexBorder = new THREE.Mesh(
+    trackGeo(new THREE.RingGeometry(4.61, 4.74, 64)),
+    slateTrimMat,
+  );
+  goHexBorder.rotation.x = -Math.PI / 2;
+  goHexBorder.position.set(
+    SITE_ANCHORS.artGo.position[0],
+    0.0045,
+    SITE_ANCHORS.artGo.position[2],
+  );
+  goHexBorder.receiveShadow = true;
+  group.add(goHexBorder);
 
   // Medallion rings under Halo, Curious, Rockspinner, and Quantum Meditation II (updated v3 SITE_ANCHORS!)
   const artMedallions: Array<{ pos: Vec3Tuple; r: number }> = [
@@ -2741,6 +3085,7 @@ export function buildHardscape(
   const dispose = () => {
     for (const g of geometries) g.dispose();
     for (const m of materials) m.dispose();
+    for (const t of textures) t.dispose();
     group.clear();
   };
 

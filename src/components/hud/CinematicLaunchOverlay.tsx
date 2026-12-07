@@ -48,7 +48,7 @@ export const CinematicLaunchOverlay: React.FC<CinematicLaunchOverlayProps> = ({ 
       <div className="h-28 bg-gradient-to-b from-[#0b111b]/55 via-[#0b111b]/20 to-transparent" />
 
       {/* Bottom architectural launch vignette */}
-      <div className="bg-gradient-to-t from-[#090e17]/90 via-[#0b121e]/60 to-transparent px-6 pb-10 pt-24">
+      <div className="bg-gradient-to-t from-[#090e17]/95 via-[#0b121e]/70 to-transparent px-6 pb-8 pt-20">
         <div className="mx-auto flex max-w-2xl flex-col items-center text-center">
           {/* Brand eyebrow pill */}
           <div className="mb-3 inline-flex items-center gap-2.5 rounded-full border border-white/15 bg-white/10 px-4 py-1.5 backdrop-blur-md">
@@ -70,7 +70,7 @@ export const CinematicLaunchOverlay: React.FC<CinematicLaunchOverlayProps> = ({ 
           </p>
 
           {/* Action buttons */}
-          <div className="pointer-events-auto mt-6 flex flex-wrap items-center justify-center gap-3">
+          <div className="pointer-events-auto mt-5 flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
               onClick={handleEnterPlaza}
@@ -90,8 +90,29 @@ export const CinematicLaunchOverlay: React.FC<CinematicLaunchOverlayProps> = ({ 
             </button>
           </div>
 
+          {/* Warm virtual preview note & in-person invitation */}
+          <div
+            className="pointer-events-auto mt-4 max-w-xl rounded-2xl border border-white/15 bg-[#0b121e]/70 px-4 py-2.5 shadow-[0_8px_24px_rgba(0,0,0,0.28)] backdrop-blur-md"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <p className="text-xs leading-relaxed text-slate-200/90">
+              This virtual preview offers a creative glimpse of what you can expect—not an exact
+              1:1 layout of the visitor center. Google warmly invites you to visit the Mountain View
+              Visitor Experience in person.{' '}
+              <a
+                href="https://visit.withgoogle.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center whitespace-nowrap font-semibold text-[#8ab4f8] underline decoration-[#8ab4f8]/50 underline-offset-2 transition-colors hover:text-[#aecbfa] hover:decoration-[#aecbfa]"
+              >
+                visit.withgoogle.com ↗
+              </a>
+            </p>
+          </div>
+
           {/* Subtle progress bar */}
-          <div className="mt-6 flex w-60 flex-col items-center gap-1.5">
+          <div className="mt-4 flex w-60 flex-col items-center gap-1.5">
             <div className="h-[3px] w-full overflow-hidden rounded-full bg-white/15">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-[#4285F4] via-[#34A853] to-[#FBBC04] transition-[width] duration-75 ease-linear"

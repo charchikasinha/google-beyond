@@ -778,26 +778,28 @@ export const PUBLIC_ARTWORKS: ArtworkItem[] = [
     zone: 'art-walk',
     indoor: false,
     position: [...SITE_ANCHORS.artGo.position],
-    dimensions: '~7.0 m wide × ~3.0 m tall walk-around architectural game wall',
+    dimensions: '~5.3 m diameter × ~2.35 m tall walk-in curved hemispherical lattice dome',
     materials:
-      'Matte architectural metal lattice framework holding 600 double-sided manually flippable black (#1C1E21) and white (#F4F5F7) inscribed discs; Red List Free.',
+      'White powder-coated tubular steel diagonal grid-shell lattice anchored onto a curved segmented concrete curb, packed with hundreds of double-sided manually flippable matte-black and matte-white Go discs; Red List Free.',
     lightInteraction:
-      'High-contrast monochrome rotating discs catch raking plaza sunlight as visitors flip patterns across the evolving mosaic.',
+      'Direct California sunlight streams through the curved white-steel geodesic lattice and monochrome discs to cast a dramatic circular polka-dot shadow mosaic across the hexagonal plaza pavers inside.',
     description:
-      'Tactile “no-tech” interactive sculpture housing 600 flippable black-and-white discs inscribed with thought-provoking questions.',
+      'Tactile “no-tech” walk-in white-steel geodesic dome pavilion packed with hundreds of flippable black-and-white Go discs.',
     story:
-      'Inspired by Go—the 4,000-year-old board game also linked to DeepMind’s historic AlphaGo breakthrough—each of the 600 discs carries a playful or philosophical question referencing Google Search’s billions of daily queries while inviting face-to-face conversation.',
-    interactiveHint: 'Click Go or press E to send a ripple of flipping black-and-white discs across the wall!',
-    tagline: 'A tactile walk-around wall of 600 flippable black-and-white discs sparking real-life conversation.',
+      'Inspired by Go—the 4,000-year-old board game linked to DeepMind’s historic AlphaGo breakthrough—Hou de Sousa shaped an open-arched white tubular steel lattice dome where visitors can walk inside, flip tactile black-and-white discs to compose evolving patterns, and spark face-to-face conversation.',
+    interactiveHint:
+      'Walk right through the wide entrance arch and click Go or press E to send a cascading wave of flipping discs across the curved dome!',
+    tagline:
+      'A walk-in white-steel geodesic dome packed with flippable black-and-white Go discs and polka-dot shadows.',
     quickFacts: [
-      { label: 'Scale', value: '7.0 m × 3.0 m Wall' },
-      { label: 'Interactive', value: '600 Flippable Discs' },
+      { label: 'Scale', value: '5.3 m × 2.35 m Dome' },
+      { label: 'Structure', value: 'White Steel Diagrid' },
       { label: 'Artists', value: 'Hou de Sousa' },
     ],
     highlights: [
-      'Deliberately “no-tech” kinetic wall inscribed with 600 playful and philosophical questions.',
-      'Honors both the 4,000-year-old board game Go and DeepMind’s AlphaGo breakthrough.',
-      'Click or press E to send a cascading monochrome ripple across the lattice.',
+      'Walk right inside the wide arched opening beneath a curved white powder-coated steel lattice dome.',
+      'Flip hundreds of matte-black and matte-white Go discs honoring both the ancient game and AlphaGo.',
+      'Casts a dramatic circular polka-dot geodesic shadow pattern across the hexagonal plaza pavers.',
     ],
   },
   {

@@ -48,16 +48,13 @@ interface SculptureHandles {
   // Per-sculpture interactive animation handles
   rockBoulderPivot?: THREE.Group;
   rockBearingRing?: THREE.Group;
-  goDiscs?: Array<{
-    pivot: THREE.Group;
-    col: number;
-    row: number;
-    currentAngle: number;
-    targetAngle: number;
-    delay: number;
-  }>;
+  goDomeFlip?: {
+    triggerFlip: () => void;
+    update: (dt: number) => void;
+  };
   orbInnerLight?: THREE.PointLight;
   orbCoreMat?: THREE.MeshStandardMaterial;
+  orbShellMat?: THREE.MeshPhysicalMaterial;
   haloDichroicMat?: THREE.MeshPhysicalMaterial;
   haloInnerLight?: THREE.PointLight;
   haloLedMat?: THREE.MeshBasicMaterial;
@@ -139,7 +136,7 @@ function getHeroPose(itemId: string): HeroPose {
     case 'art-quantum-meditation':
       return { yaw: 0.68, pitch: 0.14, zoom: 4.95, autoSpinSpeed: 0.26, shadowRadius: 1.35 };
     case 'art-go':
-      return { yaw: -0.26, pitch: 0.08, zoom: 5.3, autoSpinSpeed: 0.12, shadowRadius: 1.75 };
+      return { yaw: -0.34, pitch: 0.28, zoom: 4.55, autoSpinSpeed: 0.18, floatOffset: 0.44, shadowRadius: 1.72 };
     case 'art-farm-to-table':
       return { yaw: -0.16, pitch: 0.05, zoom: 5.15, autoSpinSpeed: 0.07, floatOffset: 0.24, shadowRadius: 1.7 };
     case 'art-maka-oniye':
@@ -191,116 +188,109 @@ function createOrbVoronoiTextures(): {
   alphaMap: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
 } {
-  const size = 512;
+  const size = 1024;
   const [cDiff, ctxD] = makeCanvas(size, size);
   const [cAlpha, ctxA] = makeCanvas(size, size);
   const [cBump, ctxB] = makeCanvas(size, size);
-  const rand = createSeededRng(20231012);
+  const rand = createSeededRng(20231029);
 
-  // Pearl-silver powder-coated aluminum base
-  ctxD.fillStyle = '#f2f5f9';
+  // Pure luminous pearl-white powder-coated aluminum base (NO dark pinhole collars -> zero speckled noise!)
+  ctxD.fillStyle = '#fbfcfe';
   ctxD.fillRect(0, 0, size, size);
-  for (let i = 0; i < 28; i++) {
-    const y = (i / 28) * size;
-    const v = 236 + Math.floor((rand() - 0.5) * 14);
-    ctxD.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
-    ctxD.fillRect(0, y, size, size / 28 + 1);
+
+  const stripCount = 28;
+  const stripH = size / stripCount;
+  for (let s = 0; s < stripCount; s++) {
+    const y0 = s * stripH;
+    const v = 247 + Math.floor((rand() - 0.5) * 6);
+    ctxD.fillStyle = `rgb(${v},${v + 1},${Math.min(255, v + 3)})`;
+    ctxD.fillRect(0, y0, size, stripH + 1);
   }
 
   ctxA.fillStyle = '#ffffff';
   ctxA.fillRect(0, 0, size, size);
 
-  ctxB.fillStyle = '#c8c8c8';
+  ctxB.fillStyle = '#b0b0b0';
   ctxB.fillRect(0, 0, size, size);
+  for (let s = 0; s < stripCount; s++) {
+    const y0 = s * stripH;
+    const g = ctxB.createLinearGradient(0, y0, 0, y0 + stripH);
+    g.addColorStop(0.0, '#969696');
+    g.addColorStop(0.22, '#cfcfcf');
+    g.addColorStop(0.5, '#bababa');
+    g.addColorStop(0.78, '#d2d2d2');
+    g.addColorStop(1.0, '#929292');
+    ctxB.fillStyle = g;
+    ctxB.fillRect(0, y0, size, stripH);
 
-  const gridN = 9;
-  const cellW = size / gridN;
-  const sites: Array<{ x: number; y: number; r: number }> = [];
-  for (let gy = 0; gy < gridN; gy++) {
-    for (let gx = 0; gx < gridN; gx++) {
-      sites.push({
-        x: (gx + 0.18 + rand() * 0.64) * cellW,
-        y: (gy + 0.18 + rand() * 0.64) * cellW,
-        r: cellW * (0.28 + rand() * 0.14),
-      });
-    }
+    ctxD.strokeStyle = 'rgba(205, 214, 226, 0.28)';
+    ctxD.lineWidth = 1.1;
+    ctxD.beginPath();
+    ctxD.moveTo(0, y0 + 0.5);
+    ctxD.lineTo(size, y0 + 0.5);
+    ctxD.stroke();
   }
 
-  // Subtle computational strip seam lines
-  ctxD.strokeStyle = 'rgba(148, 163, 184, 0.36)';
-  ctxD.lineWidth = 1.2;
-  for (let i = 0; i < sites.length; i++) {
-    for (let j = i + 1; j < sites.length; j++) {
-      const d = Math.hypot(sites[j].x - sites[i].x, sites[j].y - sites[i].y);
-      if (d < cellW * 1.28) {
-        ctxD.beginPath();
-        ctxD.moveTo(sites[i].x, sites[i].y);
-        ctxD.lineTo(sites[j].x, sites[j].y);
-        ctxD.stroke();
-      }
-    }
+  // Subtle diagonal CNC riveted strip seams
+  ctxD.strokeStyle = 'rgba(210, 218, 230, 0.20)';
+  ctxD.lineWidth = 1.0;
+  ctxB.strokeStyle = '#9c9c9c';
+  ctxB.lineWidth = 1.2;
+  for (let i = -4; i <= 12; i++) {
+    const x0 = (i / 8) * size;
+    ctxD.beginPath();
+    ctxD.moveTo(x0, 0);
+    ctxD.lineTo(x0 + size * 0.5, size);
+    ctxD.stroke();
+
+    ctxB.beginPath();
+    ctxB.moveTo(x0, 0);
+    ctxB.lineTo(x0 + size * 0.5, size);
+    ctxB.stroke();
   }
 
-  const drawPore = (cx: number, cy: number, rx: number, ry: number, rot: number) => {
-    const drawAt = (ox: number, oy: number) => {
-      ctxD.save();
-      ctxD.translate(ox, oy);
-      ctxD.rotate(rot);
-      ctxD.strokeStyle = 'rgba(156, 168, 184, 0.78)';
-      ctxD.lineWidth = 3.0;
+  // Clean regularly spaced laser-cut micro-perforations with solid opaque structural rim bands
+  const rows = 44;
+  const cols = 44;
+  const dy = size / rows;
+  const dx = size / cols;
+
+  for (let r = 0; r < rows; r++) {
+    const vFrac = (r + 0.5) / rows;
+    if (vFrac < 0.14 || vFrac > 0.88 || r % 7 === 0) continue;
+
+    const cy = (r + 0.5) * dy;
+    const rowEnv = Math.sin(((vFrac - 0.14) / 0.74) * Math.PI);
+
+    for (let c = 0; c < cols; c++) {
+      const cx = (c + (r % 2) * 0.5) * dx;
+      const holeR = 2.4 + rowEnv * 1.4 + (rand() - 0.5) * 0.35;
+
+      ctxD.fillStyle = 'rgba(208, 218, 232, 0.36)';
       ctxD.beginPath();
-      ctxD.ellipse(0, 0, rx + 1.6, ry + 1.6, 0, 0, Math.PI * 2);
-      ctxD.stroke();
-      ctxD.restore();
+      ctxD.arc(cx, cy, holeR + 0.7, 0, Math.PI * 2);
+      ctxD.fill();
 
-      ctxB.save();
-      ctxB.translate(ox, oy);
-      ctxB.rotate(rot);
-      ctxB.strokeStyle = '#f8f8f8';
-      ctxB.lineWidth = 3.2;
+      ctxB.fillStyle = '#e4e4e4';
       ctxB.beginPath();
-      ctxB.ellipse(0, 0, rx + 1.8, ry + 1.8, 0, 0, Math.PI * 2);
-      ctxB.stroke();
-      ctxB.fillStyle = '#000000';
-      ctxB.beginPath();
-      ctxB.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctxB.arc(cx, cy, holeR + 0.8, 0, Math.PI * 2);
       ctxB.fill();
-      ctxB.restore();
+      ctxB.fillStyle = '#383838';
+      ctxB.beginPath();
+      ctxB.arc(cx, cy, holeR, 0, Math.PI * 2);
+      ctxB.fill();
 
-      ctxA.save();
-      ctxA.translate(ox, oy);
-      ctxA.rotate(rot);
       ctxA.fillStyle = '#000000';
       ctxA.beginPath();
-      ctxA.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctxA.arc(cx, cy, holeR, 0, Math.PI * 2);
       ctxA.fill();
-      ctxA.restore();
-    };
-
-    for (const tx of [-size, 0, size]) {
-      for (const ty of [-size, 0, size]) {
-        const px = cx + tx;
-        const py = cy + ty;
-        if (px > -rx * 2 && px < size + rx * 2 && py > -ry * 2 && py < size + ry * 2) {
-          drawAt(px, py);
-        }
-      }
     }
-  };
-
-  for (const s of sites) {
-    drawPore(s.x, s.y, s.r, s.r * (0.76 + rand() * 0.44), rand() * Math.PI);
-  }
-  for (let i = 0; i < 95; i++) {
-    const r = 3.2 + rand() * 6.5;
-    drawPore(rand() * size, rand() * size, r, r * (0.7 + rand() * 0.5), rand() * Math.PI);
   }
 
   const wrap = (canvas: HTMLCanvasElement, srgb: boolean): THREE.CanvasTexture => {
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(4, 2.5);
     tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     tex.needsUpdate = true;
     return tex;
@@ -465,27 +455,63 @@ function createGraniteTextures(): {
 }
 
 function createGoDiscTexture(darkSide: boolean): THREE.CanvasTexture {
-  const [canvas, ctx] = makeCanvas(128, 128);
-  ctx.fillStyle = darkSide ? '#1b1d22' : '#f4f5f7';
-  ctx.fillRect(0, 0, 128, 128);
+  const size = 192;
+  const [canvas, ctx] = makeCanvas(size, size);
+  const rand = createSeededRng(darkSide ? 5502 : 5501);
+  const cx = size * 0.5;
+  const cy = size * 0.5;
 
-  // Delicate engraved circular rim
-  ctx.strokeStyle = darkSide ? 'rgba(255,255,255,0.16)' : 'rgba(15,23,42,0.14)';
-  ctx.lineWidth = 3;
+  if (darkSide) {
+    ctx.fillStyle = '#2b2d30';
+    ctx.fillRect(0, 0, size, size);
+  } else {
+    // Tactile alabaster-white radial shading so white discs read cleanly with beveled relief against light studio backdrop!
+    const grad = ctx.createRadialGradient(cx - 14, cy - 14, 10, cx, cy, size * 0.5);
+    grad.addColorStop(0.0, '#f4f3ef');
+    grad.addColorStop(0.76, '#e6e7e5');
+    grad.addColorStop(1.0, '#c8ccd2');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  }
+
+  // Fine brushed matte finish matching close-up Photo 5
+  for (let i = 0; i < 520; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const w = 2 + rand() * 8;
+    ctx.fillStyle = darkSide
+      ? rand() > 0.5
+        ? 'rgba(255,255,255,0.06)'
+        : 'rgba(12,14,18,0.14)'
+      : rand() > 0.5
+        ? 'rgba(255,255,255,0.26)'
+        : 'rgba(148,154,164,0.16)';
+    ctx.fillRect(x, y, w, 1.2);
+  }
+
+  // Crisp beveled circular rim accent for clear studio silhouette contrast
+  ctx.strokeStyle = darkSide ? 'rgba(255,255,255,0.15)' : 'rgba(86,94,108,0.48)';
+  ctx.lineWidth = 5;
   ctx.beginPath();
-  ctx.arc(64, 64, 54, 0, Math.PI * 2);
+  ctx.arc(cx, cy, size * 0.44, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Subtle inscribed question lines (nodding to Hou de Sousa's 600 question discs)
-  ctx.fillStyle = darkSide ? 'rgba(241,245,249,0.72)' : 'rgba(30,41,59,0.72)';
-  ctx.font = '600 44px system-ui, sans-serif';
+  // Two authentic tiny stainless mounting dots near opposite edges (Photo 5!)
+  ctx.fillStyle = darkSide ? 'rgba(190,196,204,0.52)' : 'rgba(100,108,118,0.72)';
+  for (const dx of [-size * 0.34, size * 0.34]) {
+    ctx.beginPath();
+    ctx.arc(cx + dx, cy, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Subtle inscribed question motif
+  ctx.fillStyle = darkSide ? 'rgba(232,236,242,0.34)' : 'rgba(54,62,74,0.38)';
+  ctx.font = '600 32px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('?', 64, 56);
-
-  ctx.fillStyle = darkSide ? 'rgba(203,213,225,0.45)' : 'rgba(71,85,105,0.45)';
-  ctx.fillRect(36, 86, 56, 3.5);
-  ctx.fillRect(46, 95, 36, 3.0);
+  ctx.fillText('?', cx, cy - 8);
+  ctx.fillRect(cx - 26, cy + 18, 52, 2.8);
+  ctx.fillRect(cx - 18, cy + 27, 36, 2.4);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -863,99 +889,264 @@ function drawGradientCanvasFrame(
 // ============================================================================
 
 function buildOrbShellGeometry(): THREE.BufferGeometry {
-  const segU = 84;
-  const segV = 46;
-  const maxHeight = 10.15;
+  const centerY = 4.24;
+  const outerSphereR = 4.36;
+  const scaleY = 1.045;
 
-  const gx: number[][] = [];
-  const gy: number[][] = [];
-  const gz: number[][] = [];
-  const gu: number[][] = [];
-  const gv: number[][] = [];
-
-  for (let iv = 0; iv <= segV; iv++) {
-    const v = iv / segV;
-    gx[iv] = [];
-    gy[iv] = [];
-    gz[iv] = [];
-    gu[iv] = [];
-    gv[iv] = [];
-
-    const baseProfile =
-      v < 0.88
-        ? Math.sin(v * Math.PI * 0.96 + 0.34) * 4.75 +
-          Math.sin(v * Math.PI * 2.4) * 0.42 +
-          0.95 * (1 - v)
-        : 2.35 * (1 - (v - 0.88) / 0.12) + 0.92;
-    const yBase = Math.pow(v, 0.92) * maxHeight;
-
-    for (let iu = 0; iu <= segU; iu++) {
-      const uFrac = iu / segU;
-      const theta = uFrac * Math.PI * 2;
-
-      const fourLobe = Math.cos(4 * theta - Math.PI) * 0.58 * Math.sin(v * Math.PI);
-      const coralRipple =
-        Math.sin(3 * theta + v * 4.2) * 0.34 * Math.sin(v * Math.PI) +
-        Math.cos(5 * theta - v * 3.1) * 0.24 * Math.sin(v * Math.PI * 0.9);
-      const topAsym = Math.sin(2 * theta + 0.7) * 0.28 * Math.pow(v, 1.4) * (1 - v * 0.65);
-
-      const radius = Math.max(0.85, baseProfile + fourLobe + coralRipple + topAsym);
-      const yOffset = Math.sin(3 * theta + 0.5) * 0.32 * v * (1 - (1 - v) * 0.5);
-
-      gx[iv][iu] = Math.cos(theta) * radius;
-      gy[iv][iu] = Math.max(0, yBase + yOffset);
-      gz[iv][iu] = Math.sin(theta) * radius;
-      gu[iv][iu] = uFrac;
-      gv[iv][iu] = v;
-    }
+  interface TrumpetAxis {
+    dir: THREE.Vector3;
+    neckRatio: number;
+    ovalEcc: number;
+    ovalAngle: number;
+    lipFlare: number;
+    isGroundPortal: boolean;
   }
 
-  const archCenters = [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5];
-  const archHalfAngle = 0.42;
-  const archMaxHeight = 3.55;
-
-  const isInsidePortal = (x: number, y: number, z: number): boolean => {
-    if (y > archMaxHeight) return false;
-    let ang = Math.atan2(z, x);
-    if (ang < 0) ang += Math.PI * 2;
-    for (const c of archCenters) {
-      let diff = Math.abs(ang - c);
-      if (diff > Math.PI) diff = Math.PI * 2 - diff;
-      if (diff < archHalfAngle) {
-        const archCeiling = archMaxHeight * Math.cos((diff / archHalfAngle) * (Math.PI * 0.5));
-        if (y < archCeiling) return true;
-      }
-    }
-    return false;
+  const makeAxis = (
+    azDeg: number,
+    elevDeg: number,
+    neckRatio: number,
+    ovalEcc: number,
+    ovalAngle: number,
+    lipFlare: number,
+    isGroundPortal = false,
+  ): TrumpetAxis => {
+    const az = (azDeg * Math.PI) / 180;
+    const el = (elevDeg * Math.PI) / 180;
+    const ce = Math.cos(el);
+    return {
+      dir: new THREE.Vector3(Math.cos(az) * ce, Math.sin(el), Math.sin(az) * ce).normalize(),
+      neckRatio,
+      ovalEcc,
+      ovalAngle,
+      lipFlare,
+      isGroundPortal,
+    };
   };
+
+  // Exact same 12 airy flaring coral petal bells with wide see-through oval oculi & continuously grounded legs!
+  const trumpets: TrumpetAxis[] = [
+    makeAxis(0, -28, 0.56, 0.14, 0.0, 0.18, true),
+    makeAxis(90, -28, 0.56, 0.14, 0.0, 0.18, true),
+    makeAxis(180, -28, 0.56, 0.14, 0.0, 0.18, true),
+    makeAxis(270, -28, 0.56, 0.14, 0.0, 0.18, true),
+    makeAxis(42, 16, 0.57, 0.22, 0.35, 0.24),
+    makeAxis(134, 21, 0.56, 0.24, -0.38, 0.26),
+    makeAxis(222, 14, 0.58, 0.20, 0.48, 0.24),
+    makeAxis(312, 19, 0.56, 0.22, -0.28, 0.26),
+    makeAxis(84, 54, 0.55, 0.22, 0.42, 0.28),
+    makeAxis(204, 58, 0.55, 0.20, -0.32, 0.30),
+    makeAxis(324, 52, 0.56, 0.22, 0.26, 0.28),
+    makeAxis(148, 85, 0.56, 0.16, 0.5, 0.22),
+  ];
+
+  const allNeighborDirs: THREE.Vector3[] = [
+    ...trumpets.map((t) => t.dir),
+    new THREE.Vector3(0, -1, 0),
+  ];
+
+  const worldUp = new THREE.Vector3(0, 1, 0);
+  const altRef = new THREE.Vector3(1, 0, 0);
 
   const positions: number[] = [];
   const uvs: number[] = [];
-  const pushV = (iv: number, iu: number) => {
-    positions.push(gx[iv][iu], gy[iv][iu], gz[iv][iu]);
-    uvs.push(gu[iv][iu], gv[iv][iu]);
-  };
+  const colors: number[] = [];
 
-  for (let iv = 0; iv < segV; iv++) {
-    for (let iu = 0; iu < segU; iu++) {
-      const cx = (gx[iv][iu] + gx[iv + 1][iu] + gx[iv + 1][iu + 1] + gx[iv][iu + 1]) * 0.25;
-      const cy = (gy[iv][iu] + gy[iv + 1][iu] + gy[iv + 1][iu + 1] + gy[iv][iu + 1]) * 0.25;
-      const cz = (gz[iv][iu] + gz[iv + 1][iu] + gz[iv + 1][iu + 1] + gz[iv][iu + 1]) * 0.25;
-      if (isInsidePortal(cx, cy, cz)) continue;
+  const colThroatAO = new THREE.Color('#c3d3e5');
+  const colMidShell = new THREE.Color('#e6eef6');
+  const colOuterRim = new THREE.Color('#fafcff');
+  const colGroundBounce = new THREE.Color('#cdd9e6');
+  const workCol = new THREE.Color();
 
-      pushV(iv, iu);
-      pushV(iv + 1, iu);
-      pushV(iv + 1, iu + 1);
+  const segA = 48;
+  const segT = 20;
 
-      pushV(iv, iu);
-      pushV(iv + 1, iu + 1);
-      pushV(iv, iu + 1);
+  const uDir = new THREE.Vector3();
+  const sampleDir = new THREE.Vector3();
+
+  for (let k = 0; k < trumpets.length; k++) {
+    const tr = trumpets[k];
+    const D = tr.dir;
+
+    const T1 = new THREE.Vector3();
+    if (Math.abs(D.y) < 0.94) {
+      T1.crossVectors(worldUp, D).normalize();
+    } else {
+      T1.crossVectors(altRef, D).normalize();
+    }
+    const T2 = new THREE.Vector3().crossVectors(D, T1).normalize();
+    if (T2.y < 0) {
+      T2.negate();
+      T1.negate();
+    }
+
+    const thetaVorArr = new Float32Array(segA + 1);
+    for (let ia = 0; ia <= segA; ia++) {
+      const alpha = (ia / segA) * Math.PI * 2;
+      const ca = Math.cos(alpha);
+      const sa = Math.sin(alpha);
+      uDir.set(
+        ca * T1.x + sa * T2.x,
+        ca * T1.y + sa * T2.y,
+        ca * T1.z + sa * T2.z,
+      );
+
+      const kSmooth = 7.8;
+      let sumExp = 0;
+      let minPhi = Math.PI * 0.48;
+      const phis: number[] = [];
+
+      for (let j = 0; j < allNeighborDirs.length; j++) {
+        if (j === k) continue;
+        const Dj = allNeighborDirs[j];
+        const dotKD = D.dot(Dj);
+        if (dotKD < -0.92) continue;
+        const a = uDir.dot(Dj);
+        const b = 1.0 - dotKD;
+        let phiJ = a > 0.001 ? Math.atan2(b, a) : Math.PI * 0.48;
+        if (tr.isGroundPortal && j === trumpets.length) {
+          phiJ *= 1.24;
+        }
+        if (phiJ < minPhi) minPhi = phiJ;
+        phis.push(phiJ);
+      }
+      for (const p of phis) {
+        sumExp += Math.exp(-kSmooth * (p - minPhi));
+      }
+      const sminPhi = minPhi - Math.log(Math.max(1e-6, sumExp)) / kSmooth;
+      thetaVorArr[ia] = Math.max(0.36, Math.min(Math.PI * 0.47, sminPhi));
+    }
+
+    const alphaMin = tr.isGroundPortal ? -0.58 : 0;
+    const alphaMax = tr.isGroundPortal ? Math.PI + 0.58 : Math.PI * 2;
+    const saCut = Math.sin(-0.58);
+
+    const gx: number[][] = [];
+    const gy: number[][] = [];
+    const gz: number[][] = [];
+    const gu: number[][] = [];
+    const gv: number[][] = [];
+    const gr: number[][] = [];
+    const gg: number[][] = [];
+    const gb: number[][] = [];
+
+    for (let it = 0; it <= segT; it++) {
+      const s = it / segT;
+      gx[it] = [];
+      gy[it] = [];
+      gz[it] = [];
+      gu[it] = [];
+      gv[it] = [];
+      gr[it] = [];
+      gg[it] = [];
+      gb[it] = [];
+
+      for (let ia = 0; ia <= segA; ia++) {
+        const alpha = alphaMin + (ia / segA) * (alphaMax - alphaMin);
+        const wrappedIdx = ((((alpha / (Math.PI * 2)) % 1) + 1) % 1) * segA;
+        const i0 = Math.floor(wrappedIdx) % segA;
+        const i1 = (i0 + 1) % segA;
+        const frac = wrappedIdx - Math.floor(wrappedIdx);
+        const thetaVor = thetaVorArr[i0] * (1 - frac) + thetaVorArr[i1] * frac;
+
+        const ca = Math.cos(alpha);
+        const sa = Math.sin(alpha);
+        const ovalMod = 1.0 + tr.ovalEcc * Math.cos(2 * (alpha - tr.ovalAngle));
+        const phiNeck = Math.min(thetaVor * 0.72, Math.max(0.24, thetaVor * tr.neckRatio * ovalMod));
+
+        const throatS = 0.22;
+        const innerNeckR = tr.isGroundPortal ? 3.00 : 2.86;
+        let phi: number;
+        let rad: number;
+
+        if (s < throatS) {
+          const uIn = (throatS - s) / throatS;
+          phi = phiNeck * (1.0 + 0.22 * uIn * uIn);
+          rad = innerNeckR - 0.34 * Math.sin(uIn * Math.PI * 0.5);
+        } else {
+          const w = (s - throatS) / (1.0 - throatS);
+          const outerTargetPhi = thetaVor * 1.12;
+          phi = phiNeck + (outerTargetPhi - phiNeck) * Math.pow(w, 1.48);
+
+          const lipWave =
+            (Math.sin(3 * alpha + k * 1.7) * 0.13 + Math.cos(2 * alpha - k * 1.1) * 0.10) *
+            Math.pow(w, 1.7);
+          const pleat = Math.sin(alpha * 12 + w * 3.5 + k) * 0.016 * Math.sin(w * Math.PI);
+          const radCurve = Math.pow(w, 0.74);
+          rad =
+            innerNeckR +
+            (outerSphereR + tr.lipFlare * Math.pow(w, 1.8) - innerNeckR) * radCurve +
+            lipWave +
+            pleat;
+        }
+
+        const sp = Math.sin(phi);
+        const cp = Math.cos(phi);
+        sampleDir.set(
+          cp * D.x + sp * (ca * T1.x + sa * T2.x),
+          cp * D.y + sp * (ca * T1.y + sa * T2.y),
+          cp * D.z + sp * (ca * T1.z + sa * T2.z),
+        );
+
+        let vx = sampleDir.x * rad;
+        let vy = (centerY + sampleDir.y * rad) * scaleY;
+        let vz = sampleDir.z * rad;
+
+        if (tr.isGroundPortal && sa < 0.14) {
+          const footT = THREE.MathUtils.clamp((0.14 - sa) / (0.14 - saCut), 0, 1);
+          const hScale = 1.0 - Math.pow(footT, 1.38);
+          vy = 0.0 + Math.max(0, vy) * hScale;
+          const spread = 1.0 + Math.pow(footT, 2.2) * 0.05;
+          vx *= spread;
+          vz *= spread;
+        }
+
+        if (vy < 0.0) vy = 0.0;
+
+        if (s < 0.48) {
+          workCol.copy(colThroatAO).lerp(colMidShell, THREE.MathUtils.smoothstep(s, 0.04, 0.48));
+        } else {
+          workCol.copy(colMidShell).lerp(colOuterRim, THREE.MathUtils.smoothstep(s, 0.48, 0.94));
+        }
+        const groundShade = 1.0 - THREE.MathUtils.smoothstep(vy, 0.0, 2.2);
+        if (groundShade > 0.001) {
+          workCol.lerp(colGroundBounce, groundShade * 0.34);
+        }
+
+        gx[it][ia] = vx;
+        gy[it][ia] = vy;
+        gz[it][ia] = vz;
+        gu[it][ia] = (ia / segA) * (tr.isGroundPortal ? 1.85 : 2.6);
+        gv[it][ia] = s;
+        gr[it][ia] = workCol.r;
+        gg[it][ia] = workCol.g;
+        gb[it][ia] = workCol.b;
+      }
+    }
+
+    const pushV = (it: number, ia: number) => {
+      positions.push(gx[it][ia], gy[it][ia], gz[it][ia]);
+      uvs.push(gu[it][ia], gv[it][ia]);
+      colors.push(gr[it][ia], gg[it][ia], gb[it][ia]);
+    };
+
+    for (let it = 0; it < segT; it++) {
+      for (let ia = 0; ia < segA; ia++) {
+        pushV(it, ia);
+        pushV(it + 1, ia);
+        pushV(it + 1, ia + 1);
+
+        pushV(it, ia);
+        pushV(it + 1, ia + 1);
+        pushV(it, ia + 1);
+      }
     }
   }
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geo.computeVertexNormals();
   return geo;
 }
@@ -1182,48 +1373,52 @@ function buildStudioModel(itemId: string): SculptureHandles {
   const handles: SculptureHandles = { root: raw, textures };
 
   // --------------------------------------------------------------------------
-  // 1. THE ORB — MARC FORNES / THEVERYMANY
+  // 1. THE ORB — MARC FORNES / THEVERYMANY (Photo-Accurate 14-Trumpet Coral Shell)
   // --------------------------------------------------------------------------
   if (itemId === 'art-the-orb') {
-    const voronoi = createOrbVoronoiTextures();
-    textures.push(voronoi.map, voronoi.alphaMap, voronoi.bumpMap);
+    const microPerf = createOrbVoronoiTextures();
+    textures.push(microPerf.map, microPerf.alphaMap, microPerf.bumpMap);
 
     const shellGeo = buildOrbShellGeometry();
     const shellMat = new THREE.MeshPhysicalMaterial({
-      color: '#f5f7fb',
-      map: voronoi.map,
-      alphaMap: voronoi.alphaMap,
-      bumpMap: voronoi.bumpMap,
-      bumpScale: 0.08,
-      alphaTest: 0.44,
-      metalness: 0.34,
-      roughness: 0.28,
-      clearcoat: 0.35,
-      clearcoatRoughness: 0.25,
+      vertexColors: true,
+      color: '#ffffff',
+      emissive: '#ffbe76',
+      emissiveIntensity: 0.0,
+      map: microPerf.map,
+      alphaMap: microPerf.alphaMap,
+      bumpMap: microPerf.bumpMap,
+      bumpScale: 0.024,
+      alphaTest: 0.36,
+      metalness: 0.24,
+      roughness: 0.34,
+      clearcoat: 0.2,
+      clearcoatRoughness: 0.3,
       side: THREE.DoubleSide,
     });
     const shell = new THREE.Mesh(shellGeo, shellMat);
     raw.add(shell);
 
-    // Subtle warm golden internal lantern glow shining outward through Voronoi pores
+    // Subtle warm golden internal sculptural lantern glow shining through the oval oculi & micro-lace
     const orbCoreMat = new THREE.MeshStandardMaterial({
       color: '#fff2cc',
       emissive: '#fbbf24',
-      emissiveIntensity: 0.9,
+      emissiveIntensity: 0.65,
       roughness: 0.3,
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.16,
     });
-    const coreGlow = new THREE.Mesh(new THREE.SphereGeometry(2.55, 24, 18), orbCoreMat);
-    coreGlow.position.y = 4.6;
+    const coreGlow = new THREE.Mesh(new THREE.SphereGeometry(2.15, 24, 18), orbCoreMat);
+    coreGlow.position.y = 4.4;
     raw.add(coreGlow);
 
-    const orbInnerLight = new THREE.PointLight('#ffcf70', 3.4, 22, 1.4);
-    orbInnerLight.position.set(0, 4.6, 0);
+    const orbInnerLight = new THREE.PointLight('#ffcf70', 2.6, 22, 1.4);
+    orbInnerLight.position.set(0, 4.5, 0);
     raw.add(orbInnerLight);
 
     handles.orbInnerLight = orbInnerLight;
     handles.orbCoreMat = orbCoreMat;
+    handles.orbShellMat = shellMat;
     handles.root = normalizeModelToStudio(raw, 2.55);
     return handles;
   }
@@ -1632,108 +1827,393 @@ function buildStudioModel(itemId: string): SculptureHandles {
   }
 
   // --------------------------------------------------------------------------
-  // 6. GO — HOU DE SOUSA (Matte Black Steel Frame + Flipping Question Discs)
+  // 6. GO — HOU DE SOUSA (Photo-Accurate Curved White-Steel Lattice Dome + Flipping B&W Discs)
   // --------------------------------------------------------------------------
   if (itemId === 'art-go') {
     const blackTex = createGoDiscTexture(true);
     const whiteTex = createGoDiscTexture(false);
     textures.push(blackTex, whiteTex);
 
-    const frameMat = new THREE.MeshStandardMaterial({
-      color: '#1b1e25',
-      metalness: 0.62,
-      roughness: 0.42,
+    const steelMat = new THREE.MeshStandardMaterial({
+      color: '#e5e9ef',
+      metalness: 0.36,
+      roughness: 0.30,
     });
-    const rodMat = new THREE.MeshStandardMaterial({
-      color: '#343a46',
-      metalness: 0.72,
-      roughness: 0.34,
+    const curbMat = new THREE.MeshStandardMaterial({
+      color: '#cbd1d6',
+      roughness: 0.82,
+      metalness: 0.04,
     });
 
-    const frameW = 5.4;
-    const frameH = 2.7;
-    const frameD = 0.24;
+    const domeRadius = 2.68;
+    const baseY = 0.17;
+    const domeTopY = 2.38;
+    const domeH = domeTopY - baseY;
+    const archCenter = Math.PI * 0.62; // wide walk-in arch warmly angled toward studio camera
+    const archHalfAngle = 0.72;
+    const archMaxH = 2.02;
 
-    // Outer sleek architectural black steel perimeter frame
-    const topBeam = new THREE.Mesh(new THREE.BoxGeometry(frameW + 0.18, 0.14, frameD), frameMat);
-    topBeam.position.y = frameH + 0.28;
-    raw.add(topBeam);
+    const pointOnDome = (phi: number, theta: number): THREE.Vector3 => {
+      const r = domeRadius * Math.sin(phi);
+      const y = baseY + domeH * Math.cos(phi);
+      return new THREE.Vector3(Math.cos(theta) * r, y, Math.sin(theta) * r);
+    };
+    const normalOnDome = (phi: number, theta: number): THREE.Vector3 => {
+      const nx = (Math.sin(phi) * Math.cos(theta)) / domeRadius;
+      const ny = Math.cos(phi) / domeH;
+      const nz = (Math.sin(phi) * Math.sin(theta)) / domeRadius;
+      return new THREE.Vector3(nx, ny, nz).normalize();
+    };
+    const archCeilingAt = (theta: number, halfA = archHalfAngle, maxH = archMaxH): number => {
+      const diff = Math.abs(normalizeAngleRad(theta - archCenter));
+      if (diff >= halfA) return -1;
+      return maxH * Math.pow(Math.cos((diff / halfA) * (Math.PI * 0.5)), 0.68);
+    };
+    const isInsideArch = (p: THREE.Vector3, anglePad = 0, heightPad = 0): boolean => {
+      const theta = Math.atan2(p.z, p.x);
+      const ceil = archCeilingAt(theta, archHalfAngle + anglePad, archMaxH + heightPad);
+      return ceil > 0 && p.y < ceil;
+    };
 
-    const botBeam = new THREE.Mesh(new THREE.BoxGeometry(frameW + 0.18, 0.14, frameD), frameMat);
-    botBeam.position.y = 0.24;
-    raw.add(botBeam);
+    const nonArchStart = archCenter + archHalfAngle;
+    const nonArchSpan = Math.PI * 2 - archHalfAngle * 2;
 
-    for (const sx of [-frameW * 0.5 - 0.04, frameW * 0.5 + 0.04]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, frameH + 0.34, frameD), frameMat);
-      post.position.set(sx, frameH * 0.5 + 0.18, 0);
-      raw.add(post);
+    // 1. Curved segmented pale-concrete foundation curb ring (open at walk-in arch, matching Photo 5!)
+    const curbSegCount = 6;
+    const curbInnerR = domeRadius - 0.21;
+    const curbOuterR = domeRadius + 0.25;
+    const curbMidR = (curbInnerR + curbOuterR) * 0.5;
+    const curbHalfW = (curbOuterR - curbInnerR) * 0.5;
+    const curbJointGap = 0.022;
 
-      // Architectural floor stabilizer sleds
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.07, 1.05), frameMat);
-      foot.position.set(sx, 0.035, 0);
-      raw.add(foot);
-    }
+    for (let s = 0; s < curbSegCount; s++) {
+      const a0 = nonArchStart + (s / curbSegCount) * nonArchSpan + (s === 0 ? 0.0 : curbJointGap * 0.5);
+      const a1 =
+        nonArchStart +
+        ((s + 1) / curbSegCount) * nonArchSpan -
+        (s === curbSegCount - 1 ? 0.0 : curbJointGap * 0.5);
 
-    // Grid of 13 columns x 6 rows = 78 crisp, individually flippable two-sided question discs
-    const cols = 13;
-    const rows = 6;
-    const stepX = (frameW - 0.52) / (cols - 1);
-    const stepY = (frameH - 0.5) / (rows - 1);
-    const discR = Math.min(stepX, stepY) * 0.41;
+      const shape = new THREE.Shape();
+      const arcSteps = 14;
+      for (let i = 0; i <= arcSteps; i++) {
+        const a = a0 + (i / arcSteps) * (a1 - a0);
+        const px = Math.cos(a) * curbOuterR;
+        const py = -Math.sin(a) * curbOuterR;
+        if (i === 0) shape.moveTo(px, py);
+        else shape.lineTo(px, py);
+      }
+      for (let i = arcSteps; i >= 0; i--) {
+        const a = a0 + (i / arcSteps) * (a1 - a0);
+        const px = Math.cos(a) * curbInnerR;
+        const py = -Math.sin(a) * curbInnerR;
+        shape.lineTo(px, py);
+      }
+      shape.closePath();
 
-    const rimMat = new THREE.MeshStandardMaterial({ color: '#6b7280', metalness: 0.78, roughness: 0.32 });
-    const darkFaceMat = new THREE.MeshStandardMaterial({ map: blackTex, roughness: 0.48, metalness: 0.08 });
-    const lightFaceMat = new THREE.MeshStandardMaterial({ map: whiteTex, roughness: 0.36, metalness: 0.04 });
+      const segGeo = new THREE.ExtrudeGeometry(shape, {
+        depth: 0.092,
+        bevelEnabled: true,
+        bevelThickness: 0.016,
+        bevelSize: 0.016,
+        bevelSegments: 2,
+      });
+      segGeo.rotateX(-Math.PI / 2);
+      const segMesh = new THREE.Mesh(segGeo, curbMat);
+      segMesh.position.y = 0.008;
+      raw.add(segMesh);
 
-    const discRimGeo = new THREE.CylinderGeometry(discR, discR, 0.036, 20);
-    discRimGeo.rotateX(Math.PI * 0.5);
-    const faceGeo = new THREE.CircleGeometry(discR * 0.94, 20);
-
-    // Vertical axle rods
-    for (let c = 0; c < cols; c++) {
-      const x = -frameW * 0.5 + 0.26 + c * stepX;
-      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, frameH, 6), rodMat);
-      rod.position.set(x, frameH * 0.5 + 0.26, 0);
-      raw.add(rod);
-    }
-
-    const goDiscs: NonNullable<SculptureHandles['goDiscs']> = [];
-    for (let c = 0; c < cols; c++) {
-      const x = -frameW * 0.5 + 0.26 + c * stepX;
-      for (let r = 0; r < rows; r++) {
-        const y = 0.51 + r * stepY;
-        const pivot = new THREE.Group();
-        pivot.position.set(x, y, 0);
-
-        // Organic Go-board pattern of white & black stones at rest
-        const startsWhite = ((c * 3 + r * 5 + Math.floor(Math.sin(c * 1.4 + r * 0.9) * 2)) & 1) === 0;
-        const initAngle = startsWhite ? 0 : Math.PI;
-        pivot.rotation.y = initAngle;
-
-        pivot.add(new THREE.Mesh(discRimGeo, rimMat));
-        const frontFace = new THREE.Mesh(faceGeo, lightFaceMat);
-        frontFace.position.z = 0.02;
-        pivot.add(frontFace);
-
-        const backFace = new THREE.Mesh(faceGeo, darkFaceMat);
-        backFace.rotation.y = Math.PI;
-        backFace.position.z = -0.02;
-        pivot.add(backFace);
-
-        raw.add(pivot);
-        goDiscs.push({
-          pivot,
-          col: c,
-          row: r,
-          currentAngle: initAngle,
-          targetAngle: initAngle,
-          delay: 0,
-        });
+      for (const endA of [a0, a1]) {
+        const cap = new THREE.Mesh(
+          new THREE.CylinderGeometry(curbHalfW * 0.96, curbHalfW * 1.03, 0.114, 14),
+          curbMat,
+        );
+        cap.position.set(Math.cos(endA) * curbMidR, 0.062, Math.sin(endA) * curbMidR);
+        raw.add(cap);
       }
     }
 
-    handles.goDiscs = goDiscs;
-    handles.root = normalizeModelToStudio(raw, 2.85);
+    // 2. Circular white powder-coated steel base plates & standoffs bolted onto concrete curb
+    const basePlateCount = 12;
+    const plateGeo = new THREE.CylinderGeometry(0.132, 0.138, 0.018, 16);
+    const standoffGeo = new THREE.CylinderGeometry(0.022, 0.024, 0.08, 8);
+    for (let i = 0; i <= basePlateCount; i++) {
+      const ang = nonArchStart + (i / basePlateCount) * nonArchSpan;
+      const px = Math.cos(ang) * domeRadius;
+      const pz = Math.sin(ang) * domeRadius;
+
+      const plate = new THREE.Mesh(plateGeo, steelMat);
+      plate.position.set(px, 0.122, pz);
+      raw.add(plate);
+
+      const stand = new THREE.Mesh(standoffGeo, steelMat);
+      stand.position.set(px, 0.155, pz);
+      raw.add(stand);
+    }
+
+    // 3. Collect all white tubular steel struts (diagonal lattice + base ring + arch rim + spindles)
+    //    and render in 1 single InstancedMesh for instant crisp studio performance!
+    const struts: Array<[THREE.Vector3, THREE.Vector3, number]> = [];
+    const strutKeys = new Set<string>();
+    const pushStrut = (a: THREE.Vector3, b: THREE.Vector3, radius: number) => {
+      const aIn = isInsideArch(a, -0.01, -0.02);
+      const bIn = isInsideArch(b, -0.01, -0.02);
+      if (aIn && bIn) return;
+      let p1 = a;
+      let p2 = b;
+      if (aIn !== bIn) {
+        let lo = aIn ? 0 : 1;
+        let hi = aIn ? 1 : 0;
+        const tmp = new THREE.Vector3();
+        for (let iter = 0; iter < 8; iter++) {
+          const mid = (lo + hi) * 0.5;
+          tmp.lerpVectors(a, b, mid);
+          if (isInsideArch(tmp, -0.01, -0.02)) lo = mid;
+          else hi = mid;
+        }
+        const clipPt = new THREE.Vector3().lerpVectors(a, b, hi);
+        if (aIn) p1 = clipPt;
+        else p2 = clipPt;
+      }
+      if (p1.distanceTo(p2) < 0.05) return;
+      const key =
+        `${Math.round(p1.x * 50)},${Math.round(p1.y * 50)},${Math.round(p1.z * 50)}-` +
+        `${Math.round(p2.x * 50)},${Math.round(p2.y * 50)},${Math.round(p2.z * 50)}`;
+      if (strutKeys.has(key)) return;
+      strutKeys.add(key);
+      struts.push([p1.clone(), p2.clone(), radius]);
+    };
+
+    const sectors = 5;
+    const M = 12;
+    const sectorSpan = (Math.PI * 2) / sectors;
+    const sectorOffset = archCenter - sectorSpan * 0.5;
+    const rowPhi = (r: number): number =>
+      r >= M ? Math.PI * 0.5 : (r / (M - 0.32)) * (Math.PI * 0.5);
+    const gridPt = (s: number, r: number, c: number): THREE.Vector3 => {
+      if (r === 0) return pointOnDome(0, 0);
+      return pointOnDome(rowPhi(r), sectorOffset + (s + c / r) * sectorSpan);
+    };
+
+    for (let s = 0; s < sectors; s++) {
+      for (let r = 0; r < M; r++) {
+        for (let c = 0; c <= r; c++) {
+          const p = gridPt(s, r, c);
+          pushStrut(p, gridPt(s, r + 1, c), 0.018);
+          pushStrut(p, gridPt(s, r + 1, c + 1), 0.018);
+        }
+      }
+    }
+
+    // Curved base ring & walk-in arch portal rib
+    for (let i = 0; i < 60; i++) {
+      const a0 = nonArchStart + (i / 60) * nonArchSpan;
+      const a1 = nonArchStart + ((i + 1) / 60) * nonArchSpan;
+      struts.push([
+        new THREE.Vector3(Math.cos(a0) * domeRadius, baseY, Math.sin(a0) * domeRadius),
+        new THREE.Vector3(Math.cos(a1) * domeRadius, baseY, Math.sin(a1) * domeRadius),
+        0.025,
+      ]);
+    }
+    const archRimPts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 28; i++) {
+      const u = i / 28;
+      const theta = archCenter - archHalfAngle + u * (archHalfAngle * 2);
+      const yTarget = Math.max(baseY, archCeilingAt(theta));
+      const phi = Math.acos(Math.max(0, Math.min(1, (yTarget - baseY) / domeH)));
+      archRimPts.push(pointOnDome(phi, theta));
+    }
+    for (let i = 0; i < 28; i++) {
+      struts.push([archRimPts[i], archRimPts[i + 1], 0.024]);
+    }
+
+    // 4. Populate ~284 curved-surface circular flippable Go discs
+    interface StudioDisc {
+      pos: THREE.Vector3;
+      baseQuat: THREE.Quaternion;
+      phi: number;
+      theta: number;
+      startAngle: number;
+      targetAngle: number;
+      currentAngle: number;
+      delay: number;
+      animTime: number;
+    }
+    const discs: StudioDisc[] = [];
+    const xAxisV = new THREE.Vector3();
+    const yAxisV = new THREE.Vector3();
+    const zAxisV = new THREE.Vector3();
+    const basisMat = new THREE.Matrix4();
+
+    for (let s = 0; s < sectors; s++) {
+      for (let r = 1; r < M; r++) {
+        const phi = rowPhi(r);
+        for (let c = 0; c < r; c++) {
+          const pLeft = gridPt(s, r, c);
+          const pRight = gridPt(s, r, c + 1);
+          const thetaMid = sectorOffset + (s + (c + 0.5) / r) * sectorSpan;
+          const center = pointOnDome(phi, thetaMid);
+          if (isInsideArch(center, -0.02, 0.08)) continue;
+
+          const spL = pLeft.clone().lerp(pRight, 0.08);
+          const spR = pLeft.clone().lerp(pRight, 0.92);
+          if (!isInsideArch(spL, -0.02, 0) && !isInsideArch(spR, -0.02, 0)) {
+            struts.push([spL, spR, 0.009]);
+          }
+
+          const normal = normalOnDome(phi, thetaMid);
+          xAxisV.subVectors(pRight, pLeft);
+          xAxisV.addScaledVector(normal, -xAxisV.dot(normal)).normalize();
+          zAxisV.copy(normal);
+          yAxisV.crossVectors(zAxisV, xAxisV).normalize();
+          basisMat.makeBasis(xAxisV, yAxisV, zAxisV);
+          const baseQuat = new THREE.Quaternion().setFromRotationMatrix(basisMat);
+
+          const cluster =
+            Math.sin(thetaMid * 3.2 + phi * 4.4) +
+            Math.cos(thetaMid * 5.1 - phi * 3.6) * 0.72 +
+            Math.sin(s * 2.1 + r * 0.9 + c * 1.3) * 0.48;
+          const startsWhite = cluster > 0.42;
+          const hash = Math.abs(Math.sin(s * 127.1 + r * 311.7 + c * 74.7) * 43758.5453) % 1;
+          const restTilt = hash > 0.89 ? ((hash - 0.89) / 0.11 - 0.5) * 1.05 : 0;
+          const initAngle = (startsWhite ? 0 : Math.PI) + restTilt;
+
+          discs.push({
+            pos: center,
+            baseQuat,
+            phi,
+            theta: thetaMid,
+            startAngle: initAngle,
+            targetAngle: initAngle,
+            currentAngle: initAngle,
+            delay: 0,
+            animTime: 1,
+          });
+        }
+      }
+    }
+
+    // Instanced white tubular steel struts (1 draw call!)
+    const unitTubeGeo = new THREE.CylinderGeometry(1, 1, 1, 8);
+    const strutsInst = new THREE.InstancedMesh(unitTubeGeo, steelMat, struts.length);
+    const upY = new THREE.Vector3(0, 1, 0);
+    const dirV = new THREE.Vector3();
+    const midV = new THREE.Vector3();
+    const qStrut = new THREE.Quaternion();
+    const sStrut = new THREE.Vector3();
+    const mStrut = new THREE.Matrix4();
+    struts.forEach(([p1, p2, rad], idx) => {
+      dirV.subVectors(p2, p1);
+      const len = dirV.length();
+      dirV.divideScalar(Math.max(1e-5, len));
+      midV.copy(p1).add(p2).multiplyScalar(0.5);
+      qStrut.setFromUnitVectors(upY, dirV);
+      sStrut.set(rad, len, rad);
+      mStrut.compose(midV, qStrut, sStrut);
+      strutsInst.setMatrixAt(idx, mStrut);
+    });
+    strutsInst.instanceMatrix.needsUpdate = true;
+    raw.add(strutsInst);
+
+    // Instanced beveled two-sided B&W circular Go discs (2 draw calls!)
+    const discR = 0.135;
+    const halfDiscGeo = new THREE.CylinderGeometry(discR * 0.91, discR, 0.014, 18);
+    halfDiscGeo.rotateX(Math.PI * 0.5);
+    const lightFaceMat = new THREE.MeshStandardMaterial({
+      map: whiteTex,
+      color: '#eeede9',
+      roughness: 0.42,
+      metalness: 0.06,
+    });
+    const darkFaceMat = new THREE.MeshStandardMaterial({
+      map: blackTex,
+      color: '#34373c',
+      roughness: 0.42,
+      metalness: 0.08,
+    });
+
+    const whiteInst = new THREE.InstancedMesh(halfDiscGeo, lightFaceMat, discs.length);
+    const blackInst = new THREE.InstancedMesh(halfDiscGeo, darkFaceMat, discs.length);
+    raw.add(whiteInst, blackInst);
+
+    const xAxis = new THREE.Vector3(1, 0, 0);
+    const flipPiX = new THREE.Quaternion().setFromAxisAngle(xAxis, Math.PI);
+    const tmpFlip = new THREE.Quaternion();
+    const tmpQW = new THREE.Quaternion();
+    const tmpQB = new THREE.Quaternion();
+    const tmpN = new THREE.Vector3();
+    const tmpP = new THREE.Vector3();
+    const unitS = new THREE.Vector3(1, 1, 1);
+    const tmpM = new THREE.Matrix4();
+
+    const syncStudioDiscs = () => {
+      for (let i = 0; i < discs.length; i++) {
+        const d = discs[i];
+        tmpFlip.setFromAxisAngle(xAxis, d.currentAngle);
+        tmpQW.copy(d.baseQuat).multiply(tmpFlip);
+        tmpQB.copy(tmpQW).multiply(flipPiX);
+        tmpN.set(0, 0, 1).applyQuaternion(tmpQW);
+
+        tmpP.copy(d.pos).addScaledVector(tmpN, 0.007);
+        tmpM.compose(tmpP, tmpQW, unitS);
+        whiteInst.setMatrixAt(i, tmpM);
+
+        tmpP.copy(d.pos).addScaledVector(tmpN, -0.007);
+        tmpM.compose(tmpP, tmpQB, unitS);
+        blackInst.setMatrixAt(i, tmpM);
+      }
+      whiteInst.instanceMatrix.needsUpdate = true;
+      blackInst.instanceMatrix.needsUpdate = true;
+    };
+    syncStudioDiscs();
+
+    let waveMode = 0;
+    let animating = false;
+    handles.goDomeFlip = {
+      triggerFlip: () => {
+        const mode = waveMode % 3;
+        waveMode += 1;
+        for (const d of discs) {
+          d.startAngle = d.currentAngle;
+          d.targetAngle = Math.round(d.currentAngle / Math.PI) * Math.PI + Math.PI;
+          d.animTime = 0;
+          if (mode === 0) {
+            d.delay = d.phi * 0.52;
+          } else if (mode === 1) {
+            const relA =
+              ((d.theta - nonArchStart) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+            d.delay = relA * 0.20 + d.phi * 0.12;
+          } else {
+            const sp = (((d.theta + d.phi * 1.4) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+            d.delay = sp * 0.17;
+          }
+        }
+        animating = true;
+      },
+      update: (dt: number) => {
+        if (!animating) return;
+        let anyActive = false;
+        const dur = 0.56;
+        for (const d of discs) {
+          if (d.delay > 0) {
+            d.delay = Math.max(0, d.delay - dt);
+            anyActive = true;
+            continue;
+          }
+          if (d.animTime < 1) {
+            d.animTime = Math.min(1, d.animTime + dt / dur);
+            const t = d.animTime;
+            const ease =
+              t < 1 ? 1 - Math.pow(1 - t, 3) + Math.sin(t * Math.PI * 2) * 0.04 * (1 - t) : 1;
+            d.currentAngle = d.startAngle + (d.targetAngle - d.startAngle) * ease;
+            if (t < 1) anyActive = true;
+          }
+        }
+        syncStudioDiscs();
+        if (!anyActive) animating = false;
+      },
+    };
+
+    handles.root = normalizeModelToStudio(raw, 2.95, 0.44);
     return handles;
   }
 
@@ -2587,11 +3067,8 @@ export const ArtSculpturePreview3D: React.FC<ArtSculpturePreview3DProps> = ({
       return;
     }
 
-    if (type === 'flip' && id === 'art-go' && handles?.goDiscs) {
-      for (const d of handles.goDiscs) {
-        d.targetAngle += Math.PI;
-        d.delay = (d.col * 0.045 + d.row * 0.028);
-      }
+    if (type === 'flip' && id === 'art-go' && handles?.goDomeFlip) {
+      handles.goDomeFlip.triggerFlip();
       return;
     }
 
@@ -2849,31 +3326,31 @@ export const ArtSculpturePreview3D: React.FC<ArtSculpturePreview3DProps> = ({
         }
       }
 
-      if (handles?.goDiscs) {
-        for (const d of handles.goDiscs) {
-          if (d.delay > 0) {
-            d.delay = Math.max(0, d.delay - dt);
-          } else if (Math.abs(d.targetAngle - d.currentAngle) > 0.002) {
-            d.currentAngle = THREE.MathUtils.lerp(d.currentAngle, d.targetAngle, Math.min(1, dt * 9));
-            d.pivot.rotation.y = d.currentAngle;
-          }
-        }
+      if (handles?.goDomeFlip) {
+        handles.goDomeFlip.update(dt);
       }
 
       if (handles?.orbInnerLight && handles.orbCoreMat) {
-        const pulse = 1 + Math.sin(elapsed * 1.8) * 0.14;
-        const targetIntensity = (inter.nightMode ? 7.5 : 3.2) * pulse;
+        const pulse = 1 + Math.sin(elapsed * 1.8) * 0.12;
+        const targetIntensity = (inter.nightMode ? 7.8 : 2.6) * pulse;
         handles.orbInnerLight.intensity = THREE.MathUtils.lerp(handles.orbInnerLight.intensity, targetIntensity, Math.min(1, dt * 5));
         handles.orbCoreMat.emissiveIntensity = THREE.MathUtils.lerp(
           handles.orbCoreMat.emissiveIntensity,
-          inter.nightMode ? 2.4 : 0.85,
+          inter.nightMode ? 2.4 : 0.65,
           Math.min(1, dt * 5),
         );
         handles.orbCoreMat.opacity = THREE.MathUtils.lerp(
           handles.orbCoreMat.opacity,
-          inter.nightMode ? 0.58 : 0.25,
+          inter.nightMode ? 0.52 : 0.16,
           Math.min(1, dt * 5),
         );
+        if (handles.orbShellMat) {
+          handles.orbShellMat.emissiveIntensity = THREE.MathUtils.lerp(
+            handles.orbShellMat.emissiveIntensity,
+            inter.nightMode ? 0.28 * pulse : 0.0,
+            Math.min(1, dt * 5),
+          );
+        }
       }
 
       if (handles?.haloDichroicMat && handles.haloInnerLight && handles.haloLedMat) {
@@ -2996,6 +3473,7 @@ export const ArtSculpturePreview3D: React.FC<ArtSculpturePreview3DProps> = ({
 
     const sRadius = pose.shadowRadius ?? 1.5;
     refs.shadowMesh.scale.set(sRadius / 1.5, sRadius / 1.5, 1);
+    refs.shadowMesh.position.y = GROUND_Y + (itemId === 'art-go' ? 0.44 : 0) - 0.02;
 
     interactiveRef.current.rockAngularVel = itemId === 'art-rockspinner' ? 0.9 : 0;
     interactiveRef.current.rockAngle = 0.25;

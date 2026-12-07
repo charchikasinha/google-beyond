@@ -151,18 +151,19 @@ const ART_CARD_FALLBACKS: Record<string, CuratedArtCardMeta> = {
     dragHint: 'Drag straight-on to vanish · Scroll to zoom',
   },
   'art-go': {
-    tagline: 'A tactile “no-tech” architectural wall of 600 flippable black-and-white discs inscribed with questions.',
+    tagline:
+      'A walk-in white-steel geodesic lattice dome packed with flippable black-and-white Go discs.',
     quickFacts: [
-      { label: 'Span', value: '7 m × 3 m Wall' },
-      { label: 'Elements', value: '600 Flipping Discs' },
+      { label: 'Scale', value: '5.3 m × 2.35 m Dome' },
+      { label: 'Structure', value: 'White Steel Diagrid' },
       { label: 'Location', value: 'East Art Walk' },
     ],
     highlights: [
-      'High-contrast obsidian and alabaster discs catch raking plaza light as visitors flip patterns.',
+      'Step right inside the wide arched white tubular steel dome resting on its curved concrete curb.',
       'Inspired by the 4,000-year-old board game Go, DeepMind’s AlphaGo, and everyday human curiosity.',
-      'Click the wall—or press “Flip Go Discs”—to send a tactile ripple cascading across the grid.',
+      'Click the dome—or press “Flip Go Discs”—to send a tactile ripple cascading across the curved lattice.',
     ],
-    dragHint: 'Click wall to flip discs · Drag to rotate 360°',
+    dragHint: 'Click dome to flip discs · Drag to rotate 360°',
   },
   'art-farm-to-table': {
     tagline: 'A radiant three-panel indoor mural tracing California’s living food cycle from orchard soil to table.',

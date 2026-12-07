@@ -8,6 +8,7 @@ import {
   Gamepad2,
   HelpCircle,
   Keyboard,
+  MapPin,
   Palette,
   RotateCcw,
   Smile,
@@ -447,7 +448,7 @@ export const HelpControlsModal: React.FC<{ onClose: () => void }> = ({ onClose }
   ];
 
   return (
-    <div className="flex w-[min(95vw,660px)] flex-col overflow-hidden rounded-3xl border border-white/15 bg-[#101620]/95 text-slate-100 shadow-2xl backdrop-blur-2xl">
+    <div className="flex max-h-[88vh] w-[min(95vw,660px)] flex-col overflow-hidden rounded-3xl border border-white/15 bg-[#101620]/95 text-slate-100 shadow-2xl backdrop-blur-2xl">
       <div className="flex items-center justify-between border-b border-white/10 bg-white/[0.03] px-6 py-4">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-blue-500/20 text-blue-300">
@@ -468,7 +469,7 @@ export const HelpControlsModal: React.FC<{ onClose: () => void }> = ({ onClose }
           <X className="h-4 w-4" />
         </button>
       </div>
-      <div className="space-y-2.5 p-6">
+      <div className="flex-1 space-y-2 overflow-y-auto p-5 sm:px-6">
         <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-blue-300">
           <Keyboard className="h-4 w-4" />
           Keyboard & Mouse Controls
@@ -485,14 +486,36 @@ export const HelpControlsModal: React.FC<{ onClose: () => void }> = ({ onClose }
           </div>
         ))}
       </div>
-      <div className="flex justify-end border-t border-white/10 bg-black/30 px-6 py-4">
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-xl bg-[#4285F4] px-5 py-2 text-xs font-semibold text-white hover:bg-blue-500"
-        >
-          Got It — Back to Campus
-        </button>
+      <div className="flex flex-col gap-3 border-t border-white/10 bg-black/30 px-6 py-4">
+        <div className="flex items-start gap-2.5 rounded-2xl border border-blue-400/20 bg-blue-500/10 px-4 py-3 text-left">
+          <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-blue-300" />
+          <p className="text-xs leading-relaxed text-slate-200/90">
+            <span className="font-semibold text-white">About this experience:</span> This virtual
+            preview offers a creative glimpse of what you can expect—not an exact 1:1 layout of the
+            visitor center. Google warmly invites you to visit the Mountain View Visitor Experience
+            in person.{' '}
+            <a
+              href="https://visit.withgoogle.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center whitespace-nowrap font-semibold text-[#8ab4f8] underline decoration-[#8ab4f8]/50 underline-offset-2 transition-colors hover:text-[#aecbfa] hover:decoration-[#aecbfa]"
+            >
+              visit.withgoogle.com ↗
+            </a>
+          </p>
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-[11px] text-slate-400">
+            Google Visitor Experience · Gradient Canopy
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="shrink-0 rounded-xl bg-[#4285F4] px-5 py-2 text-xs font-semibold text-white hover:bg-blue-500"
+          >
+            Got It — Back to Campus
+          </button>
+        </div>
       </div>
     </div>
   );

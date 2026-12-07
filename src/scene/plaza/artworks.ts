@@ -23,120 +23,1000 @@ export interface ArtworksBuildResult {
 }
 
 /**
- * Generates Marc Fornes / THEVERYMANY's *The Orb* parametric multi-lobed
- * doubly-curved aluminum shell (10.1m tall) with 4 walk-in arched portals
- * and a dramatic open sky oculus at the summit.
+ * Deterministic seeded PRNG for procedural sculpture textures in artworks.ts.
  */
-function buildOrbShellGeometry(): THREE.BufferGeometry {
-  const segU = 96;
-  const segV = 54;
-  const maxHeight = 10.15;
+function createArtSeededRng(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
 
-  const gridX: number[][] = [];
-  const gridY: number[][] = [];
-  const gridZ: number[][] = [];
-  const gridU: number[][] = [];
-  const gridV: number[][] = [];
+function normalizeAngleRad(a: number): number {
+  let r = (((a + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+  if (r > Math.PI) r -= Math.PI * 2;
+  return r;
+}
 
-  for (let iv = 0; iv <= segV; iv++) {
-    const v = iv / segV; // 0 = base, 1 = summit oculus rim
-    gridX[iv] = [];
-    gridY[iv] = [];
-    gridZ[iv] = [];
-    gridU[iv] = [];
-    gridV[iv] = [];
+/**
+ * Generates a high-resolution fine micro-perforated pleated pearl-white aluminum
+ * PBR texture set matching real photographs of Marc Fornes / THEVERYMANY's *The Orb*.
+ * Keeps diffuse luminous pearl-white everywhere (zero dark pinhole collars -> zero noisy
+ * black speckling at medium distance!) while crisp pleated micro-bump + clean regular
+ * micro-perforation pinholes create airy lacy sheen and dappled shadows.
+ */
+function createOrbMicroPerforatedTextures(): {
+  map: THREE.CanvasTexture;
+  alphaMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const size = 1024;
+  const makeCvs = (): [HTMLCanvasElement, CanvasRenderingContext2D] => {
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d');
+    if (!ctx) throw new Error('Unable to create 2D canvas for Orb micro-perforation texture');
+    return [c, ctx];
+  };
 
-    // Sculpted vertical profile: grounded skirt -> bulbous mid-belly -> subtle waist -> soaring crown -> oculus
-    const baseProfile =
-      v < 0.88
-        ? Math.sin(v * Math.PI * 0.96 + 0.34) * 4.75 +
-          Math.sin(v * Math.PI * 2.4) * 0.42 +
-          0.95 * (1 - v)
-        : 2.35 * (1 - (v - 0.88) / 0.12) + 0.92;
+  const [cDiff, ctxD] = makeCvs();
+  const [cAlpha, ctxA] = makeCvs();
+  const [cBump, ctxB] = makeCvs();
+  const rand = createArtSeededRng(20231029);
 
-    // Height progression with slight easing near the dome summit
-    const yBase = Math.pow(v, 0.92) * maxHeight;
+  // Pure luminous pearl-white powder-coated aluminum base (NO dark rings -> zero distant black speckle!)
+  ctxD.fillStyle = '#fbfcfe';
+  ctxD.fillRect(0, 0, size, size);
 
-    for (let iu = 0; iu <= segU; iu++) {
-      const uFrac = iu / segU;
-      const theta = uFrac * Math.PI * 2;
+  // Subtle flowing structural aluminum strip / pleat bands
+  const stripCount = 28;
+  const stripH = size / stripCount;
+  for (let s = 0; s < stripCount; s++) {
+    const y0 = s * stripH;
+    const shade = 247 + Math.floor((rand() - 0.5) * 6);
+    ctxD.fillStyle = `rgb(${shade},${shade + 1},${Math.min(255, shade + 3)})`;
+    ctxD.fillRect(0, y0, size, stripH + 1);
+  }
 
-      // Multi-lobed biomorphic organic bulges (4 primary lobes at 45/135/225/315 deg
-      // supporting the structure between the 4 walk-in arches + higher organic coral ripples)
-      const fourLobe = Math.cos(4 * theta - Math.PI) * 0.56 * Math.sin(v * Math.PI);
-      const coralRipple =
-        Math.sin(3 * theta + v * 4.2) * 0.32 * Math.sin(v * Math.PI) +
-        Math.cos(5 * theta - v * 3.1) * 0.22 * Math.sin(v * Math.PI * 0.9);
-      const topAsym = Math.sin(2 * theta + 0.7) * 0.28 * Math.pow(v, 1.4) * (1 - v * 0.65);
+  // Opaque white aluminum alpha base
+  ctxA.fillStyle = '#ffffff';
+  ctxA.fillRect(0, 0, size, size);
 
-      const radius = Math.max(0.85, baseProfile + fourLobe + coralRipple + topAsym);
+  // Smooth pleated structural fluting bump map
+  ctxB.fillStyle = '#b0b0b0';
+  ctxB.fillRect(0, 0, size, size);
+  for (let s = 0; s < stripCount; s++) {
+    const y0 = s * stripH;
+    const g = ctxB.createLinearGradient(0, y0, 0, y0 + stripH);
+    g.addColorStop(0.0, '#969696');
+    g.addColorStop(0.22, '#cfcfcf');
+    g.addColorStop(0.5, '#bababa');
+    g.addColorStop(0.78, '#d2d2d2');
+    g.addColorStop(1.0, '#929292');
+    ctxB.fillStyle = g;
+    ctxB.fillRect(0, y0, size, stripH);
 
-      // Gentle crown undulation at summit oculus
-      const yOffset = Math.sin(3 * theta + 0.5) * 0.32 * v * (1 - (1 - v) * 0.5);
+    // Delicate pale-silver riveted strip seam lines
+    ctxD.strokeStyle = 'rgba(205, 214, 226, 0.28)';
+    ctxD.lineWidth = 1.1;
+    ctxD.beginPath();
+    ctxD.moveTo(0, y0 + 0.5);
+    ctxD.lineTo(size, y0 + 0.5);
+    ctxD.stroke();
+  }
 
-      gridX[iv][iu] = Math.cos(theta) * radius;
-      gridY[iv][iu] = Math.max(0, yBase + yOffset);
-      gridZ[iv][iu] = Math.sin(theta) * radius;
-      gridU[iv][iu] = uFrac;
-      gridV[iv][iu] = v;
+  // Subtle diagonal CNC riveted strip seams
+  ctxD.strokeStyle = 'rgba(210, 218, 230, 0.20)';
+  ctxD.lineWidth = 1.0;
+  ctxB.strokeStyle = '#9c9c9c';
+  ctxB.lineWidth = 1.2;
+  for (let i = -4; i <= 12; i++) {
+    const x0 = (i / 8) * size;
+    ctxD.beginPath();
+    ctxD.moveTo(x0, 0);
+    ctxD.lineTo(x0 + size * 0.5, size);
+    ctxD.stroke();
+
+    ctxB.beginPath();
+    ctxB.moveTo(x0, 0);
+    ctxB.lineTo(x0 + size * 0.5, size);
+    ctxB.stroke();
+  }
+
+  // Clean, regularly spaced laser-cut micro-perforations (solid structural bands near throat & outer rim edges
+  // keep petal silhouettes razor-smooth while mid-belly curves glow with fine aluminum lace!)
+  const rows = 44;
+  const cols = 44;
+  const dy = size / rows;
+  const dx = size / cols;
+
+  for (let r = 0; r < rows; r++) {
+    const vFrac = (r + 0.5) / rows;
+    // Keep narrow solid structural rim bands opaque so flared lips & throats have crisp clean edges!
+    if (vFrac < 0.14 || vFrac > 0.88 || r % 7 === 0) continue;
+
+    const cy = (r + 0.5) * dy;
+    const rowEnv = Math.sin(((vFrac - 0.14) / 0.74) * Math.PI);
+
+    for (let c = 0; c < cols; c++) {
+      const cx = (c + (r % 2) * 0.5) * dx;
+      const holeR = 2.4 + rowEnv * 1.4 + (rand() - 0.5) * 0.35;
+
+      // Soft pale sky-silver micro-tint on diffuse (NEVER black!)
+      ctxD.fillStyle = 'rgba(208, 218, 232, 0.36)';
+      ctxD.beginPath();
+      ctxD.arc(cx, cy, holeR + 0.7, 0, Math.PI * 2);
+      ctxD.fill();
+
+      // Crisp micro-emboss + dimple on bump map
+      ctxB.fillStyle = '#e4e4e4';
+      ctxB.beginPath();
+      ctxB.arc(cx, cy, holeR + 0.8, 0, Math.PI * 2);
+      ctxB.fill();
+      ctxB.fillStyle = '#383838';
+      ctxB.beginPath();
+      ctxB.arc(cx, cy, holeR, 0, Math.PI * 2);
+      ctxB.fill();
+
+      // Clean pinhole perforation on alpha map
+      ctxA.fillStyle = '#000000';
+      ctxA.beginPath();
+      ctxA.arc(cx, cy, holeR, 0, Math.PI * 2);
+      ctxA.fill();
     }
   }
 
-  // Test whether a face centroid sits inside one of the 4 sweeping walk-in arched portals
-  const archCenters = [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5];
-  const archHalfAngle = 0.41; // ~3.4m wide clear portals at base
-  const archMaxHeight = 3.55;
-
-  const isInsidePortal = (x: number, y: number, z: number): boolean => {
-    if (y > archMaxHeight) return false;
-    let ang = Math.atan2(z, x);
-    if (ang < 0) ang += Math.PI * 2;
-    for (const c of archCenters) {
-      let diff = Math.abs(ang - c);
-      if (diff > Math.PI) diff = Math.PI * 2 - diff;
-      if (diff < archHalfAngle) {
-        const archCeiling = archMaxHeight * Math.cos((diff / archHalfAngle) * (Math.PI * 0.5));
-        if (y < archCeiling) return true;
-      }
-    }
-    return false;
+  const wrap = (canvas: HTMLCanvasElement, srgb: boolean): THREE.CanvasTexture => {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 8;
+    tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    tex.needsUpdate = true;
+    return tex;
   };
+
+  return {
+    map: wrap(cDiff, true),
+    alphaMap: wrap(cAlpha, false),
+    bumpMap: wrap(cBump, false),
+  };
+}
+
+/**
+ * Generates Marc Fornes / THEVERYMANY's *The Orb* monumental spherical coral-like
+ * sculpture (~9.3m wide × ~9.4m tall): an airy, interconnected network of 12 flaring
+ * concave-hyperbolic pearl-white pleated aluminum coral petals with WIDE see-through
+ * smooth-rimmed oval oculi, 4 completely open cardinal walk-in arches, continuously
+ * grounded diagonal piers (zero floating flaps!), and vertex-color cool-sky concave AO.
+ */
+function buildOrbShellGeometry(): THREE.BufferGeometry {
+  const centerY = 4.24;
+  const outerSphereR = 4.36;
+  const scaleY = 1.045; // ~9.3m wide × ~9.4m tall matching Photo 7!
+
+  interface TrumpetAxis {
+    dir: THREE.Vector3;
+    neckRatio: number;
+    ovalEcc: number;
+    ovalAngle: number;
+    lipFlare: number;
+    isGroundPortal: boolean;
+  }
+
+  const makeAxis = (
+    azDeg: number,
+    elevDeg: number,
+    neckRatio: number,
+    ovalEcc: number,
+    ovalAngle: number,
+    lipFlare: number,
+    isGroundPortal = false,
+  ): TrumpetAxis => {
+    const az = (azDeg * Math.PI) / 180;
+    const el = (elevDeg * Math.PI) / 180;
+    const ce = Math.cos(el);
+    return {
+      dir: new THREE.Vector3(Math.cos(az) * ce, Math.sin(el), Math.sin(az) * ce).normalize(),
+      neckRatio,
+      ovalEcc,
+      ovalAngle,
+      lipFlare,
+      isGroundPortal,
+    };
+  };
+
+  // 12 monumental airy flaring coral petal bells (dodecahedral-organic balance matching Photo 7!):
+  // - 4 cardinal walk-in ground arches (wide open portals, continuously grounded piers at 45°/135°/225°/315°)
+  // - 4 giant staggered mid-equatorial see-through oval oculi
+  // - 3 soaring upper-crown billowing coral petals (NO flat umbrella cap!)
+  // - 1 sculptural tilted sky oculus
+  const trumpets: TrumpetAxis[] = [
+    makeAxis(0, -28, 0.56, 0.14, 0.0, 0.18, true),
+    makeAxis(90, -28, 0.56, 0.14, 0.0, 0.18, true),
+    makeAxis(180, -28, 0.56, 0.14, 0.0, 0.18, true),
+    makeAxis(270, -28, 0.56, 0.14, 0.0, 0.18, true),
+    makeAxis(42, 16, 0.57, 0.22, 0.35, 0.24),
+    makeAxis(134, 21, 0.56, 0.24, -0.38, 0.26),
+    makeAxis(222, 14, 0.58, 0.20, 0.48, 0.24),
+    makeAxis(312, 19, 0.56, 0.22, -0.28, 0.26),
+    makeAxis(84, 54, 0.55, 0.22, 0.42, 0.28),
+    makeAxis(204, 58, 0.55, 0.20, -0.32, 0.30),
+    makeAxis(324, 52, 0.56, 0.22, 0.26, 0.28),
+    makeAxis(148, 85, 0.56, 0.16, 0.5, 0.22),
+  ];
+
+  // Virtual floor-void direction keeps the open interior concrete pad unobstructed
+  const allNeighborDirs: THREE.Vector3[] = [
+    ...trumpets.map((t) => t.dir),
+    new THREE.Vector3(0, -1, 0),
+  ];
+
+  const worldUp = new THREE.Vector3(0, 1, 0);
+  const altRef = new THREE.Vector3(1, 0, 0);
 
   const positions: number[] = [];
   const uvs: number[] = [];
+  const colors: number[] = [];
 
-  const pushVert = (iv: number, iu: number) => {
-    positions.push(gridX[iv][iu], gridY[iv][iu], gridZ[iv][iu]);
-    uvs.push(gridU[iv][iu], gridV[iv][iu]);
-  };
+  // Smooth vertex-color radial throat AO palette:
+  // deep concave coral bowl cool sky-blue shadow -> pearlescent mid wall -> crisp sunlit pearl-white rim!
+  const colThroatAO = new THREE.Color('#c3d3e5');
+  const colMidShell = new THREE.Color('#e6eef6');
+  const colOuterRim = new THREE.Color('#fafcff');
+  const colGroundBounce = new THREE.Color('#cdd9e6');
+  const workCol = new THREE.Color();
 
-  for (let iv = 0; iv < segV; iv++) {
-    for (let iu = 0; iu < segU; iu++) {
-      const cx =
-        (gridX[iv][iu] + gridX[iv + 1][iu] + gridX[iv + 1][iu + 1] + gridX[iv][iu + 1]) * 0.25;
-      const cy =
-        (gridY[iv][iu] + gridY[iv + 1][iu] + gridY[iv + 1][iu + 1] + gridY[iv][iu + 1]) * 0.25;
-      const cz =
-        (gridZ[iv][iu] + gridZ[iv + 1][iu] + gridZ[iv + 1][iu + 1] + gridZ[iv][iu + 1]) * 0.25;
+  const segA = 48;
+  const segT = 20;
 
-      if (isInsidePortal(cx, cy, cz)) continue;
+  const uDir = new THREE.Vector3();
+  const sampleDir = new THREE.Vector3();
 
-      // Two triangles per quad
-      pushVert(iv, iu);
-      pushVert(iv + 1, iu);
-      pushVert(iv + 1, iu + 1);
+  for (let k = 0; k < trumpets.length; k++) {
+    const tr = trumpets[k];
+    const D = tr.dir;
 
-      pushVert(iv, iu);
-      pushVert(iv + 1, iu + 1);
-      pushVert(iv, iu + 1);
+    const T1 = new THREE.Vector3();
+    if (Math.abs(D.y) < 0.94) {
+      T1.crossVectors(worldUp, D).normalize();
+    } else {
+      T1.crossVectors(altRef, D).normalize();
+    }
+    const T2 = new THREE.Vector3().crossVectors(D, T1).normalize();
+    if (T2.y < 0) {
+      T2.negate();
+      T1.negate();
+    }
+
+    // Precompute smooth spherical-Voronoi boundary angle thetaVor(alpha)
+    const thetaVorArr = new Float32Array(segA + 1);
+    for (let ia = 0; ia <= segA; ia++) {
+      const alpha = (ia / segA) * Math.PI * 2;
+      const ca = Math.cos(alpha);
+      const sa = Math.sin(alpha);
+      uDir.set(
+        ca * T1.x + sa * T2.x,
+        ca * T1.y + sa * T2.y,
+        ca * T1.z + sa * T2.z,
+      );
+
+      const kSmooth = 7.8;
+      let sumExp = 0;
+      let minPhi = Math.PI * 0.48;
+      const phis: number[] = [];
+
+      for (let j = 0; j < allNeighborDirs.length; j++) {
+        if (j === k) continue;
+        const Dj = allNeighborDirs[j];
+        const dotKD = D.dot(Dj);
+        if (dotKD < -0.92) continue;
+        const a = uDir.dot(Dj);
+        const b = 1.0 - dotKD;
+        let phiJ = a > 0.001 ? Math.atan2(b, a) : Math.PI * 0.48;
+        if (tr.isGroundPortal && j === trumpets.length) {
+          phiJ *= 1.24;
+        }
+        if (phiJ < minPhi) minPhi = phiJ;
+        phis.push(phiJ);
+      }
+      for (const p of phis) {
+        sumExp += Math.exp(-kSmooth * (p - minPhi));
+      }
+      const sminPhi = minPhi - Math.log(Math.max(1e-6, sumExp)) / kSmooth;
+      thetaVorArr[ia] = Math.max(0.36, Math.min(Math.PI * 0.47, sminPhi));
+    }
+
+    // Ground portals sweep strictly across [-0.58 .. PI + 0.58] so BOTH boundary rows anchor
+    // continuously onto y = 0.008 with ZERO severed floating flaps!
+    const alphaMin = tr.isGroundPortal ? -0.58 : 0;
+    const alphaMax = tr.isGroundPortal ? Math.PI + 0.58 : Math.PI * 2;
+    const saCut = Math.sin(-0.58);
+
+    const gx: number[][] = [];
+    const gy: number[][] = [];
+    const gz: number[][] = [];
+    const gu: number[][] = [];
+    const gv: number[][] = [];
+    const gr: number[][] = [];
+    const gg: number[][] = [];
+    const gb: number[][] = [];
+
+    for (let it = 0; it <= segT; it++) {
+      const s = it / segT; // 0 = inner curved collar, 0.22 = wide oval throat, 1.0 = flaring coral petal rim
+      gx[it] = [];
+      gy[it] = [];
+      gz[it] = [];
+      gu[it] = [];
+      gv[it] = [];
+      gr[it] = [];
+      gg[it] = [];
+      gb[it] = [];
+
+      for (let ia = 0; ia <= segA; ia++) {
+        const alpha = alphaMin + (ia / segA) * (alphaMax - alphaMin);
+        const wrappedIdx = ((((alpha / (Math.PI * 2)) % 1) + 1) % 1) * segA;
+        const i0 = Math.floor(wrappedIdx) % segA;
+        const i1 = (i0 + 1) % segA;
+        const frac = wrappedIdx - Math.floor(wrappedIdx);
+        const thetaVor = thetaVorArr[i0] * (1 - frac) + thetaVorArr[i1] * frac;
+
+        const ca = Math.cos(alpha);
+        const sa = Math.sin(alpha);
+        const ovalMod = 1.0 + tr.ovalEcc * Math.cos(2 * (alpha - tr.ovalAngle));
+        // Wide open airy oval oculi (56–70% of cell width -> blue sky & opposite shells shine straight through!)
+        const phiNeck = Math.min(thetaVor * 0.72, Math.max(0.24, thetaVor * tr.neckRatio * ovalMod));
+
+        const throatS = 0.22;
+        const innerNeckR = tr.isGroundPortal ? 3.00 : 2.86;
+        let phi: number;
+        let rad: number;
+
+        if (s < throatS) {
+          // Short graceful rolled inner catenoid return collar
+          const uIn = (throatS - s) / throatS;
+          phi = phiNeck * (1.0 + 0.22 * uIn * uIn);
+          rad = innerNeckR - 0.34 * Math.sin(uIn * Math.PI * 0.5);
+        } else {
+          // True concave hyperbolic coral flare (rises radially then sweeps into thin blooming calla-lily lips!)
+          const w = (s - throatS) / (1.0 - throatS);
+          const outerTargetPhi = thetaVor * 1.12;
+          phi = phiNeck + (outerTargetPhi - phiNeck) * Math.pow(w, 1.48);
+
+          const lipWave =
+            (Math.sin(3 * alpha + k * 1.7) * 0.13 + Math.cos(2 * alpha - k * 1.1) * 0.10) *
+            Math.pow(w, 1.7);
+          const pleat = Math.sin(alpha * 12 + w * 3.5 + k) * 0.016 * Math.sin(w * Math.PI);
+          const radCurve = Math.pow(w, 0.74);
+          rad =
+            innerNeckR +
+            (outerSphereR + tr.lipFlare * Math.pow(w, 1.8) - innerNeckR) * radCurve +
+            lipWave +
+            pleat;
+        }
+
+        const sp = Math.sin(phi);
+        const cp = Math.cos(phi);
+        sampleDir.set(
+          cp * D.x + sp * (ca * T1.x + sa * T2.x),
+          cp * D.y + sp * (ca * T1.y + sa * T2.y),
+          cp * D.z + sp * (ca * T1.z + sa * T2.z),
+        );
+
+        let vx = sampleDir.x * rad;
+        let vy = (centerY + sampleDir.y * rad) * scaleY;
+        let vz = sampleDir.z * rad;
+
+        // Continuous smooth grounding of the 4 cardinal walk-in arches onto y = 0.008 (zero floating flaps!)
+        if (tr.isGroundPortal && sa < 0.14) {
+          const footT = THREE.MathUtils.clamp((0.14 - sa) / (0.14 - saCut), 0, 1);
+          const hScale = 1.0 - Math.pow(footT, 1.38);
+          vy = 0.008 + Math.max(0, vy - 0.008) * hScale;
+          const spread = 1.0 + Math.pow(footT, 2.2) * 0.05;
+          vx *= spread;
+          vz *= spread;
+        }
+
+        if (vy < 0.008) vy = 0.008;
+
+        // Radial throat AO + cool sky-blue concave bowl shading -> sunlit pearl-white outer rim
+        if (s < 0.48) {
+          workCol.copy(colThroatAO).lerp(colMidShell, THREE.MathUtils.smoothstep(s, 0.04, 0.48));
+        } else {
+          workCol.copy(colMidShell).lerp(colOuterRim, THREE.MathUtils.smoothstep(s, 0.48, 0.94));
+        }
+        // Subtle cool-sky ground-proximity ambient shade on lowest grounded pier ankles
+        const groundShade = 1.0 - THREE.MathUtils.smoothstep(vy, 0.0, 2.2);
+        if (groundShade > 0.001) {
+          workCol.lerp(colGroundBounce, groundShade * 0.34);
+        }
+
+        gx[it][ia] = vx;
+        gy[it][ia] = vy;
+        gz[it][ia] = vz;
+        gu[it][ia] = (ia / segA) * (tr.isGroundPortal ? 1.85 : 2.6);
+        gv[it][ia] = s;
+        gr[it][ia] = workCol.r;
+        gg[it][ia] = workCol.g;
+        gb[it][ia] = workCol.b;
+      }
+    }
+
+    const pushVert = (it: number, ia: number) => {
+      positions.push(gx[it][ia], gy[it][ia], gz[it][ia]);
+      uvs.push(gu[it][ia], gv[it][ia]);
+      colors.push(gr[it][ia], gg[it][ia], gb[it][ia]);
+    };
+
+    for (let it = 0; it < segT; it++) {
+      for (let ia = 0; ia < segA; ia++) {
+        pushVert(it, ia);
+        pushVert(it + 1, ia);
+        pushVert(it + 1, ia + 1);
+
+        pushVert(it, ia);
+        pushVert(it + 1, ia + 1);
+        pushVert(it, ia + 1);
+      }
     }
   }
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geo.computeVertexNormals();
   return geo;
+}
+
+/**
+ * Projects *The Orb*'s actual 3D coral-arch mesh along the California afternoon sun ray
+ * onto a crisp 1024×1024 ground shadow map (matching Photo 7's sculptural curved arch shadows
+ * + bright sunlit oculus pools + subtle micro-lace edge dapple over the circular concrete pad!).
+ */
+function createOrbSunShadowTexture(orbGeo: THREE.BufferGeometry, padRadius: number): THREE.CanvasTexture {
+  const size = 1024;
+  const span = padRadius * 2;
+  const cMask = document.createElement('canvas');
+  cMask.width = size;
+  cMask.height = size;
+  const ctxM = cMask.getContext('2d');
+  const cFinal = document.createElement('canvas');
+  cFinal.width = size;
+  cFinal.height = size;
+  const ctxF = cFinal.getContext('2d');
+  if (!ctxM || !ctxF) throw new Error('Unable to create 2D context for Orb ground shadow');
+
+  // Afternoon sun vector (azimuth 222° SW, elevation 52°) -> casts shadows NE (+X, -Z)
+  const az = (222 * Math.PI) / 180;
+  const el = (52 * Math.PI) / 180;
+  const sunX = Math.cos(el) * Math.sin(az);
+  const sunY = Math.sin(el);
+  const sunZ = -Math.cos(el) * Math.cos(az);
+  const shiftX = -sunX / sunY;
+  const shiftZ = -sunZ / sunY;
+
+  const toPxX = (wx: number) => ((wx / span) + 0.5) * size;
+  const toPxY = (wz: number) => ((wz / span) + 0.5) * size;
+
+  const pos = orbGeo.attributes.position;
+  ctxM.fillStyle = '#000000';
+  for (let i = 0; i < pos.count; i += 3) {
+    const ax = pos.getX(i), ay = pos.getY(i), azp = pos.getZ(i);
+    const bx = pos.getX(i + 1), by = pos.getY(i + 1), bzp = pos.getZ(i + 1);
+    const cx = pos.getX(i + 2), cy = pos.getY(i + 2), czp = pos.getZ(i + 2);
+
+    const pax = toPxX(ax + ay * shiftX);
+    const pay = toPxY(azp + ay * shiftZ);
+    const pbx = toPxX(bx + by * shiftX);
+    const pby = toPxY(bzp + by * shiftZ);
+    const pcx = toPxX(cx + cy * shiftX);
+    const pcy = toPxY(czp + cy * shiftZ);
+
+    ctxM.beginPath();
+    ctxM.moveTo(pax, pay);
+    ctxM.lineTo(pbx, pby);
+    ctxM.lineTo(pcx, pcy);
+    ctxM.closePath();
+    ctxM.fill();
+  }
+
+  // Subtle fine micro-perforation lace dapple punched lightly across shadow interior
+  ctxM.globalCompositeOperation = 'destination-out';
+  ctxM.fillStyle = 'rgba(0, 0, 0, 0.22)';
+  const step = 11;
+  for (let y = 0; y < size; y += step) {
+    const off = ((y / step) % 2) * (step * 0.5);
+    for (let x = 0; x < size; x += step) {
+      ctxM.beginPath();
+      ctxM.arc(x + off, y, 1.5, 0, Math.PI * 2);
+      ctxM.fill();
+    }
+  }
+  ctxM.globalCompositeOperation = 'source-over';
+
+  // Composite cool California sunlit concrete shadow with delicate penumbra softness
+  ctxF.save();
+  ctxF.filter = 'blur(2.5px)';
+  ctxF.globalAlpha = 0.56;
+  ctxF.drawImage(cMask, 0, 0);
+  ctxF.restore();
+
+  // Tint pure shadow alpha to cool sunlit concrete blue-slate (#1a2a42)
+  ctxF.globalCompositeOperation = 'source-in';
+  ctxF.fillStyle = '#1a2a42';
+  ctxF.fillRect(0, 0, size, size);
+  ctxF.globalCompositeOperation = 'source-over';
+
+  // Soft contact AO anchoring the 4 grounded diagonal coral leg piers onto the brushed concrete pad
+  for (let i = 0; i < 4; i++) {
+    const ang = (i + 0.5) * Math.PI * 0.5;
+    const px = toPxX(Math.cos(ang) * 3.15);
+    const py = toPxY(Math.sin(ang) * 3.15);
+    const g = ctxF.createRadialGradient(px, py, 10, px, py, 74);
+    g.addColorStop(0, 'rgba(20, 32, 48, 0.42)');
+    g.addColorStop(0.6, 'rgba(20, 32, 48, 0.16)');
+    g.addColorStop(1, 'rgba(20, 32, 48, 0.0)');
+    ctxF.fillStyle = g;
+    ctxF.beginPath();
+    ctxF.arc(px, py, 74, 0, Math.PI * 2);
+    ctxF.fill();
+  }
+
+  // Smooth circular fade near the concrete pad perimeter so shadow never hard-clips
+  ctxF.globalCompositeOperation = 'destination-in';
+  const maskGrad = ctxF.createRadialGradient(size * 0.5, size * 0.5, size * 0.42, size * 0.5, size * 0.5, size * 0.5);
+  maskGrad.addColorStop(0, 'rgba(0,0,0,1)');
+  maskGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctxF.fillStyle = maskGrad;
+  ctxF.fillRect(0, 0, size, size);
+  ctxF.globalCompositeOperation = 'source-over';
+
+  const tex = new THREE.CanvasTexture(cFinal);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Projects EVERY SINGLE ONE of *Go*'s 284 3D circular discs and white lattice struts
+ * along the California afternoon sun vector onto a crisp 1024×1024 ground shadow map —
+ * reproducing Photo 6's iconic razor-sharp circular polka-dot geodesic shadow pattern
+ * across the hexagonal plaza pavers inside the dome!
+ */
+function createGoSunShadowTexture(layout: GoDomeLayout, planeSize: number): THREE.CanvasTexture {
+  const size = 1024;
+  const cFinal = document.createElement('canvas');
+  cFinal.width = size;
+  cFinal.height = size;
+  const ctx = cFinal.getContext('2d');
+  if (!ctx) throw new Error('Unable to create 2D context for Go polka-dot shadow');
+
+  // Afternoon sun vector (azimuth 222° SW, elevation 54° so polka-dot shadow fills the interior pavers like Photo 6!)
+  const az = (222 * Math.PI) / 180;
+  const el = (54 * Math.PI) / 180;
+  const sunX = Math.cos(el) * Math.sin(az);
+  const sunY = Math.sin(el);
+  const sunZ = -Math.cos(el) * Math.cos(az);
+  const shiftX = -sunX / sunY;
+  const shiftZ = -sunZ / sunY;
+
+  const toPxX = (wx: number) => ((wx / planeSize) + 0.5) * size;
+  const toPxY = (wz: number) => ((wz / planeSize) + 0.5) * size;
+
+  // 1. Project every white steel diagonal lattice strut & base ring onto the ground
+  ctx.strokeStyle = 'rgba(26, 38, 56, 0.44)';
+  ctx.lineCap = 'round';
+  for (const [p1, p2, rad] of layout.struts) {
+    const x1 = toPxX(p1.x + p1.y * shiftX);
+    const y1 = toPxY(p1.z + p1.y * shiftZ);
+    const x2 = toPxX(p2.x + p2.y * shiftX);
+    const y2 = toPxY(p2.z + p2.y * shiftZ);
+    ctx.lineWidth = Math.max(1.8, (rad * 2.2 / planeSize) * size);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  }
+
+  // 2. Project all 284 3D circular Go discs as crisp exact elliptical polka-dots on the hex pavers!
+  const discR = 0.138;
+  const tVec = new THREE.Vector3();
+  const bVec = new THREE.Vector3();
+  const rimPt = new THREE.Vector3();
+
+  ctx.fillStyle = 'rgba(22, 34, 52, 0.62)';
+  for (const node of layout.discs) {
+    tVec.set(1, 0, 0).applyQuaternion(node.baseQuat);
+    bVec.set(0, 1, 0).applyQuaternion(node.baseQuat);
+    // Apply disc's rest tilt angle so slightly tilted discs cast narrower elliptical shadows!
+    const cosTilt = Math.cos(node.restTilt);
+    bVec.multiplyScalar(cosTilt);
+
+    ctx.beginPath();
+    const steps = 14;
+    for (let i = 0; i <= steps; i++) {
+      const a = (i / steps) * Math.PI * 2;
+      rimPt
+        .copy(node.pos)
+        .addScaledVector(tVec, Math.cos(a) * discR)
+        .addScaledVector(bVec, Math.sin(a) * discR);
+      const sx = toPxX(rimPt.x + rimPt.y * shiftX);
+      const sy = toPxY(rimPt.z + rimPt.y * shiftZ);
+      if (i === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // 3. Soft contact shadow ring directly beneath the curved segmented concrete curb
+  const nonArchStart = layout.archCenter + layout.archHalfAngle;
+  const nonArchSpan = Math.PI * 2 - layout.archHalfAngle * 2;
+  ctx.strokeStyle = 'rgba(22, 32, 48, 0.30)';
+  ctx.lineWidth = (0.48 / planeSize) * size;
+  ctx.beginPath();
+  for (let i = 0; i <= 56; i++) {
+    const a = nonArchStart + (i / 56) * nonArchSpan;
+    const cx = toPxX(Math.cos(a) * (layout.domeRadius + 0.04));
+    const cy = toPxY(Math.sin(a) * (layout.domeRadius + 0.04));
+    if (i === 0) ctx.moveTo(cx, cy);
+    else ctx.lineTo(cx, cy);
+  }
+  ctx.stroke();
+
+  // 4. Clean radial edge feather inside Go's hexagonal paver medallion (r = 4.6m)
+  ctx.globalCompositeOperation = 'destination-in';
+  const fade = ctx.createRadialGradient(size * 0.5, size * 0.5, size * 0.41, size * 0.5, size * 0.5, size * 0.495);
+  fade.addColorStop(0, 'rgba(0,0,0,1)');
+  fade.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, size, size);
+  ctx.globalCompositeOperation = 'source-over';
+
+  const tex = new THREE.CanvasTexture(cFinal);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Crisp matte-black or matte-white beveled circular Go disc face texture
+ * matching Hou de Sousa's real discs (matte finish, subtle machined bevel ring,
+ * two tiny mounting screw dots near the edge, and delicate inscribed question motif).
+ */
+function createGoDomeDiscTexture(isWhite: boolean): THREE.CanvasTexture {
+  const size = 192;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Unable to create 2D canvas for Go disc texture');
+  const rand = createArtSeededRng(isWhite ? 5501 : 5502);
+
+  // Authentic matte-white (#f4f4f2) vs matte charcoal-black (#2b2d30)
+  ctx.fillStyle = isWhite ? '#f4f4f2' : '#2b2d30';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle fine brushed/bead-blasted matte surface texture (visible in close-up Photo 5!)
+  for (let i = 0; i < 650; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const w = 2 + rand() * 8;
+    ctx.fillStyle = isWhite
+      ? rand() > 0.5
+        ? 'rgba(255,255,255,0.22)'
+        : 'rgba(180,184,190,0.12)'
+      : rand() > 0.5
+        ? 'rgba(255,255,255,0.06)'
+        : 'rgba(12,14,18,0.14)';
+    ctx.fillRect(x, y, w, 1.2);
+  }
+
+  // Soft beveled rim shadow / highlight ring
+  const cx = size * 0.5;
+  const cy = size * 0.5;
+  ctx.strokeStyle = isWhite ? 'rgba(150,156,164,0.28)' : 'rgba(255,255,255,0.12)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, size * 0.43, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Two authentic tiny countersunk stainless fastener dots opposite each other near the rim (Photo 5!)
+  ctx.fillStyle = isWhite ? 'rgba(120,126,134,0.68)' : 'rgba(190,196,204,0.52)';
+  for (const dx of [-size * 0.34, size * 0.34]) {
+    ctx.beginPath();
+    ctx.arc(cx + dx, cy, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Delicate subtle engraved question inscription at center
+  ctx.fillStyle = isWhite ? 'rgba(62,68,78,0.28)' : 'rgba(232,236,242,0.28)';
+  ctx.font = '600 26px Inter, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('?', cx, cy - 8);
+  ctx.fillRect(cx - 26, cy + 16, 52, 2.5);
+  ctx.fillRect(cx - 18, cy + 24, 36, 2.2);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+interface GoDiscNode {
+  pos: THREE.Vector3;
+  normal: THREE.Vector3;
+  axis: THREE.Vector3;
+  baseQuat: THREE.Quaternion;
+  phi: number;
+  theta: number;
+  row: number;
+  startsWhite: boolean;
+  restTilt: number;
+}
+
+interface GoDomeLayout {
+  domeRadius: number;
+  baseY: number;
+  domeTopY: number;
+  archCenter: number;
+  archHalfAngle: number;
+  archMaxH: number;
+  struts: Array<[THREE.Vector3, THREE.Vector3, number]>; // [p1, p2, tubeRadius]
+  basePlateAngles: number[];
+  discs: GoDiscNode[];
+}
+
+/**
+ * Computes the exact 5-sector geodesic diagonal white-steel tubular grid-shell lattice
+ * and ~285 curved-surface Go disc placements for Hou de Sousa's *Go* dome pavilion
+ * (matching Photos 5 & 6: uniform diamond spacing from base to summit, zero pole pinching,
+ * and a wide open walk-in arch!).
+ */
+function buildGoDomeLayout(archCenter: number): GoDomeLayout {
+  const domeRadius = 2.68;
+  const baseY = 0.17;
+  const domeTopY = 2.38;
+  const domeH = domeTopY - baseY;
+  const archHalfAngle = 0.72; // ~82.5° wide walk-in arch (~3.5m clear opening)
+  const archMaxH = 2.02;
+
+  const pointOnDome = (phi: number, theta: number): THREE.Vector3 => {
+    const r = domeRadius * Math.sin(phi);
+    const y = baseY + domeH * Math.cos(phi);
+    return new THREE.Vector3(Math.cos(theta) * r, y, Math.sin(theta) * r);
+  };
+
+  const normalOnDome = (phi: number, theta: number): THREE.Vector3 => {
+    const nx = (Math.sin(phi) * Math.cos(theta)) / domeRadius;
+    const ny = Math.cos(phi) / domeH;
+    const nz = (Math.sin(phi) * Math.sin(theta)) / domeRadius;
+    return new THREE.Vector3(nx, ny, nz).normalize();
+  };
+
+  const archCeilingAt = (theta: number, halfA = archHalfAngle, maxH = archMaxH): number => {
+    const diff = Math.abs(normalizeAngleRad(theta - archCenter));
+    if (diff >= halfA) return -1;
+    return maxH * Math.pow(Math.cos((diff / halfA) * (Math.PI * 0.5)), 0.68);
+  };
+
+  const isInsideArch = (p: THREE.Vector3, anglePad = 0, heightPad = 0): boolean => {
+    const theta = Math.atan2(p.z, p.x);
+    const ceil = archCeilingAt(theta, archHalfAngle + anglePad, archMaxH + heightPad);
+    return ceil > 0 && p.y < ceil;
+  };
+
+  const sectors = 5;
+  const M = 12; // 12 meridian subdivisions -> 5*12*11/2 = 330 diamonds minus ~46 in arch = ~284 discs!
+  const sectorSpan = (Math.PI * 2) / sectors;
+  const sectorOffset = archCenter - sectorSpan * 0.5;
+
+  // Map rows 0..11 cleanly up to phi=85° so lowest disc edges hover just above the base ring like Photo 5,
+  // and row 12 rests right on the circular white base ring at phi = PI/2!
+  const rowPhi = (r: number): number => {
+    if (r >= M) return Math.PI * 0.5;
+    return (r / (M - 0.32)) * (Math.PI * 0.5);
+  };
+
+  const gridPt = (s: number, r: number, c: number): THREE.Vector3 => {
+    if (r === 0) return pointOnDome(0, 0);
+    const phi = rowPhi(r);
+    const theta = sectorOffset + (s + c / r) * sectorSpan;
+    return pointOnDome(phi, theta);
+  };
+
+  const struts: Array<[THREE.Vector3, THREE.Vector3, number]> = [];
+  const strutKeys = new Set<string>();
+
+  const pushStrut = (a: THREE.Vector3, b: THREE.Vector3, radius: number) => {
+    const aIn = isInsideArch(a, -0.01, -0.02);
+    const bIn = isInsideArch(b, -0.01, -0.02);
+    if (aIn && bIn) return;
+
+    let p1 = a;
+    let p2 = b;
+
+    // If a diagonal strut crosses the walk-in arch rim, bisect cleanly onto the arch curve so zero stubs protrude!
+    if (aIn !== bIn) {
+      let lo = aIn ? 0 : 1;
+      let hi = aIn ? 1 : 0;
+      const tmp = new THREE.Vector3();
+      for (let iter = 0; iter < 8; iter++) {
+        const mid = (lo + hi) * 0.5;
+        tmp.lerpVectors(a, b, mid);
+        if (isInsideArch(tmp, -0.01, -0.02)) lo = mid;
+        else hi = mid;
+      }
+      const clipPt = new THREE.Vector3().lerpVectors(a, b, hi);
+      if (aIn) p1 = clipPt;
+      else p2 = clipPt;
+    }
+
+    if (p1.distanceTo(p2) < 0.05) return;
+    const key =
+      `${Math.round(p1.x * 50)},${Math.round(p1.y * 50)},${Math.round(p1.z * 50)}-` +
+      `${Math.round(p2.x * 50)},${Math.round(p2.y * 50)},${Math.round(p2.z * 50)}`;
+    if (strutKeys.has(key)) return;
+    strutKeys.add(key);
+    struts.push([p1.clone(), p2.clone(), radius]);
+  };
+
+  // 1. Diagonal helical grid-shell tubular steel struts across all 5 geodesic sectors
+  for (let s = 0; s < sectors; s++) {
+    for (let r = 0; r < M; r++) {
+      for (let c = 0; c <= r; c++) {
+        const p = gridPt(s, r, c);
+        const pL = gridPt(s, r + 1, c);
+        const pR = gridPt(s, r + 1, c + 1);
+        pushStrut(p, pL, 0.0175);
+        pushStrut(p, pR, 0.0175);
+      }
+    }
+  }
+
+  // 2. Curved white tubular steel base ring around the non-arch perimeter (y = baseY)
+  const ringSegs = 60;
+  const nonArchStart = archCenter + archHalfAngle;
+  const nonArchSpan = Math.PI * 2 - archHalfAngle * 2;
+  for (let i = 0; i < ringSegs; i++) {
+    const a0 = nonArchStart + (i / ringSegs) * nonArchSpan;
+    const a1 = nonArchStart + ((i + 1) / ringSegs) * nonArchSpan;
+    struts.push([
+      new THREE.Vector3(Math.cos(a0) * domeRadius, baseY, Math.sin(a0) * domeRadius),
+      new THREE.Vector3(Math.cos(a1) * domeRadius, baseY, Math.sin(a1) * domeRadius),
+      0.024,
+    ]);
+  }
+
+  // 3. Curved white tubular steel walk-in arch portal rim binding all clipped diagonal struts cleanly
+  const archRimSegs = 28;
+  const archRimPts: THREE.Vector3[] = [];
+  for (let i = 0; i <= archRimSegs; i++) {
+    const u = i / archRimSegs; // 0 -> 1 from left arch pier to right arch pier
+    const theta = archCenter - archHalfAngle + u * (archHalfAngle * 2);
+    const yTarget = Math.max(baseY, archCeilingAt(theta));
+    const cosPhi = Math.max(0, Math.min(1, (yTarget - baseY) / domeH));
+    const phi = Math.acos(cosPhi);
+    archRimPts.push(pointOnDome(phi, theta));
+  }
+  for (let i = 0; i < archRimSegs; i++) {
+    struts.push([archRimPts[i], archRimPts[i + 1], 0.023]);
+  }
+
+  // 4. Circular white steel base plate angles bolted onto the segmented concrete curb
+  const basePlateCount = 12;
+  const basePlateAngles: number[] = [];
+  for (let i = 0; i <= basePlateCount; i++) {
+    basePlateAngles.push(nonArchStart + (i / basePlateCount) * nonArchSpan);
+  }
+
+  // 5. Populate every diamond cell (outside walk-in arch) with a circular flippable Go disc + slender white spindle!
+  const discs: GoDiscNode[] = [];
+  const xAxisVec = new THREE.Vector3();
+  const yAxisVec = new THREE.Vector3();
+  const zAxisVec = new THREE.Vector3();
+  const basisMat = new THREE.Matrix4();
+
+  for (let s = 0; s < sectors; s++) {
+    for (let r = 1; r < M; r++) {
+      const phi = rowPhi(r);
+      for (let c = 0; c < r; c++) {
+        const pLeft = gridPt(s, r, c);
+        const pRight = gridPt(s, r, c + 1);
+        const thetaMid = sectorOffset + (s + (c + 0.5) / r) * sectorSpan;
+        const center = pointOnDome(phi, thetaMid);
+
+        // Keep wide walk-in arch completely clear of discs (with clean clearance from arch rim)
+        if (isInsideArch(center, -0.02, 0.08)) continue;
+
+        // Add slender white tubular axle spindle crossing the diamond behind/through the disc
+        const spindleL = pLeft.clone().lerp(pRight, 0.08);
+        const spindleR = pLeft.clone().lerp(pRight, 0.92);
+        if (!isInsideArch(spindleL, -0.02, 0) && !isInsideArch(spindleR, -0.02, 0)) {
+          struts.push([spindleL, spindleR, 0.0085]);
+        }
+
+        const normal = normalOnDome(phi, thetaMid);
+        // Tangent spindle axis along Left -> Right projected orthogonal to surface normal
+        xAxisVec.subVectors(pRight, pLeft);
+        xAxisVec.addScaledVector(normal, -xAxisVec.dot(normal)).normalize();
+        zAxisVec.copy(normal);
+        yAxisVec.crossVectors(zAxisVec, xAxisVec).normalize();
+
+        basisMat.makeBasis(xAxisVec, yAxisVec, zAxisVec);
+        const baseQuat = new THREE.Quaternion().setFromRotationMatrix(basisMat);
+
+        // Authentic organic Go-stone cluster pattern (~66% charcoal black, ~34% crisp white like Photos 5 & 6!)
+        const clusterField =
+          Math.sin(thetaMid * 3.2 + phi * 4.4) +
+          Math.cos(thetaMid * 5.1 - phi * 3.6) * 0.72 +
+          Math.sin(s * 2.1 + r * 0.9 + c * 1.3) * 0.48;
+        const startsWhite = clusterField > 0.42;
+
+        // Playful tactile realism: ~10% of discs subtly cocked partway on their spindles as if just flipped by visitors!
+        const hash = Math.abs(Math.sin(s * 127.1 + r * 311.7 + c * 74.7) * 43758.5453) % 1;
+        const restTilt = hash > 0.89 ? ((hash - 0.89) / 0.11 - 0.5) * 1.05 : 0;
+
+        discs.push({
+          pos: center,
+          normal: normal.clone(),
+          axis: xAxisVec.clone(),
+          baseQuat,
+          phi,
+          theta: thetaMid,
+          row: r,
+          startsWhite,
+          restTilt,
+        });
+      }
+    }
+  }
+
+  return {
+    domeRadius,
+    baseY,
+    domeTopY,
+    archCenter,
+    archHalfAngle,
+    archMaxH,
+    struts,
+    basePlateAngles,
+    discs,
+  };
+}
+
+/**
+ * Helper: appends a straight cylinder between two 3D points into a parent Group
+ * (prior to baking with bakeGroupByMaterial).
+ */
+function addTubeSegment(
+  parent: THREE.Object3D,
+  p1: THREE.Vector3,
+  p2: THREE.Vector3,
+  radius: number,
+  mat: THREE.Material,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+  radialSegments = 7,
+): void {
+  const len = p1.distanceTo(p2);
+  if (len < 1e-4) return;
+  const geo = trackGeo(new THREE.CylinderGeometry(radius, radius, len, radialSegments));
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.copy(p1).add(p2).multiplyScalar(0.5);
+  mesh.quaternion.setFromUnitVectors(
+    new THREE.Vector3(0, 1, 0),
+    p2.clone().sub(p1).normalize(),
+  );
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
 }
 
 /**
@@ -400,6 +1280,7 @@ export function buildArtworks(
   const interactables: Interactable[] = [];
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
+  const textures: THREE.Texture[] = [];
 
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geometries.push(g);
@@ -408,6 +1289,10 @@ export function buildArtworks(
   const trackMat = <T extends THREE.Material>(m: T): T => {
     materials.push(m);
     return m;
+  };
+  const trackTex = <T extends THREE.Texture>(t: T): T => {
+    textures.push(t);
+    return t;
   };
 
   // Shared brushed-bronze architectural plaque pedestal helper
@@ -484,71 +1369,87 @@ export function buildArtworks(
 
   // ============================================================================
   // 1. THE ORB — MARC FORNES / THEVERYMANY ([2, 0, 36])
-  //    10m tall self-supporting white/silver cellular Voronoi perforated aluminum shell
+  //    Monumental ~9.2m wide × ~9.4m tall spherical coral-like network of 14 flaring
+  //    pearl-white micro-perforated pleated aluminum trumpets, oval oculi & 4 walk-in arches!
   // ============================================================================
   const orbAnchor = SITE_ANCHORS.artOrb.position;
   const orbGroup = new THREE.Group();
   orbGroup.name = 'art-the-orb';
   orbGroup.position.set(orbAnchor[0], orbAnchor[1], orbAnchor[2]);
 
-  const orbVoronoi = texFactory.createOrbVoronoiTexture();
+  const orbMicroPerf = createOrbMicroPerforatedTextures();
+  trackTex(orbMicroPerf.map);
+  trackTex(orbMicroPerf.alphaMap);
+  trackTex(orbMicroPerf.bumpMap);
   const orbShellGeo = trackGeo(buildOrbShellGeometry());
 
   const orbMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#f5f7fb',
+      vertexColors: true,
+      color: '#ffffff',
       emissive: new THREE.Color('#ffbe76'),
       emissiveIntensity: 0.0,
-      map: orbVoronoi.map,
-      alphaMap: orbVoronoi.alphaMap,
-      bumpMap: orbVoronoi.bumpMap,
-      bumpScale: 0.028,
-      alphaTest: 0.44,
-      metalness: 0.44,
-      roughness: 0.30,
+      map: orbMicroPerf.map,
+      alphaMap: orbMicroPerf.alphaMap,
+      bumpMap: orbMicroPerf.bumpMap,
+      bumpScale: 0.016,
+      alphaTest: 0.36,
+      metalness: 0.24,
+      roughness: 0.34,
       side: THREE.DoubleSide,
-      envMapIntensity: 1.25,
+      envMapIntensity: 1.18,
     }),
   );
 
   const orbShell = new THREE.Mesh(orbShellGeo, orbMat);
   orbShell.castShadow = true;
   orbShell.receiveShadow = true;
-  // Custom depth material so the sun casts REAL intricate dappled Voronoi lace shadows!
+  // Double-sided custom depth material so sunlight casts sculptural arch & micro-lace shadows cleanly!
   const orbDepthMat = trackMat(
     new THREE.MeshDepthMaterial({
       depthPacking: THREE.RGBADepthPacking,
-      alphaMap: orbVoronoi.alphaMap,
-      alphaTest: 0.44,
+      alphaMap: orbMicroPerf.alphaMap,
+      alphaTest: 0.36,
+      side: THREE.DoubleSide,
     }),
   );
   orbShell.customDepthMaterial = orbDepthMat;
   orbGroup.add(orbShell);
 
-  // Subtle metallic footing plinth pads at the 4 structural leg lobes (45°, 135°, 225°, 315°)
-  const footingMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#cfd5de',
-      metalness: 0.65,
-      roughness: 0.32,
+  // Crisp daytime curved coral-arch + micro-lace ground shadow projected onto the circular concrete pad (Photo 7!)
+  const orbShadowTex = trackTex(createOrbSunShadowTexture(orbShellGeo, 6.16));
+  const orbShadowMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      map: orbShadowTex,
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
     }),
   );
+  const orbGroundShadow = new THREE.Mesh(
+    trackGeo(new THREE.CircleGeometry(6.16, 64)),
+    orbShadowMat,
+  );
+  orbGroundShadow.rotation.x = -Math.PI / 2;
+  orbGroundShadow.position.y = 0.011;
+  orbGroup.add(orbGroundShadow);
+
+  // Subtle recessed architectural leg anchor colliders ONLY on the 4 diagonal coral piers
+  // (45°, 135°, 225°, 315°), keeping all 4 cardinal walk-in arches & interior sanctuary 100% open!
   for (let i = 0; i < 4; i++) {
     const ang = (i + 0.5) * Math.PI * 0.5;
-    const fx = Math.cos(ang) * 4.25;
-    const fz = Math.sin(ang) * 4.25;
-    const foot = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.95, 1.12, 0.14, 16)), footingMat);
-    foot.position.set(fx, 0.07, fz);
-    foot.receiveShadow = true;
-    orbGroup.add(foot);
+    const fx = Math.cos(ang) * 3.12;
+    const fz = Math.sin(ang) * 3.12;
 
-    // Collider ONLY on the 4 structural leg piers — leaves all 4 cardinal walk-in arches wide open!
     colliders.push({
       type: 'cylinder',
       id: `art-orb-pier-${i}`,
       x: orbAnchor[0] + fx,
       z: orbAnchor[2] + fz,
-      radius: 1.05,
+      radius: 0.86,
       minY: 0,
       maxY: 4.5,
       tag: 'art-the-orb',
@@ -1383,116 +2284,154 @@ export function buildArtworks(
 
   // ============================================================================
   // 6. GO — HOU DE SOUSA ([34, 0, 29.5])
-  //    Architectural black-steel lattice wall frame filled with 600 instanced
-  //    two-sided flippable black-and-white discs + interactive ripple wave!
+  //    Photo-accurate curved hemispherical white powder-coated tubular steel
+  //    diagonal lattice dome pavilion with wide SW walk-in arch, curved segmented
+  //    concrete foundation curb, circular white base plates, and ~285 beveled B&W
+  //    flippable Go discs casting crisp circular polka-dot shadows!
   // ============================================================================
   const goAnchor = SITE_ANCHORS.artGo.position;
-  const goRotY = -0.32;
   const goGroup = new THREE.Group();
   goGroup.name = 'art-go';
   goGroup.position.set(goAnchor[0], goAnchor[1], goAnchor[2]);
-  goGroup.rotation.y = goRotY;
 
-  const goFrameMat = trackMat(
+  // Wide arched walk-in entrance facing South-West toward the plaza walkway & The Orb
+  const goArchCenter = 2.42;
+  const goLayout = buildGoDomeLayout(goArchCenter);
+
+  const goSteelMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#1e2024',
-      metalness: 0.72,
-      roughness: 0.36,
+      color: '#f1f3f5',
+      metalness: 0.28,
+      roughness: 0.32,
+      envMapIntensity: 1.05,
     }),
   );
   const goCurbMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#d4cec3',
-      roughness: 0.82,
+      color: '#d3d7da',
+      roughness: 0.84,
+      metalness: 0.03,
     }),
   );
 
-  const wallW = 7.2;
-  const wallH = 3.05;
-  const cols = 30;
-  const rows = 20; // 30 × 20 = 600 exact real-world question discs!
-  const totalDiscs = cols * rows;
+  // Static structural group: white tubular steel lattice + base ring + arch rib + base plates + segmented concrete curb
+  const goStaticGroup = new THREE.Group();
 
-  // Low concrete anchor curb
-  const goCurb = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(wallW + 0.5, 0.16, 0.72)),
-    goCurbMat,
-  );
-  goCurb.position.y = 0.08;
-  goCurb.castShadow = true;
-  goCurb.receiveShadow = true;
-  goGroup.add(goCurb);
+  // 6A. Low curved segmented pale-concrete foundation curb ring (open at the SW walk-in arch!)
+  const curbSegCount = 6;
+  const nonArchStart = goLayout.archCenter + goLayout.archHalfAngle;
+  const nonArchSpan = Math.PI * 2 - goLayout.archHalfAngle * 2;
+  const curbInnerR = goLayout.domeRadius - 0.21;
+  const curbOuterR = goLayout.domeRadius + 0.25;
+  const curbMidR = (curbInnerR + curbOuterR) * 0.5;
+  const curbHalfW = (curbOuterR - curbInnerR) * 0.5;
+  const curbJointGap = 0.022;
 
-  // Outer matte black steel architectural frame
-  const postGeo = trackGeo(new THREE.BoxGeometry(0.14, wallH, 0.34));
-  const leftPost = new THREE.Mesh(postGeo, goFrameMat);
-  leftPost.position.set(-wallW * 0.5, 0.16 + wallH * 0.5, 0);
-  leftPost.castShadow = true;
-  goGroup.add(leftPost);
+  for (let s = 0; s < curbSegCount; s++) {
+    const a0 = nonArchStart + (s / curbSegCount) * nonArchSpan + (s === 0 ? 0.0 : curbJointGap * 0.5);
+    const a1 =
+      nonArchStart +
+      ((s + 1) / curbSegCount) * nonArchSpan -
+      (s === curbSegCount - 1 ? 0.0 : curbJointGap * 0.5);
 
-  const rightPost = new THREE.Mesh(postGeo, goFrameMat);
-  rightPost.position.set(wallW * 0.5, 0.16 + wallH * 0.5, 0);
-  rightPost.castShadow = true;
-  goGroup.add(rightPost);
+    const shape = new THREE.Shape();
+    const arcSteps = 14;
+    for (let i = 0; i <= arcSteps; i++) {
+      const a = a0 + (i / arcSteps) * (a1 - a0);
+      const px = Math.cos(a) * curbOuterR;
+      const py = -Math.sin(a) * curbOuterR;
+      if (i === 0) shape.moveTo(px, py);
+      else shape.lineTo(px, py);
+    }
+    for (let i = arcSteps; i >= 0; i--) {
+      const a = a0 + (i / arcSteps) * (a1 - a0);
+      const px = Math.cos(a) * curbInnerR;
+      const py = -Math.sin(a) * curbInnerR;
+      shape.lineTo(px, py);
+    }
+    shape.closePath();
 
-  const beamGeo = trackGeo(new THREE.BoxGeometry(wallW + 0.14, 0.14, 0.34));
-  const topBeam = new THREE.Mesh(beamGeo, goFrameMat);
-  topBeam.position.set(0, 0.16 + wallH, 0);
-  topBeam.castShadow = true;
-  goGroup.add(topBeam);
-
-  const bottomBeam = new THREE.Mesh(beamGeo, goFrameMat);
-  bottomBeam.position.set(0, 0.23, 0);
-  goGroup.add(bottomBeam);
-
-  // Mid structural steel mullions dividing the 600-disc lattice into 3 crisp architectural bays
-  for (const mx of [-wallW / 6, wallW / 6]) {
-    const mullion = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.06, wallH, 0.26)),
-      goFrameMat,
+    const segGeo = trackGeo(
+      new THREE.ExtrudeGeometry(shape, {
+        depth: 0.092,
+        bevelEnabled: true,
+        bevelThickness: 0.016,
+        bevelSize: 0.016,
+        bevelSegments: 2,
+      }),
     );
-    mullion.position.set(mx, 0.16 + wallH * 0.5, 0);
-    goGroup.add(mullion);
+    segGeo.rotateX(-Math.PI / 2);
+    const segMesh = new THREE.Mesh(segGeo, goCurbMat);
+    segMesh.position.y = 0.008;
+    segMesh.castShadow = true;
+    segMesh.receiveShadow = true;
+    goStaticGroup.add(segMesh);
+
+    // Smooth rounded pill end-caps at the entrance terminals & precast joints (matching Photo 5!)
+    for (const endA of [a0, a1]) {
+      const cap = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(curbHalfW * 0.96, curbHalfW * 1.03, 0.114, 14)),
+        goCurbMat,
+      );
+      cap.position.set(Math.cos(endA) * curbMidR, 0.062, Math.sin(endA) * curbMidR);
+      cap.castShadow = true;
+      cap.receiveShadow = true;
+      goStaticGroup.add(cap);
+    }
   }
 
-  // Slender vertical steel spindle rods (1 InstancedMesh for all 30 columns)
-  const spindleGeo = trackGeo(new THREE.CylinderGeometry(0.008, 0.008, wallH - 0.1, 6));
-  const spindleInst = new THREE.InstancedMesh(spindleGeo, goFrameMat, cols);
-  const innerW = wallW - 0.34;
-  const innerH = wallH - 0.28;
-  const stepX = innerW / cols;
-  const stepY = innerH / rows;
+  // 6B. Circular white powder-coated steel base plates & short standoffs bolted atop the concrete curb
+  const basePlateGeo = trackGeo(new THREE.CylinderGeometry(0.132, 0.138, 0.018, 16));
+  const standoffGeo = trackGeo(new THREE.CylinderGeometry(0.022, 0.024, 0.08, 8));
+  for (const ang of goLayout.basePlateAngles) {
+    const px = Math.cos(ang) * goLayout.domeRadius;
+    const pz = Math.sin(ang) * goLayout.domeRadius;
 
-  for (let c = 0; c < cols; c++) {
-    const cx = -innerW * 0.5 + (c + 0.5) * stepX;
-    dummy.position.set(cx, 0.16 + wallH * 0.5, 0);
-    dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    spindleInst.setMatrixAt(c, dummy.matrix);
+    const plate = new THREE.Mesh(basePlateGeo, goSteelMat);
+    plate.position.set(px, 0.122, pz);
+    plate.castShadow = true;
+    plate.receiveShadow = true;
+    goStaticGroup.add(plate);
+
+    const stand = new THREE.Mesh(standoffGeo, goSteelMat);
+    stand.position.set(px, 0.155, pz);
+    stand.castShadow = true;
+    goStaticGroup.add(stand);
   }
-  spindleInst.instanceMatrix.needsUpdate = true;
-  goGroup.add(spindleInst);
 
-  // Two-sided 600 discs: synced black-half & white-half InstancedMeshes (2 draw calls total!)
-  const discRadius = Math.min(stepX, stepY) * 0.44;
-  const halfDiscGeo = trackGeo(new THREE.CylinderGeometry(discRadius, discRadius, 0.014, 16));
-  halfDiscGeo.rotateX(Math.PI / 2); // face along Z
+  // 6C. Crisp white powder-coated tubular steel diagonal grid-shell lattice, spindles, base ring & arch rib
+  for (const [p1, p2, rad] of goLayout.struts) {
+    addTubeSegment(goStaticGroup, p1, p2, rad, goSteelMat, trackGeo, 7);
+  }
+
+  // Bake all static lattice tubes, base plates, and concrete curb blocks into 2 lean draw calls!
+  bakeGroupByMaterial(goStaticGroup, trackGeo);
+  goGroup.add(goStaticGroup);
+
+  // 6D. ~285 Instanced two-sided beveled circular matte-black / matte-white Go discs (2 draw calls!)
+  const totalDiscs = goLayout.discs.length;
+  const discRadius = 0.135;
+  // Slightly tapered cylinder creates an authentic beveled rim edge on each half-disc (thickness 0.014 each -> 0.028m total!)
+  const halfDiscGeo = trackGeo(new THREE.CylinderGeometry(discRadius * 0.91, discRadius, 0.014, 18));
+  halfDiscGeo.rotateX(Math.PI / 2); // outer beveled face points along +Z
+
+  const goWhiteTex = trackTex(createGoDomeDiscTexture(true));
+  const goBlackTex = trackTex(createGoDomeDiscTexture(false));
 
   const whiteFaceMat = trackMat(
     new THREE.MeshStandardMaterial({
-      map: texFactory.createGoDiscTexture(true),
-      color: '#f6f7f9',
-      roughness: 0.42,
-      metalness: 0.06,
+      map: goWhiteTex,
+      color: '#f8f8f6',
+      roughness: 0.46,
+      metalness: 0.04,
     }),
   );
   const blackFaceMat = trackMat(
     new THREE.MeshStandardMaterial({
-      map: texFactory.createGoDiscTexture(false),
-      color: '#22252a',
-      roughness: 0.38,
-      metalness: 0.14,
+      map: goBlackTex,
+      color: '#34373c',
+      roughness: 0.44,
+      metalness: 0.08,
     }),
   );
 
@@ -1502,11 +2441,12 @@ export function buildArtworks(
   blackDiscsInst.castShadow = true;
   whiteDiscsInst.receiveShadow = true;
   blackDiscsInst.receiveShadow = true;
-  goGroup.add(whiteDiscsInst, blackDiscsInst);
+
+  const goInteractiveGroup = new THREE.Group();
+  goInteractiveGroup.add(whiteDiscsInst, blackDiscsInst);
+  goGroup.add(goInteractiveGroup);
 
   // Per-disc animation state (zero per-frame allocations!)
-  const discX = new Float32Array(totalDiscs);
-  const discY = new Float32Array(totalDiscs);
   const discStartAngle = new Float32Array(totalDiscs);
   const discTargetAngle = new Float32Array(totalDiscs);
   const discCurrentAngle = new Float32Array(totalDiscs);
@@ -1515,45 +2455,46 @@ export function buildArtworks(
   let goAnimating = false;
   let goWaveMode = 0;
 
-  // Initialize artistic curved Go-stone mosaic pattern (black vs white)
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const idx = r * cols + c;
-      discX[idx] = -innerW * 0.5 + (c + 0.5) * stepX;
-      discY[idx] = 0.34 + (r + 0.5) * stepY;
-
-      const waveVal = Math.sin(c * 0.34 + r * 0.24) + Math.cos(c * 0.16 - r * 0.38);
-      const initialAngle = waveVal > 0.08 ? 0 : Math.PI;
-      discStartAngle[idx] = initialAngle;
-      discTargetAngle[idx] = initialAngle;
-      discCurrentAngle[idx] = initialAngle;
-      discDelay[idx] = 0;
-      discAnimTime[idx] = 1;
-    }
+  for (let i = 0; i < totalDiscs; i++) {
+    const d = goLayout.discs[i];
+    const initialAngle = (d.startsWhite ? 0 : Math.PI) + d.restTilt;
+    discStartAngle[i] = initialAngle;
+    discTargetAngle[i] = initialAngle;
+    discCurrentAngle[i] = initialAngle;
+    discDelay[i] = 0;
+    discAnimTime[i] = 1;
   }
 
-  // Pre-allocated temp transform objects for fast 600-disc updates
+  // Pre-allocated temp transform objects for fast curved-dome tangent-axis flips
   const tmpPos = new THREE.Vector3();
-  const tmpQuat = new THREE.Quaternion();
+  const tmpNormal = new THREE.Vector3();
+  const tmpFlipQuat = new THREE.Quaternion();
+  const tmpQuatWhite = new THREE.Quaternion();
+  const tmpQuatBlack = new THREE.Quaternion();
   const tmpScale = new THREE.Vector3(1, 1, 1);
   const tmpMat = new THREE.Matrix4();
-  const yAxis = new THREE.Vector3(0, 1, 0);
+  const xAxis = new THREE.Vector3(1, 0, 0);
+  const flipPiX = new THREE.Quaternion().setFromAxisAngle(xAxis, Math.PI);
 
   const syncAllGoDiscs = () => {
     for (let i = 0; i < totalDiscs; i++) {
+      const node = goLayout.discs[i];
       const ang = discCurrentAngle[i];
-      const sinA = Math.sin(ang);
-      const cosA = Math.cos(ang);
-      tmpQuat.setFromAxisAngle(yAxis, ang);
 
-      // White half offset +0.008 along local disc normal
-      tmpPos.set(discX[i] + sinA * 0.008, discY[i], cosA * 0.008);
-      tmpMat.compose(tmpPos, tmpQuat, tmpScale);
+      // Rotate smoothly around the disc's local tangent spindle axis (+X in baseQuat space!)
+      tmpFlipQuat.setFromAxisAngle(xAxis, ang);
+      tmpQuatWhite.copy(node.baseQuat).multiply(tmpFlipQuat);
+      tmpQuatBlack.copy(tmpQuatWhite).multiply(flipPiX);
+
+      // Offset white half +0.007 and black half -0.007 along the disc's current flipped normal
+      tmpNormal.set(0, 0, 1).applyQuaternion(tmpQuatWhite);
+
+      tmpPos.copy(node.pos).addScaledVector(tmpNormal, 0.007);
+      tmpMat.compose(tmpPos, tmpQuatWhite, tmpScale);
       whiteDiscsInst.setMatrixAt(i, tmpMat);
 
-      // Black half offset -0.008 along local disc normal
-      tmpPos.set(discX[i] - sinA * 0.008, discY[i], -cosA * 0.008);
-      tmpMat.compose(tmpPos, tmpQuat, tmpScale);
+      tmpPos.copy(node.pos).addScaledVector(tmpNormal, -0.007);
+      tmpMat.compose(tmpPos, tmpQuatBlack, tmpScale);
       blackDiscsInst.setMatrixAt(i, tmpMat);
     }
     whiteDiscsInst.instanceMatrix.needsUpdate = true;
@@ -1565,26 +2506,29 @@ export function buildArtworks(
     const mode = goWaveMode % 3;
     goWaveMode += 1;
 
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const idx = r * cols + c;
-        discStartAngle[idx] = discCurrentAngle[idx];
-        discTargetAngle[idx] = discTargetAngle[idx] + Math.PI;
-        discAnimTime[idx] = 0;
+    for (let i = 0; i < totalDiscs; i++) {
+      const node = goLayout.discs[i];
+      discStartAngle[i] = discCurrentAngle[i];
+      // Snap cleanly to opposite flat black/white face (removing any small initial restTilt)
+      const snappedNext = Math.round(discCurrentAngle[i] / Math.PI) * Math.PI + Math.PI;
+      discTargetAngle[i] = snappedNext;
+      discAnimTime[i] = 0;
 
-        if (mode === 0) {
-          // Radial ripple burst from center of the 600-disc wall
-          const dist = Math.hypot((c - cols * 0.5) * 0.85, (r - rows * 0.5) * 1.1);
-          discDelay[idx] = dist * 0.055;
-        } else if (mode === 1) {
-          // Sweeping diagonal curtain wave
-          discDelay[idx] = (c * 0.036 + r * 0.028);
-        } else {
-          // Dual-source interference ripple
-          const d1 = Math.hypot(c - cols * 0.25, r - rows * 0.5);
-          const d2 = Math.hypot(c - cols * 0.75, r - rows * 0.5);
-          discDelay[idx] = Math.min(d1, d2) * 0.075;
-        }
+      if (mode === 0) {
+        // Crown-to-base cascading dome ripple radiating from summit!
+        discDelay[i] = node.phi * 0.58;
+      } else if (mode === 1) {
+        // Sweeping azimuthal wave circling around the curved dome from the walk-in arch!
+        const relA =
+          ((node.theta - (goLayout.archCenter + goLayout.archHalfAngle)) % (Math.PI * 2) +
+            Math.PI * 2) %
+          (Math.PI * 2);
+        discDelay[i] = relA * 0.22 + node.phi * 0.14;
+      } else {
+        // Helical diagonal spiral sweeping up and around the diagrid!
+        const spiralPhase =
+          (((node.theta + node.phi * 1.4) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        discDelay[i] = spiralPhase * 0.18;
       }
     }
     goAnimating = true;
@@ -1593,54 +2537,73 @@ export function buildArtworks(
       useWorldStore
         .getState()
         .showToast(
-          'Go · 600 Question Discs Flipping!',
-          'Each black-and-white disc sparks a new community question across Hou de Sousa’s lattice wall.',
+          'Go · Lattice Dome Discs Flipping!',
+          'Watch hundreds of black-and-white discs ripple across Hou de Sousa’s curved white-steel dome.',
         );
     }
   };
 
-  // Invisible crisp raycast target plane over the 600 discs for effortless clicking
-  const goHitPlane = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(wallW, wallH, 0.45)),
-    trackMat(new THREE.MeshBasicMaterial({ visible: false })),
+  // 6E. Crisp daytime sun-projected geodesic polka-dot + lattice shadow over the hex pavers (Photo 6!)
+  const goShadowSpan = 9.1;
+  const goShadowTex = trackTex(createGoSunShadowTexture(goLayout, goShadowSpan));
+  const goShadowMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      map: goShadowTex,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+    }),
   );
-  goHitPlane.position.set(0, 0.16 + wallH * 0.5, 0);
-  goGroup.add(goHitPlane);
+  const goGroundShadow = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(goShadowSpan, goShadowSpan)),
+    goShadowMat,
+  );
+  goGroundShadow.rotation.x = -Math.PI / 2;
+  goGroundShadow.position.y = 0.009;
+  goGroup.add(goGroundShadow);
 
   group.add(goGroup);
 
-  const halfGoX = Math.abs(Math.cos(goRotY)) * (wallW * 0.52) + Math.abs(Math.sin(goRotY)) * 0.48;
-  const halfGoZ = Math.abs(Math.sin(goRotY)) * (wallW * 0.52) + Math.abs(Math.cos(goRotY)) * 0.48;
-  colliders.push({
-    type: 'aabb',
-    id: 'art-go-col',
-    minX: goAnchor[0] - halfGoX,
-    maxX: goAnchor[0] + halfGoX,
-    minY: 0,
-    maxY: 3.3,
-    minZ: goAnchor[2] - halfGoZ,
-    maxZ: goAnchor[2] + halfGoZ,
-    tag: 'art-go',
-  });
+  // Segmented curved ring colliders ONLY around the non-arch dome rim —
+  // leaves the wide SW walk-in arch (~3.5m wide) & dome interior 100% open and walkable!
+  const goColliderCount = 15;
+  for (let i = 0; i < goColliderCount; i++) {
+    const frac = (i + 0.5) / goColliderCount;
+    const ang = nonArchStart + frac * nonArchSpan;
+    colliders.push({
+      type: 'cylinder',
+      id: `art-go-rim-${i}`,
+      x: goAnchor[0] + Math.cos(ang) * goLayout.domeRadius,
+      z: goAnchor[2] + Math.sin(ang) * goLayout.domeRadius,
+      radius: 0.34,
+      minY: 0,
+      maxY: 2.4,
+      tag: 'art-go',
+    });
+  }
 
   const goPlaque = createArtPlaque({
     title: 'Go',
     artist: 'Hou de Sousa',
     year: '2023',
-    subtitle: 'Architectural lattice wall of 600 flippable black-and-white question discs. Click wall to flip!',
-    pos: [goAnchor[0] - 4.3, 0, goAnchor[2] + 1.4],
-    rotY: -0.62,
+    subtitle:
+      'Walk-in white-steel geodesic lattice dome of flippable black-and-white Go discs. Step inside & click to flip!',
+    pos: [goAnchor[0] - 3.85, 0, goAnchor[2] + 0.5],
+    rotY: -0.78,
   });
 
   interactables.push({
     id: 'art-go-flip',
     kind: 'info-kiosk',
-    label: 'Go Interactive Disc Wall',
-    subtitle: 'Hou de Sousa · 600 Flippable Question Discs',
-    promptText: 'Flip Go Question Discs',
+    label: 'Go Interactive Lattice Dome',
+    subtitle: 'Hou de Sousa · Walk-In Flippable Go Discs',
+    promptText: 'Flip Go Discs Across Dome',
     zone: 'art-walk',
-    position: [goAnchor[0], 1.7, goAnchor[2]],
-    mesh: goHitPlane,
+    position: [goAnchor[0], 1.55, goAnchor[2]],
+    mesh: goGroup,
     radius: 12,
     onInteract: () => triggerGoRipple(true),
   });
@@ -1651,7 +2614,7 @@ export function buildArtworks(
     subtitle: 'Hou de Sousa · 2023',
     promptText: 'Explore Go Artist Story',
     zone: 'art-walk',
-    position: [goAnchor[0] - 4.3, 0.95, goAnchor[2] + 1.4],
+    position: [goAnchor[0] - 3.85, 0.95, goAnchor[2] + 0.5],
     mesh: goPlaque,
     radius: 10,
     modalType: 'art-detail',
@@ -1745,6 +2708,13 @@ export function buildArtworks(
     orbPointLight.intensity = graphicsQuality === 'low' ? 0 : nightBlend * 28.0 * orbPulse;
     orbCrownLight.intensity = graphicsQuality === 'low' ? 0 : nightBlend * 16.0 * orbPulse;
 
+    // Fade crisp daytime sun-projected ground shadows on *Go* & *The Orb* smoothly out at dusk/night
+    const dayShadowFactor = Math.max(0, 1.0 - nightBlend * 1.55);
+    goShadowMat.opacity = 0.92 * dayShadowFactor;
+    goGroundShadow.visible = dayShadowFactor > 0.01;
+    orbShadowMat.opacity = 0.88 * dayShadowFactor;
+    orbGroundShadow.visible = dayShadowFactor > 0.01;
+
     // *Halo* dynamic dichroic daylight (amber/gold/emerald) -> dusk/night LED shift (electric blue/violet/magenta)
     const ledCycle = 0.5 + 0.5 * Math.sin(elapsed * 0.85);
     const ledCycle2 = 0.5 + 0.5 * Math.sin(elapsed * 0.55 + 1.8);
@@ -1835,6 +2805,7 @@ export function buildArtworks(
     window.removeEventListener('gve:art-action', onWindowArtAction);
     for (const g of geometries) g.dispose();
     for (const m of materials) m.dispose();
+    for (const t of textures) t.dispose();
     group.clear();
   };
 

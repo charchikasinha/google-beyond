@@ -154,9 +154,11 @@ const LOOP_POPUP_CAFE_TERRACE: Array<[number, number]> = [
   [5.4, 5.4], // Open central Dark-Wood Café Deck aisle (clear of west X=-2.6 & east X=8.0 tables)
   [13.2, 5.4], // North Café Deck glass apron (clear north of chairs at Z>=6.78)
   [13.2, 4.0], // door-cafe-patio-east X:[11.0,15.5]
-  [13.2, -5.5], // Standalone Café open east floor (y = 0.98)
-  [3.0, -5.5], // Café open center aisle past Sightglass Espresso Bar (Z=-9.9)
-  [3.0, 4.0], // door-cafe-patio-west X:[0.5,5.5]
+  [13.2, 0.25], // Sunlit Café east aisle clear south of terracotta mirror banquette
+  [6.9, 0.25], // Cross open central Café dining aisle
+  [6.9, -6.5], // Walk past partition corner toward sweeping marble counter & hidden ochre alcove
+  [2.0, -6.5], // Stroll along draped-rope stanchion queue & glass food displays
+  [2.0, 4.0], // door-cafe-patio-west X:[0.5,5.5]
   [2.4, 5.8], // Dark-Wood Café Deck open central promenade
   [2.4, 13.8], // Top of stairs-cafe-deck (west lane)
   [2.4, 17.2], // Bottom of stairs-cafe-deck (y: 0.98 -> 0.96 -> 0.0)
@@ -404,8 +406,8 @@ export const CAMPUS_NPC_SPECS: NpcSpec[] = [
     id: 'cafe-barista-1',
     role: 'staff',
     minActivity: 'quiet',
-    position: [6.7, -11.15],
-    lookAt: [7.0, -8.5],
+    position: [12.1, -11.35], // Behind rightmost Coffee & Specialty Beverage Bar (counter back Z=-10.55)
+    lookAt: [12.1, -8.5],
     hasLanyard: true,
     ...styleProps(10, { outfitColor: '#2d3748', shortSleeve: false }),
   },
@@ -413,11 +415,11 @@ export const CAMPUS_NPC_SPECS: NpcSpec[] = [
     id: 'cafe-laptop-indoor-1',
     role: 'cafe-laptop',
     minActivity: 'quiet',
-    position: [-4.1, -0.98],
-    lookAt: [-4.1, 2.0],
-    seatHeight: 0.47,
+    position: [-0.4, -1.06], // Exact north chair of sunlit white café table C3 (-0.4, -0.35)
+    lookAt: [-0.4, 2.0],
+    seatHeight: 0.46,
     hasLaptop: true,
-    laptopPos: [-4.1, INTERIOR_FLOOR_Y + 0.77, -0.36],
+    laptopPos: [-0.4, INTERIOR_FLOOR_Y + 0.76, -0.58],
     ...styleProps(11),
   },
   {
@@ -580,23 +582,41 @@ export const CAMPUS_NPC_SPECS: NpcSpec[] = [
   },
   // Café & Elevated Dark-Wood Café Deck (y = 0.98m)
   {
+    id: 'cafe-barista-2',
+    role: 'staff',
+    minActivity: 'lively',
+    position: [4.2, -11.35], // Behind left-center pastry & culinary marble counter
+    lookAt: [4.2, -8.5],
+    hasLanyard: true,
+    ...styleProps(57, { outfitColor: '#1b4737', shortSleeve: false }),
+  },
+  {
+    id: 'cafe-queue-1',
+    role: 'shopper',
+    minActivity: 'lively',
+    position: [3.9, -8.58], // Standing inside draped-rope stanchion queue browsing Photo 4 pastry case
+    lookAt: [3.9, -10.4],
+    hasBackpack: true,
+    ...styleProps(58),
+  },
+  {
     id: 'cafe-banq-laptop-1',
     role: 'cafe-laptop',
     minActivity: 'lively',
-    position: [-3.5, -12.82],
-    lookAt: [-3.5, -10.0],
-    seatHeight: 0.47,
+    position: [11.3, -2.42], // Seated on ribbed terracotta banquette under 3 circular mirrors (Table B1)
+    lookAt: [11.3, 1.0],
+    seatHeight: 0.46,
     hasLaptop: true,
-    laptopPos: [-3.5, INTERIOR_FLOOR_Y + 0.77, -11.98],
+    laptopPos: [11.3, INTERIOR_FLOOR_Y + 0.76, -1.76],
     ...styleProps(28),
   },
   {
     id: 'cafe-pair-1',
     role: 'cafe-sipper',
     minActivity: 'lively',
-    position: [6.58, 2.05],
-    lookAt: [8.22, 2.05],
-    seatHeight: 0.47,
+    position: [3.26, -4.65], // Exact West chair of white square café table C2 (4.1, -4.65)
+    lookAt: [4.94, -4.65],
+    seatHeight: 0.46,
     hasCoffeeCup: true,
     ...styleProps(29),
   },
@@ -604,9 +624,9 @@ export const CAMPUS_NPC_SPECS: NpcSpec[] = [
     id: 'cafe-pair-2',
     role: 'cafe-sipper',
     minActivity: 'lively',
-    position: [8.22, 2.05],
-    lookAt: [6.58, 2.05],
-    seatHeight: 0.47,
+    position: [4.94, -4.65], // Exact East chair of white square café table C2 (4.1, -4.65)
+    lookAt: [3.26, -4.65],
+    seatHeight: 0.46,
     hasCoffeeCup: true,
     ...styleProps(30),
   },
@@ -837,16 +857,16 @@ export const CAMPUS_NPC_SPECS: NpcSpec[] = [
     ...styleProps(51, { outfitColor: '#c86d4f', shortSleeve: false }),
   },
 
-  // Extra Café Banquette Laptop Worker & Elevated Dark-Wood Deck Sipper (y = 0.98m)
+  // Extra Café Hidden Golden-Ochre Alcove Banquette Laptop Worker & Dark-Wood Deck Sipper (y = 0.98m)
   {
     id: 'cafe-banq-laptop-2',
     role: 'cafe-laptop',
     minActivity: 'event',
-    position: [1.1, -12.82],
-    lookAt: [1.1, -10.0],
-    seatHeight: 0.47,
+    position: [13.7, -4.02], // Seated on hidden dark forest-green alcove banquette at communal oak table
+    lookAt: [13.7, -8.0],
+    seatHeight: 0.46,
     hasLaptop: true,
-    laptopPos: [1.1, INTERIOR_FLOOR_Y + 0.77, -11.98],
+    laptopPos: [13.7, INTERIOR_FLOOR_Y + 0.76, -5.06],
     ...styleProps(52),
   },
   {

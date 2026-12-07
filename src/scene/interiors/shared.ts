@@ -116,6 +116,23 @@ export interface SharedInteriorMaterials {
   cafeSageShell: THREE.MeshStandardMaterial;
   cafeTerracottaShell: THREE.MeshStandardMaterial;
   cafeCreamShell: THREE.MeshStandardMaterial;
+  cafeConcreteFloor: THREE.MeshStandardMaterial;
+  cafeGreenSubwayTile: THREE.MeshStandardMaterial;
+  cafeEmbossedWhiteTile: THREE.MeshStandardMaterial;
+  cafeTerracottaBanquette: THREE.MeshStandardMaterial;
+  cafeForestBanquette: THREE.MeshStandardMaterial;
+  cafeChairOrange: THREE.MeshStandardMaterial;
+  cafeChairBeige: THREE.MeshStandardMaterial;
+  cafeChairWhite: THREE.MeshStandardMaterial;
+  cafeChairBlue: THREE.MeshStandardMaterial;
+  cafeWhiteTable: THREE.MeshStandardMaterial;
+  cafePartitionCream: THREE.MeshStandardMaterial;
+  cafeTealPlanter: THREE.MeshStandardMaterial;
+  cafeHempRope: THREE.MeshStandardMaterial;
+  cafeBlondeOakCeiling: THREE.MeshStandardMaterial;
+  cafeBlondeOakCofferPanel: THREE.MeshStandardMaterial;
+  cafeBlondeOakArch: THREE.MeshStandardMaterial;
+  cafeVitrineGlass: THREE.MeshPhysicalMaterial;
   terracottaCeramic: THREE.MeshStandardMaterial;
   creamCeramic: THREE.MeshStandardMaterial;
   oliveFoliage: THREE.MeshStandardMaterial;
@@ -771,6 +788,284 @@ function buildPaleBirchWallTexture(registry: DisposableRegistry): {
   return { map, bumpMap };
 }
 
+function buildCafePolishedConcreteTexture(registry: DisposableRegistry): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+} {
+  const size = 512;
+  const [cDiff, ctxD] = makeCanvas2D(size, size);
+  const [cBump, ctxB] = makeCanvas2D(size, size);
+  const [cRough, ctxR] = makeCanvas2D(size, size);
+  const rand = createRng(4812);
+
+  // Warm polished dark taupe-charcoal architectural concrete (Photos 1, 2, 3)
+  ctxD.fillStyle = '#4c4945';
+  ctxD.fillRect(0, 0, size, size);
+  ctxB.fillStyle = '#808080';
+  ctxB.fillRect(0, 0, size, size);
+  ctxR.fillStyle = '#606060';
+  ctxR.fillRect(0, 0, size, size);
+
+  // Soft troweled concrete sheen clouds & subtle mineral aggregate
+  const clouds = ['#57534e', '#44413d', '#5c5852', '#3f3d39', '#524f4a'];
+  for (let i = 0; i < 220; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const rx = 24 + rand() * 88;
+    const ry = 18 + rand() * 68;
+    ctxD.fillStyle = clouds[Math.floor(rand() * clouds.length)];
+    ctxD.globalAlpha = 0.14 + rand() * 0.14;
+    ctxD.beginPath();
+    ctxD.ellipse(x, y, rx, ry, rand() * Math.PI, 0, Math.PI * 2);
+    ctxD.fill();
+
+    const rv = 72 + Math.floor(rand() * 58);
+    ctxR.fillStyle = `rgba(${rv},${rv},${rv},0.22)`;
+    ctxR.beginPath();
+    ctxR.ellipse(x, y, rx * 0.85, ry * 0.85, rand() * Math.PI, 0, Math.PI * 2);
+    ctxR.fill();
+  }
+  ctxD.globalAlpha = 1;
+
+  // Fine mineral terrazzo/concrete micro-specks
+  for (let s = 0; s < 1600; s++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const v = 56 + Math.floor(rand() * 44);
+    ctxD.fillStyle = `rgba(${v},${v - 2},${v - 4},0.24)`;
+    ctxD.fillRect(x, y, 1.5, 1.5);
+  }
+
+  // Crisp subtle saw-cut architectural floor control joint grid
+  ctxD.strokeStyle = 'rgba(28, 26, 24, 0.32)';
+  ctxD.lineWidth = 2;
+  ctxB.strokeStyle = '#383838';
+  ctxB.lineWidth = 2;
+  for (const pos of [0, size * 0.5]) {
+    ctxD.beginPath();
+    ctxD.moveTo(pos, 0);
+    ctxD.lineTo(pos, size);
+    ctxD.moveTo(0, pos);
+    ctxD.lineTo(size, pos);
+    ctxD.stroke();
+
+    ctxB.beginPath();
+    ctxB.moveTo(pos, 0);
+    ctxB.lineTo(pos, size);
+    ctxB.moveTo(0, pos);
+    ctxB.lineTo(size, pos);
+    ctxB.stroke();
+  }
+
+  const map = new THREE.CanvasTexture(cDiff);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(6, 4.5);
+  map.anisotropy = 8;
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  const bumpMap = new THREE.CanvasTexture(cBump);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(6, 4.5);
+
+  const roughnessMap = new THREE.CanvasTexture(cRough);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(6, 4.5);
+
+  registry.trackTex(map);
+  registry.trackTex(bumpMap);
+  registry.trackTex(roughnessMap);
+  return { map, bumpMap, roughnessMap };
+}
+
+function buildDarkGreenVerticalSubwayTileTexture(registry: DisposableRegistry): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const size = 512;
+  const [cDiff, ctxD] = makeCanvas2D(size, size);
+  const [cBump, ctxB] = makeCanvas2D(size, size);
+  const rand = createRng(8462);
+
+  // Crisp light warm-white grout lines matching Photo 3 vertical stacked forest-green subway tiles
+  ctxD.fillStyle = '#e2dfd7';
+  ctxD.fillRect(0, 0, size, size);
+  ctxB.fillStyle = '#282828';
+  ctxB.fillRect(0, 0, size, size);
+
+  const cols = 16;
+  const rows = 4;
+  const tileW = size / cols;
+  const tileH = size / rows;
+  const grout = 2.6;
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const tx = c * tileW;
+      const ty = r * tileH;
+      const shift = Math.floor((rand() - 0.5) * 14);
+      const red = Math.max(12, Math.min(44, 21 + Math.floor(shift * 0.6)));
+      const grn = Math.max(36, Math.min(82, 56 + shift));
+      const blu = Math.max(26, Math.min(68, 44 + Math.floor(shift * 0.8)));
+
+      ctxD.fillStyle = `rgb(${red},${grn},${blu})`;
+      ctxD.fillRect(tx + grout, ty + grout, tileW - grout * 2, tileH - grout * 2);
+
+      // Subtle glossy kiln-glaze vertical sheen along left edge of each vertical tile
+      ctxD.fillStyle = 'rgba(220, 255, 240, 0.14)';
+      ctxD.fillRect(tx + grout + 1, ty + grout + 2, 3, tileH - grout * 2 - 4);
+      ctxD.fillStyle = 'rgba(0, 0, 0, 0.16)';
+      ctxD.fillRect(tx + tileW - grout - 3, ty + grout + 2, 2, tileH - grout * 2 - 4);
+
+      ctxB.fillStyle = '#e0e0e0';
+      ctxB.fillRect(tx + grout, ty + grout, tileW - grout * 2, tileH - grout * 2);
+    }
+  }
+
+  const map = new THREE.CanvasTexture(cDiff);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(1.25, 1.25);
+  map.anisotropy = 8;
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  const bumpMap = new THREE.CanvasTexture(cBump);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(1.25, 1.25);
+
+  registry.trackTex(map);
+  registry.trackTex(bumpMap);
+  return { map, bumpMap };
+}
+
+function buildEmbossedWhiteTileTexture(registry: DisposableRegistry): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const size = 512;
+  const [cDiff, ctxD] = makeCanvas2D(size, size);
+  const [cBump, ctxB] = makeCanvas2D(size, size);
+  const rand = createRng(8593);
+
+  ctxD.fillStyle = '#dcd9d1';
+  ctxD.fillRect(0, 0, size, size);
+  ctxB.fillStyle = '#484848';
+  ctxB.fillRect(0, 0, size, size);
+
+  const cols = 4;
+  const rows = 10;
+  const tileW = size / cols;
+  const tileH = size / rows;
+  const grout = 2.4;
+
+  for (let r = 0; r < rows; r++) {
+    const offset = r % 2 === 0 ? 0 : tileW * 0.5;
+    for (let c = -1; c <= cols; c++) {
+      const tx = c * tileW + offset;
+      const ty = r * tileH;
+      const shade = 247 + Math.floor((rand() - 0.5) * 6);
+      ctxD.fillStyle = `rgb(${shade},${shade - 1},${shade - 4})`;
+      ctxD.fillRect(tx + grout, ty + grout, tileW - grout * 2, tileH - grout * 2);
+
+      ctxB.fillStyle = '#cccccc';
+      ctxB.fillRect(tx + grout, ty + grout, tileW - grout * 2, tileH - grout * 2);
+
+      // Subtle architectural geometric curved-arc relief embossing (Photo 4!)
+      if ((r + c) % 2 === 0) {
+        ctxD.strokeStyle = 'rgba(215, 211, 203, 0.42)';
+        ctxD.lineWidth = 2;
+        ctxD.beginPath();
+        ctxD.arc(tx + tileW * 0.5, ty + tileH, tileH * 0.72, Math.PI * 1.15, Math.PI * 1.85);
+        ctxD.stroke();
+
+        ctxB.strokeStyle = '#ffffff';
+        ctxB.lineWidth = 3;
+        ctxB.beginPath();
+        ctxB.arc(tx + tileW * 0.5, ty + tileH, tileH * 0.72, Math.PI * 1.15, Math.PI * 1.85);
+        ctxB.stroke();
+      }
+      // Top ceramic glaze specular lip
+      ctxD.fillStyle = 'rgba(255,255,255,0.45)';
+      ctxD.fillRect(tx + grout + 1, ty + grout + 1, tileW - grout * 2 - 2, 3);
+    }
+  }
+
+  const map = new THREE.CanvasTexture(cDiff);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(5, 2.2);
+  map.anisotropy = 8;
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  const bumpMap = new THREE.CanvasTexture(cBump);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(5, 2.2);
+
+  registry.trackTex(map);
+  registry.trackTex(bumpMap);
+  return { map, bumpMap };
+}
+
+function buildBraidedHempRopeTexture(registry: DisposableRegistry): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const size = 256;
+  const [cDiff, ctxD] = makeCanvas2D(size, size);
+  const [cBump, ctxB] = makeCanvas2D(size, size);
+
+  ctxD.fillStyle = '#c5a375';
+  ctxD.fillRect(0, 0, size, size);
+  ctxB.fillStyle = '#606060';
+  ctxB.fillRect(0, 0, size, size);
+
+  // Bold diagonal twisted 3-strand natural manila/hemp braid (Photo 3 stanchion ropes!)
+  const strands = 8;
+  const step = size / strands;
+  for (let i = -strands; i < strands * 2; i++) {
+    const x0 = i * step;
+    const gradD = ctxD.createLinearGradient(x0, 0, x0 + step, 0);
+    gradD.addColorStop(0, '#8d6c43');
+    gradD.addColorStop(0.28, '#d4b587');
+    gradD.addColorStop(0.55, '#e2c99e');
+    gradD.addColorStop(0.85, '#b18e60');
+    gradD.addColorStop(1, '#7c5d37');
+    ctxD.strokeStyle = gradD;
+    ctxD.lineWidth = step * 0.72;
+    ctxD.beginPath();
+    ctxD.moveTo(x0, 0);
+    ctxD.lineTo(x0 + size, size);
+    ctxD.stroke();
+
+    ctxB.strokeStyle = '#ececec';
+    ctxB.lineWidth = step * 0.48;
+    ctxB.beginPath();
+    ctxB.moveTo(x0 + step * 0.15, 0);
+    ctxB.lineTo(x0 + size + step * 0.15, size);
+    ctxB.stroke();
+  }
+
+  const map = new THREE.CanvasTexture(cDiff);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(12, 2);
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  const bumpMap = new THREE.CanvasTexture(cBump);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(12, 2);
+
+  registry.trackTex(map);
+  registry.trackTex(bumpMap);
+  return { map, bumpMap };
+}
+
 export function createSharedInteriorMaterials(
   textures: ProceduralTextureLibrary,
   registry: DisposableRegistry,
@@ -797,6 +1092,10 @@ export function createSharedInteriorMaterials(
   const boucleTex = buildBoucleTexture(registry);
   const charcoalWovenTex = buildCharcoalWovenTexture(registry);
   const corkTex = buildCorkTexture(registry);
+  const cafeConcreteTex = buildCafePolishedConcreteTexture(registry);
+  const cafeGreenTileTex = buildDarkGreenVerticalSubwayTileTexture(registry);
+  const cafeEmbossedTileTex = buildEmbossedWhiteTileTexture(registry);
+  const cafeRopeTex = buildBraidedHempRopeTexture(registry);
 
   const track = <T extends THREE.Material>(m: T): T => registry.trackMat(m);
 
@@ -1178,6 +1477,146 @@ export function createSharedInteriorMaterials(
         metalness: 0.04,
       }),
     ),
+    cafeConcreteFloor: track(
+      new THREE.MeshStandardMaterial({
+        map: cafeConcreteTex.map,
+        bumpMap: cafeConcreteTex.bumpMap,
+        roughnessMap: cafeConcreteTex.roughnessMap,
+        bumpScale: 0.009,
+        roughness: 0.34,
+        metalness: 0.06,
+      }),
+    ),
+    cafeGreenSubwayTile: track(
+      new THREE.MeshStandardMaterial({
+        map: cafeGreenTileTex.map,
+        bumpMap: cafeGreenTileTex.bumpMap,
+        bumpScale: 0.022,
+        roughness: 0.17,
+        metalness: 0.07,
+      }),
+    ),
+    cafeEmbossedWhiteTile: track(
+      new THREE.MeshStandardMaterial({
+        map: cafeEmbossedTileTex.map,
+        bumpMap: cafeEmbossedTileTex.bumpMap,
+        bumpScale: 0.024,
+        roughness: 0.18,
+        metalness: 0.04,
+      }),
+    ),
+    cafeTerracottaBanquette: track(
+      new THREE.MeshStandardMaterial({
+        color: '#a65035',
+        roughness: 0.86,
+        metalness: 0.0,
+      }),
+    ),
+    cafeForestBanquette: track(
+      new THREE.MeshStandardMaterial({
+        color: '#1b4737',
+        roughness: 0.86,
+        metalness: 0.0,
+      }),
+    ),
+    cafeChairOrange: track(
+      new THREE.MeshStandardMaterial({
+        color: '#d46032',
+        roughness: 0.42,
+        metalness: 0.04,
+      }),
+    ),
+    cafeChairBeige: track(
+      new THREE.MeshStandardMaterial({
+        color: '#dfd0b4',
+        roughness: 0.44,
+        metalness: 0.04,
+      }),
+    ),
+    cafeChairWhite: track(
+      new THREE.MeshStandardMaterial({
+        color: '#f2f2f0',
+        roughness: 0.38,
+        metalness: 0.04,
+      }),
+    ),
+    cafeChairBlue: track(
+      new THREE.MeshStandardMaterial({
+        color: '#2d6bc4',
+        roughness: 0.42,
+        metalness: 0.04,
+      }),
+    ),
+    cafeWhiteTable: track(
+      new THREE.MeshStandardMaterial({
+        color: '#f3f2ee',
+        roughness: 0.32,
+        metalness: 0.06,
+      }),
+    ),
+    cafePartitionCream: track(
+      new THREE.MeshStandardMaterial({
+        color: '#ebe5d8',
+        roughness: 0.82,
+        metalness: 0.01,
+      }),
+    ),
+    cafeTealPlanter: track(
+      new THREE.MeshStandardMaterial({
+        color: '#264d50',
+        roughness: 0.54,
+        metalness: 0.04,
+      }),
+    ),
+    cafeHempRope: track(
+      new THREE.MeshStandardMaterial({
+        map: cafeRopeTex.map,
+        bumpMap: cafeRopeTex.bumpMap,
+        bumpScale: 0.028,
+        roughness: 0.9,
+        metalness: 0.0,
+      }),
+    ),
+    cafeBlondeOakCeiling: track(
+      new THREE.MeshStandardMaterial({
+        map: paleOakTex.map,
+        bumpMap: paleOakTex.bumpMap,
+        bumpScale: 0.015,
+        color: '#d4ab76',
+        roughness: 0.56,
+        metalness: 0.02,
+      }),
+    ),
+    cafeBlondeOakCofferPanel: track(
+      new THREE.MeshStandardMaterial({
+        map: paleOakTex.map,
+        bumpMap: paleOakTex.bumpMap,
+        bumpScale: 0.014,
+        color: '#c29660',
+        roughness: 0.62,
+        metalness: 0.01,
+      }),
+    ),
+    cafeBlondeOakArch: track(
+      new THREE.MeshStandardMaterial({
+        map: paleOakTex.map,
+        bumpMap: paleOakTex.bumpMap,
+        bumpScale: 0.014,
+        color: '#cca06a',
+        roughness: 0.5,
+        metalness: 0.02,
+      }),
+    ),
+    cafeVitrineGlass: track(
+      new THREE.MeshPhysicalMaterial({
+        color: '#dff2ec',
+        roughness: 0.05,
+        metalness: 0.06,
+        transparent: true,
+        opacity: 0.19,
+        depthWrite: false,
+      }),
+    ),
     terracottaCeramic: track(
       new THREE.MeshStandardMaterial({
         color: '#c37858',
@@ -1379,6 +1818,14 @@ export function buildFlooringCeilingsAndLighting(ctx: InteriorBuildContext): voi
       maxZ: ROOMS['popup-shop'].maxZ - 0.32,
       mat: ctx.materials.birchFloor,
     },
+    // Café @ Mountain View polished warm dark taupe-charcoal architectural concrete floor (Photos 1-4!)
+    {
+      minX: ROOMS.cafe.minX + 0.14,
+      maxX: ROOMS.cafe.maxX - 0.14,
+      minZ: ROOMS.cafe.minZ + 0.14,
+      maxZ: ROOMS.cafe.maxZ - 0.14,
+      mat: ctx.materials.cafeConcreteFloor,
+    },
     // The Huddle warm acoustic oak hall floor
     {
       minX: ROOMS.huddle.minX + 0.32,
@@ -1524,33 +1971,189 @@ export function buildFlooringCeilingsAndLighting(ctx: InteriorBuildContext): voi
     shellGroup.add(cove);
   }
 
-  // 3c. Café @ Mountain View (X:[-6,+20]) — Airy California pale-oak slatted acoustic ceiling
-  const cafePlenumGeo = ctx.registry.trackGeo(new THREE.PlaneGeometry(26.0, 18.0));
-  cafePlenumGeo.rotateX(Math.PI / 2);
-  const cafePlenum = new THREE.Mesh(cafePlenumGeo, ctx.materials.chalkPlaster);
-  cafePlenum.position.set(7.0, STANDARD_CEILING_Y - 0.04, -5.0);
-  shellGroup.add(cafePlenum);
+  // 3c. Café @ Mountain View (X:[-6,+20]) — Photo-Accurate Coffered Pale-Oak Square Ceiling Grid
+  //     with recessed black linear HVAC reveal slots over the dining hall (Z:[-6.4, +3.6]) +
+  //     smooth white architectural counter soffit & fascia with warm downlights over back counter (Z:[-13.8, -7.8])!
+  const cafeUpperPlenumGeo = ctx.registry.trackGeo(new THREE.PlaneGeometry(26.0, 18.0));
+  cafeUpperPlenumGeo.rotateX(Math.PI / 2);
+  const cafeUpperPlenum = new THREE.Mesh(cafeUpperPlenumGeo, ctx.materials.acousticFeltDark);
+  cafeUpperPlenum.position.set(7.0, STANDARD_CEILING_Y - 0.04, -5.0);
+  shellGroup.add(cafeUpperPlenum);
 
-  const cafeBaffleCount = 26;
-  const cafeBaffleGeo = ctx.registry.trackGeo(new THREE.BoxGeometry(0.1, 0.3, 17.0));
-  const cafeBaffles = new THREE.InstancedMesh(cafeBaffleGeo, ctx.materials.paleWhiteOak, cafeBaffleCount);
-  for (let i = 0; i < cafeBaffleCount; i++) {
-    const bx = -5.4 + (i / (cafeBaffleCount - 1)) * 24.8;
-    dummy.position.set(bx, STANDARD_CEILING_Y - 0.21, -5.0);
+  // Exposed industrial steel HVAC duct & truss accent in the dark reveal gap between coffered ceiling & counter soffit
+  const hvacDuct = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.CylinderGeometry(0.24, 0.24, 24.4, 14)),
+    ctx.materials.matteCharcoalShell,
+  );
+  hvacDuct.rotation.z = Math.PI / 2;
+  hvacDuct.position.set(7.0, STANDARD_CEILING_Y - 0.85, -7.05);
+  shellGroup.add(hvacDuct);
+
+  // Warm timber-slatted upper ceiling bay above the curved blonde-oak arch on far left (Photo 3!)
+  const leftTimberCeil = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(3.8, 0.08, 7.6)),
+    ctx.materials.warmOak,
+  );
+  leftTimberCeil.position.set(-4.0, STANDARD_CEILING_Y - 0.55, -10.0);
+  shellGroup.add(leftTimberCeil);
+
+  // Coffered Pale-Oak Square Ceiling Grid over Dining Hall (X:[-5.5, 19.5], Z:[-6.4, 3.6], soffit Y = 5.50m)
+  const cofferY = INTERIOR_FLOOR_Y + 4.52; // 5.50m (well above 4.96m door headers!)
+  const cofferCols = 10;
+  const cofferRows = 4;
+  const cofferMinX = -5.5;
+  const cofferMinZ = -6.4;
+  const cellW = 25.0 / cofferCols; // 2.50m square modules
+  const cellD = 10.0 / cofferRows; // 2.50m square modules
+
+  // Recessed warm blonde-oak square ceiling coffer panels (1 InstancedMesh draw call, Photos 1 & 2!)
+  const cofferPanelGeo = ctx.registry.trackGeo(new THREE.BoxGeometry(cellW - 0.28, 0.06, cellD - 0.28));
+  const cofferPanels = new THREE.InstancedMesh(
+    cofferPanelGeo,
+    ctx.materials.cafeBlondeOakCofferPanel,
+    cofferCols * cofferRows,
+  );
+  let cpIdx = 0;
+  for (let r = 0; r < cofferRows; r++) {
+    for (let c = 0; c < cofferCols; c++) {
+      dummy.position.set(
+        cofferMinX + (c + 0.5) * cellW,
+        cofferY + 0.22,
+        cofferMinZ + (r + 0.5) * cellD,
+      );
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      cofferPanels.setMatrixAt(cpIdx++, dummy.matrix);
+    }
+  }
+  cofferPanels.instanceMatrix.needsUpdate = true;
+  shellGroup.add(cofferPanels);
+
+  // Wide intersecting pale-oak coffer beams + centered matte-black linear HVAC reveal slots (Photos 1 & 2!)
+  const oakBeamMatrices: THREE.Matrix4[] = [];
+  const blackSlotMatrices: THREE.Matrix4[] = [];
+  const beamW = 0.28;
+  const beamH = 0.24;
+
+  // East-West beams (cofferRows + 1 = 5 beams running X:[-5.5, 19.5])
+  for (let r = 0; r <= cofferRows; r++) {
+    const bz = cofferMinZ + r * cellD;
+    dummy.position.set(7.0, cofferY + beamH * 0.5, bz);
     dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(1, 1, 1);
+    dummy.scale.set(25.28, beamH, beamW);
     dummy.updateMatrix();
-    cafeBaffles.setMatrixAt(i, dummy.matrix);
-  }
-  cafeBaffles.instanceMatrix.needsUpdate = true;
-  shellGroup.add(cafeBaffles);
+    oakBeamMatrices.push(dummy.matrix.clone());
 
-  const cafeCoveGeo = ctx.registry.trackGeo(new THREE.BoxGeometry(24.6, 0.035, 0.14));
-  for (const lz of [-12.8, -6.2, 2.6]) {
-    const cove = new THREE.Mesh(cafeCoveGeo, ctx.materials.coveGlow);
-    cove.position.set(7.0, STANDARD_CEILING_Y - 0.37, lz);
-    shellGroup.add(cove);
+    // Black linear HVAC slot centered in each span along this E-W oak beam
+    for (let c = 0; c < cofferCols; c++) {
+      const sx = cofferMinX + (c + 0.5) * cellW;
+      dummy.position.set(sx, cofferY - 0.004, bz);
+      dummy.scale.set(cellW - 0.72, 0.022, 0.068);
+      dummy.updateMatrix();
+      blackSlotMatrices.push(dummy.matrix.clone());
+    }
   }
+
+  // North-South beams (cofferCols + 1 = 11 beams running Z:[-6.4, 3.6])
+  for (let c = 0; c <= cofferCols; c++) {
+    const bx = cofferMinX + c * cellW;
+    dummy.position.set(bx, cofferY + beamH * 0.5, -1.4);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(beamW, beamH, 10.28);
+    dummy.updateMatrix();
+    oakBeamMatrices.push(dummy.matrix.clone());
+
+    for (let r = 0; r < cofferRows; r++) {
+      const sz = cofferMinZ + (r + 0.5) * cellD;
+      dummy.position.set(bx, cofferY - 0.004, sz);
+      dummy.scale.set(0.068, 0.022, cellD - 0.72);
+      dummy.updateMatrix();
+      blackSlotMatrices.push(dummy.matrix.clone());
+    }
+  }
+
+  // Dark acoustic shadow-joint intersections (matching crisp black node reveals in Photo 1 & 2)
+  for (let r = 0; r <= cofferRows; r++) {
+    for (let c = 0; c <= cofferCols; c++) {
+      dummy.position.set(cofferMinX + c * cellW, cofferY - 0.006, cofferMinZ + r * cellD);
+      dummy.scale.set(0.11, 0.024, 0.11);
+      dummy.updateMatrix();
+      blackSlotMatrices.push(dummy.matrix.clone());
+    }
+  }
+
+  const unitBoxGeo = ctx.registry.trackGeo(new THREE.BoxGeometry(1, 1, 1));
+  const cofferBeamsInst = new THREE.InstancedMesh(
+    unitBoxGeo,
+    ctx.materials.cafeBlondeOakCeiling,
+    oakBeamMatrices.length,
+  );
+  for (let i = 0; i < oakBeamMatrices.length; i++) {
+    cofferBeamsInst.setMatrixAt(i, oakBeamMatrices[i]);
+  }
+  cofferBeamsInst.instanceMatrix.needsUpdate = true;
+
+  const cofferSlotsInst = new THREE.InstancedMesh(
+    unitBoxGeo,
+    ctx.materials.matteBlackMetal,
+    blackSlotMatrices.length,
+  );
+  for (let i = 0; i < blackSlotMatrices.length; i++) {
+    cofferSlotsInst.setMatrixAt(i, blackSlotMatrices[i]);
+  }
+  cofferSlotsInst.instanceMatrix.needsUpdate = true;
+  shellGroup.add(cofferBeamsInst, cofferSlotsInst);
+
+  // Smooth matte-white architectural ceiling soffit & fascia over Back Counter & Kitchen (Z:[-13.8, -7.8], Photos 3 & 4!)
+  const counterSoffitY = INTERIOR_FLOOR_Y + 3.74; // 4.72m
+  const counterSoffit = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(22.2, 0.14, 6.0)),
+    ctx.materials.storeCeilingWhite,
+  );
+  counterSoffit.position.set(8.6, counterSoffitY + 0.07, -10.8);
+  shellGroup.add(counterSoffit);
+
+  // Crisp tall vertical matte-white bulkhead fascia facing dining hall above counter (Photo 3!)
+  const counterBulkheadH = Math.max(0.5, STANDARD_CEILING_Y - counterSoffitY - 0.12);
+  const counterBulkhead = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(22.2, counterBulkheadH, 0.16)),
+    ctx.materials.storeCeilingWhite,
+  );
+  counterBulkhead.position.set(8.6, counterSoffitY + counterBulkheadH * 0.5, -7.84);
+  shellGroup.add(counterBulkhead);
+
+  // Narrow matte-black linear HVAC slot channels inset along front edge of white counter soffit (Photo 3!)
+  for (const sx of [0.8, 5.2, 9.6, 14.0, 17.8]) {
+    const cSlot = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(3.4, 0.025, 0.085)),
+      ctx.materials.matteBlackMetal,
+    );
+    cSlot.position.set(sx, counterSoffitY - 0.005, -8.38);
+    shellGroup.add(cSlot);
+  }
+
+  // Two neat rows of warm recessed circular LED downlights across the white counter soffit (Photo 4!)
+  const downlightXs = [-1.0, 1.4, 3.8, 6.2, 8.6, 11.0, 13.4, 15.8, 18.2];
+  const downlightZs = [-9.45, -12.15];
+  const dlGeo = ctx.registry.trackGeo(new THREE.CylinderGeometry(0.085, 0.085, 0.02, 12));
+  const dlInst = new THREE.InstancedMesh(
+    dlGeo,
+    ctx.materials.pendantGlow,
+    downlightXs.length * downlightZs.length,
+  );
+  let dlIdx = 0;
+  for (const dz of downlightZs) {
+    for (const dx of downlightXs) {
+      dummy.position.set(dx, counterSoffitY - 0.004, dz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      dlInst.setMatrixAt(dlIdx++, dummy.matrix);
+    }
+  }
+  dlInst.instanceMatrix.needsUpdate = true;
+  shellGroup.add(dlInst);
 
   // 3d. The Huddle (X:[+20,+42]) — Dark acoustic plenum + Sculpted Hanging Warm-Neutral Acoustic Felt
   //     Ceiling Baffles alternating with Douglas fir acoustic fins & integrated warm LED bars!
@@ -1642,8 +2245,11 @@ export function buildFlooringCeilingsAndLighting(ctx: InteriorBuildContext): voi
   addWarmInteriorLight(ctx, shellGroup, -31.8, INTERIOR_FLOOR_Y + 4.2, -4.2, '#ffebd0', 20, 5.2, 20);
   addWarmInteriorLight(ctx, shellGroup, -23.5, INTERIOR_FLOOR_Y + 4.9, -7.8, '#eef6ff', 22, 5.4, 20);
   addWarmInteriorLight(ctx, shellGroup, -13, INTERIOR_FLOOR_Y + 4.7, -5.0, '#ffeed8', 20, 4.8, 19);
-  addWarmInteriorLight(ctx, shellGroup, 2, INTERIOR_FLOOR_Y + 4.8, -5.0, '#ffe4c2', 22, 5.5, 23);
-  addWarmInteriorLight(ctx, shellGroup, 13, INTERIOR_FLOOR_Y + 4.8, -6.5, '#ffe2bc', 22, 5.5, 23);
+  addWarmInteriorLight(ctx, shellGroup, 2, INTERIOR_FLOOR_Y + 4.4, -3.5, '#ffe4c2', 22, 5.5, 23);
+  addWarmInteriorLight(ctx, shellGroup, 13, INTERIOR_FLOOR_Y + 4.2, -9.8, '#ffe6c6', 22, 5.8, 24);
+  // Warm golden accents for Hidden Back-Right Ochre Alcove & Back-Left Restrooms/Mural Arch
+  addWarmInteriorLight(ctx, shellGroup, 15.0, INTERIOR_FLOOR_Y + 3.4, -5.5, '#ffdaa0', 14, 4.4, 18);
+  addWarmInteriorLight(ctx, shellGroup, -3.4, INTERIOR_FLOOR_Y + 3.6, -11.4, '#ffe8c8', 14, 3.8, 16);
   addWarmInteriorLight(ctx, shellGroup, 31, INTERIOR_FLOOR_Y + 4.8, -5.0, '#ffe6c6', 24, 5.5, 21);
   // Concourse gallery uplights
   addWarmInteriorLight(ctx, shellGroup, -24, INTERIOR_FLOOR_Y + 7.2, -17.0, '#fff0dc', 28, 4.0, 18);
