@@ -37,6 +37,11 @@ export interface ProductItem {
   demoSlides?: ProductDemoSlide[];
 }
 
+export interface QuickFact {
+  label: string;
+  value: string;
+}
+
 export interface ArtworkItem {
   id: string;
   title: string;
@@ -51,6 +56,79 @@ export interface ArtworkItem {
   description: string;
   story: string;
   interactiveHint?: string;
+  /** Crisp 8–14 word visual hook for scannable gallery cards */
+  tagline?: string;
+  /** 3 short metadata chips (e.g. Height, Material, Fabrication) */
+  quickFacts?: QuickFact[];
+  /** 3 concise 1-line bullets replacing dense paragraphs */
+  highlights?: string[];
+  /** Verified Wikimedia Commons CC/public-domain direct image URL (only populated when verified) */
+  referencePhotoUrl?: string;
+  /** Attribution & license string corresponding to referencePhotoUrl */
+  referencePhotoCredit?: string;
+}
+
+export interface ArchitectureHotspotItem extends Hotspot {
+  /** Crisp 8–14 word visual hook for scannable architecture cards */
+  tagline?: string;
+  /** 3 short metadata chips for quick visual scanning */
+  quickFacts?: QuickFact[];
+  /** 3 concise 1-line engineering & sustainability highlights */
+  highlights?: string[];
+  /** Verified Wikimedia Commons CC/public-domain direct image URL (only populated when verified) */
+  referencePhotoUrl?: string;
+  /** Attribution & license string corresponding to referencePhotoUrl */
+  referencePhotoCredit?: string;
+}
+
+export type CompassDirection = 'N' | 'NW' | 'NE' | 'S' | 'SW' | 'SE' | 'E' | 'W';
+export type CardinalAxis = 'north' | 'south' | 'east' | 'west';
+
+export interface SurroundingLandmark {
+  id: string;
+  name: string;
+  shortLabel: string;
+  address: string;
+  cardinal: CardinalAxis;
+  compassDirection: CompassDirection;
+  distanceText: string;
+  walkTime?: string;
+  bikeTime?: string;
+  access: 'public' | 'googlers-only' | 'mixed';
+  category: 'campus' | 'park' | 'trail' | 'museum' | 'venue' | 'aerospace' | 'bikeway';
+  tagline: string;
+  description: string;
+  placementHint: string;
+  /** Normalized [dx, dz] compass bearing vector in 3D world space (North = [0, -1], East = [1, 0]) */
+  worldBearingUnit: [number, number];
+  /** Suggested horizon/perimeter visual anchor coordinate for 3D surroundings builder */
+  horizonHintPosition: Vec3Tuple;
+  accentColor: string;
+  /** Verified Wikimedia Commons CC/public-domain direct image URL (only populated when verified) */
+  referencePhotoUrl?: string;
+  /** Attribution & license string corresponding to referencePhotoUrl */
+  referencePhotoCredit?: string;
+}
+
+export interface WayfindingEntry {
+  label: string;
+  arrow: 'left' | 'right' | 'straight' | 'back';
+  compass: CompassDirection;
+  travelTime: string;
+  accessBadge?: 'Public' | 'Googlers Only';
+  landmarkId?: string;
+}
+
+export interface CampusWayfindingSign {
+  id: string;
+  title: string;
+  subtitle: string;
+  zone: LocationId;
+  position: Vec3Tuple;
+  /** Y-axis rotation in radians facing approaching pedestrians */
+  facingYaw: number;
+  placementHint: string;
+  entries: WayfindingEntry[];
 }
 
 export interface CafeMenuItem {
@@ -554,6 +632,17 @@ export const PUBLIC_ARTWORKS: ArtworkItem[] = [
     story:
       'Curated with the Burning Man Project and local Mountain View community workshops, The Orb blurs architecture and sculpture. Using custom structural-pleating computation, paper-thin aluminum shells branch upward, split into arched portals, and rejoin overhead with zero internal beams—inviting visitors to step inside a dreamy acoustic sanctuary.',
     interactiveHint: 'Walk directly underneath the arched portals and look up at the perforated dome.',
+    tagline: 'A 33-foot self-supporting perforated aluminum shell casting lace shadows across the plaza.',
+    quickFacts: [
+      { label: 'Height', value: '10 m (33 ft)' },
+      { label: 'Material', value: '3 mm Aluminum' },
+      { label: 'Assembly', value: '6,441 Parts · 217,847 Rivets' },
+    ],
+    highlights: [
+      'Zero internal beams — ultra-thin pleated aluminum holds itself up through computational geometry.',
+      'Walk right through its arched portals into a breezy, dappled-light acoustic sanctuary.',
+      'Transforms into a warm glowing sculptural lantern after sunset.',
+    ],
   },
   {
     id: SITE_ANCHORS.artHalo.id,
@@ -573,6 +662,17 @@ export const PUBLIC_ARTWORKS: ArtworkItem[] = [
     story:
       'Inspired by follies in Romantic English gardens, SOFTlab positioned Halo amid native Coast live oaks with no front or back so its crown peeks just above the tree line. Stepping through its serene arched exterior plunges visitors into a meditative kaleidoscope of shifting prismatic light.',
     interactiveHint: 'Step right inside Halo and orbit your gaze to watch the dichroic colors shift.',
+    tagline: 'A quiet silver garden drum hiding a dazzling dichroic rainbow crystal geode inside.',
+    quickFacts: [
+      { label: 'Scale', value: '6.0 m × 6.5 m' },
+      { label: 'Exterior', value: '1,400+ Aluminum Tubes' },
+      { label: 'Interior', value: '200+ Dichroic Modules' },
+    ],
+    highlights: [
+      'Uses soap-bubble thin-film optics so colors shift with every step you take.',
+      'Glows gold, amber, and emerald in daylight; flips to electric blue and violet at night.',
+      'Inspired by Romantic English garden follies rising above native Coast live oaks.',
+    ],
   },
   {
     id: SITE_ANCHORS.artCurious.id,
@@ -592,6 +692,17 @@ export const PUBLIC_ARTWORKS: ArtworkItem[] = [
     story:
       'Selected from over 200 entries, Curious honors California’s official state mammal—the California grizzly bear, which went extinct less than 75 years after the Gold Rush. Posed peeking under its pedestal beside a small plaque reading “Curious?”, the sculpture bridges local natural history, ecological reflection, and tactile wonder.',
     interactiveHint: 'Inspect the edge-set copper penny coat up close and look for the “Curious?” plaque.',
+    tagline: 'A playful California grizzly clad in 160,000 edge-set copper pennies peeking under its plinth.',
+    quickFacts: [
+      { label: 'Size', value: '2.4 m × 3.2 m' },
+      { label: 'Surface', value: '160,000+ Copper Pennies' },
+      { label: 'Artists', value: 'Robert & Lisa Ferguson' },
+    ],
+    highlights: [
+      'Every copper penny is hand-placed edge-on to mimic shaggy, shimmering bear fur.',
+      'Honors California’s official state mammal alongside a whimsical “Curious?” ground plaque.',
+      'Selected from over 200 global entries curated with the Burning Man Project.',
+    ],
   },
   {
     id: SITE_ANCHORS.artRockspinner.id,
@@ -611,6 +722,17 @@ export const PUBLIC_ARTWORKS: ArtworkItem[] = [
     story:
       'Rockspinner celebrates the joyful collision between geological permanence and human ingenuity. Paying homage to the industrial ball bearing first patented in 1869 by Parisian bicycle mechanic Jules Suriray, it turns tons of raw stone into an effortless kinetic delight for visitors of all ages.',
     interactiveHint: 'Click Rockspinner or press E to impart momentum and watch the granite boulder spin!',
+    tagline: 'A multi-ton raw Sierra granite boulder you can spin effortlessly with one fingertip.',
+    quickFacts: [
+      { label: 'Stone', value: '~2.4 m Natural Granite' },
+      { label: 'Mechanism', value: 'Precision Ball Bearings' },
+      { label: 'Artist', value: 'Zachary Coffin' },
+    ],
+    highlights: [
+      'Heavy-duty bearings inside the steel pedestal turn multi-ton stone into silky kinetic motion.',
+      'Pays homage to bicycle mechanic Jules Suriray’s 1869 industrial ball-bearing patent.',
+      'Click or press E in the plaza to give the granite boulder a smooth spin.',
+    ],
   },
   {
     id: SITE_ANCHORS.artQuantum.id,
@@ -630,6 +752,17 @@ export const PUBLIC_ARTWORKS: ArtworkItem[] = [
     story:
       'Sculpted by a former quantum physicist who studied under Nobel laureate Anton Zeilinger, Quantum Meditation II embodies wave–particle duality—serving as a contemplative visual metaphor for the shift from isolated physical objects to interconnected information systems.',
     interactiveHint: 'Walk smoothly around its front and side axes to witness the optical vanishing effect.',
+    tagline: 'A mirrored stainless-steel meditating figure that optically vanishes when viewed straight-on.',
+    quickFacts: [
+      { label: 'Height', value: '~2.8 m Seated Figure' },
+      { label: 'Material', value: 'Sliced Mirror Steel' },
+      { label: 'Artist', value: 'Julian Voss-Andreae' },
+    ],
+    highlights: [
+      'Waterjet-cut parallel steel slices align head-on to make the solid figure turn transparent.',
+      'Created by a former quantum physicist who studied under Nobel laureate Anton Zeilinger.',
+      'Turns wave–particle duality into an unforgettable walk-around optical illusion.',
+    ],
   },
   {
     id: SITE_ANCHORS.artGo.id,
@@ -649,6 +782,17 @@ export const PUBLIC_ARTWORKS: ArtworkItem[] = [
     story:
       'Inspired by Go—the 4,000-year-old board game also linked to DeepMind’s historic AlphaGo breakthrough—each of the 600 discs carries a playful or philosophical question referencing Google Search’s billions of daily queries while inviting face-to-face conversation.',
     interactiveHint: 'Click Go or press E to send a ripple of flipping black-and-white discs across the wall!',
+    tagline: 'A tactile walk-around wall of 600 flippable black-and-white discs sparking real-life conversation.',
+    quickFacts: [
+      { label: 'Scale', value: '7.0 m × 3.0 m Wall' },
+      { label: 'Interactive', value: '600 Flippable Discs' },
+      { label: 'Artists', value: 'Hou de Sousa' },
+    ],
+    highlights: [
+      'Deliberately “no-tech” kinetic wall inscribed with 600 playful and philosophical questions.',
+      'Honors both the 4,000-year-old board game Go and DeepMind’s AlphaGo breakthrough.',
+      'Click or press E to send a cascading monochrome ripple across the lattice.',
+    ],
   },
   {
     id: 'art-farm-to-table',
@@ -667,6 +811,17 @@ export const PUBLIC_ARTWORKS: ArtworkItem[] = [
     story:
       'Commissioned through Google’s Artist-in-Residence (AiR) program for the company’s first public dining room, John Patrick Thomas illustrates the living ecological cycle connecting Santa Clara Valley farms, harvests, kitchens, and communal neighborhood tables.',
     interactiveHint: 'View along the north dining wall inside Café @ Mountain View.',
+    tagline: 'A vivid three-part café mural tracing California harvests from Santa Clara soil to table.',
+    quickFacts: [
+      { label: 'Span', value: '9 m × 2.8 m Triptych' },
+      { label: 'Location', value: 'Café @ Mountain View' },
+      { label: 'Program', value: 'Google AiR Mural' },
+    ],
+    highlights: [
+      'Anchored directly above Café @ Mountain View’s cushioned perimeter dining banquette.',
+      'Celebrates local California farmers, orchards, and seasonal neighborhood dining.',
+      'Painted with Red List Free, zero-VOC archival pigments on acoustic gallery panels.',
+    ],
   },
   {
     id: 'art-maka-oniye',
@@ -685,6 +840,17 @@ export const PUBLIC_ARTWORKS: ArtworkItem[] = [
     story:
       'Created by Oakland-based Oglála Lakȟóta Sioux artist-in-residence Angelica Trimble-Yanu, Maka Oniye (“Breathing Earth”) reflects on how cutting-edge technological innovation can remain grounded in Indigenous stewardship, reciprocity, and reverence for the living planet.',
     interactiveHint: 'Displayed along the west gallery feature wall inside the Google Store.',
+    tagline: 'Hand-pulled Lakȟóta monotype prints uniting Indigenous earth stewardship with future AI inside the Store.',
+    quickFacts: [
+      { label: 'Medium', value: 'Archival Monotypes' },
+      { label: 'Location', value: 'Google Store West Wall' },
+      { label: 'Artist', value: 'Angelica Trimble-Yanu' },
+    ],
+    highlights: [
+      '“Maka Oniye” translates to “Breathing Earth” in the Oglála Lakȟóta tradition.',
+      'Framed in FSC-certified pale oak along the warm plaster arrival wall of Google Store.',
+      'Explores reciprocity between emerging artificial intelligence and living ecosystems.',
+    ],
   },
   {
     id: 'art-gradient-canvas',
@@ -703,6 +869,17 @@ export const PUBLIC_ARTWORKS: ArtworkItem[] = [
     story:
       'Conceived as a living dialogue between contemporary artists and machine intelligence, Gradient Canvas pairs landmark generative and AI-assisted works with the calm timber-and-stone architecture of Gradient Canopy.',
     interactiveHint: 'Stroll the Gradient Canvas Concourse connecting all four ground-floor public venues.',
+    tagline: 'A luminous permanent concourse showcase of pioneering generative and AI-assisted digital art.',
+    quickFacts: [
+      { label: 'Curators', value: 'Gray Area + HLW' },
+      { label: 'Location', value: 'Main Public Concourse' },
+      { label: 'Artists', value: '5 Generative Pioneers' },
+    ],
+    highlights: [
+      'Features digital works by Refik Anadol, Casey Reas, Trevor Paglen, Sasha Stiles & A.D. Ginsberg.',
+      'Recessed ultra-fine-pitch LED walls reflect softly across the honed terrazzo promenade.',
+      'Links all four ground-floor Visitor Experience venues indoors beneath the timber canopy.',
+    ],
   },
 ];
 
@@ -1566,7 +1743,7 @@ export const EASTER_EGGS: EasterEggItem[] = [
 // 9. EIGHT GRADIENT CANOPY ARCHITECTURAL & SUSTAINABILITY DISCOVERY HOTSPOTS
 // ============================================================================
 
-export const ARCHITECTURE_HOTSPOTS: Hotspot[] = [
+export const ARCHITECTURE_HOTSPOTS: ArchitectureHotspotItem[] = [
   {
     id: 'arch-dragonscale',
     title: 'Dragonscale Solar Canopy Roof',
@@ -1582,6 +1759,20 @@ export const ARCHITECTURE_HOTSPOTS: Hotspot[] = [
     ],
     details:
       'Co-designed by BIG (Bjarke Ingels Group) and Heatherwick Studio, the faceted rhomboidal “dragonscale” skin departs from flat dark solar panels so curved pavilion surfaces generate clean energy across extended daylight hours.',
+    tagline: 'Silver prismatic solar shingles wrapping a sweeping catenary roof to power 40% of demand.',
+    quickFacts: [
+      { label: 'Output', value: '~4 MW Solar' },
+      { label: 'Power Share', value: '~40% Annual' },
+      { label: 'Twin Skin', value: '~90,000 Tiles' },
+    ],
+    highlights: [
+      'Textured silver BIPV tiles trap low morning and late-afternoon sun without sky glare.',
+      'Co-designed by BIG and Heatherwick Studio across both Gradient Canopy and Bay View.',
+      'Replaces rigid flat dark panels with a sculpted, energy-generating architectural skin.',
+    ],
+    referencePhotoUrl: 'https://upload.wikimedia.org/wikipedia/commons/7/7b/Google_Bay_View_complex.jpg',
+    referencePhotoCredit:
+      'Twin BIG + Heatherwick dragonscale BIPV canopy (Google Bay View) · Photo: Dicklyon, CC BY-SA 4.0 (Wikimedia Commons)',
   },
   {
     id: 'arch-smiles',
@@ -1598,6 +1789,17 @@ export const ARCHITECTURE_HOTSPOTS: Hotspot[] = [
     ],
     details:
       'By calibrating each curved clerestory hood against Mountain View’s solar angles, the roof envelope harvests generous indirect sky light while shielding desks and public galleries from harsh solar heat gain.',
+    tagline: 'Sixty-four curved clerestory arcs peel open the roof to flood timber floors with soft daylight.',
+    quickFacts: [
+      { label: 'Skylights', value: '64 “Smiles”' },
+      { label: 'Roof Peak', value: '33.8 m (111 ft)' },
+      { label: 'Eave Height', value: '14.6 m (48 ft)' },
+    ],
+    highlights: [
+      'Tuned to Mountain View solar angles to welcome indirect daylight while cutting glare.',
+      'Slashes daytime artificial lighting demand across 595,000 sq ft of interior space.',
+      'Creates Gradient Canopy’s unmistakable wavy silhouette along North Bayshore.',
+    ],
   },
   {
     id: 'arch-timber-masts',
@@ -1614,6 +1816,17 @@ export const ARCHITECTURE_HOTSPOTS: Hotspot[] = [
     ],
     details:
       'Decoupling the long-span protective canopy from rigid interior walls allows Google’s stepped interior platforms to reconfigure flexibly over decades without demolishing the primary building envelope.',
+    tagline: 'Hangar-inspired steel masts suspending an acoustic mass-timber roof over adaptable CLT decks.',
+    quickFacts: [
+      { label: 'Timber', value: '>99% FSC Wood' },
+      { label: 'Floor Area', value: '595,000 sq ft' },
+      { label: 'Architects', value: 'BIG + Heatherwick' },
+    ],
+    highlights: [
+      'Long-span steel masts free interior platforms to reconfigure without structural demolition.',
+      'Warm slatted timber soffits soften acoustics across both concourse and outdoor eaves.',
+      'Over 99% of permanent and temporary construction lumber is FSC-certified.',
+    ],
   },
   {
     id: 'arch-geothermal',
@@ -1630,6 +1843,17 @@ export const ARCHITECTURE_HOTSPOTS: Hotspot[] = [
     ],
     details:
       'Closed-loop heat-exchange piping embedded directly inside structural foundation piles exchanges thermal energy with the earth year-round—heating in crisp Bay Area mornings and cooling on warm summer afternoons.',
+    tagline: 'North America’s largest campus geothermal pile network slashing cooling water use by 90%.',
+    quickFacts: [
+      { label: 'Energy Piles', value: '2,500 Integrated' },
+      { label: 'Water Cut', value: '~90% Less Cooling' },
+      { label: 'Annual Saving', value: '~5M Gallons' },
+    ],
+    highlights: [
+      'Closed-loop piping runs inside structural foundation piles to exchange heat with earth.',
+      'Naturally warms interiors on cool bay mornings and cools them on summer afternoons.',
+      'Saves roughly 5 million gallons of evaporative cooling-tower water every year.',
+    ],
   },
   {
     id: 'arch-cistern',
@@ -1646,6 +1870,17 @@ export const ARCHITECTURE_HOTSPOTS: Hotspot[] = [
     ],
     details:
       'Paired with surface native sedge and river-cobble bioswales around the outdoor plaza, the closed-loop water platform minimizes municipal potable water draw even through California dry seasons.',
+    tagline: 'An underground Olympic-sized rainwater cistern powering 100% of non-potable campus water.',
+    quickFacts: [
+      { label: 'Capacity', value: '721,000 Gallons' },
+      { label: 'Reuse Rate', value: '100% Non-Potable' },
+      { label: '2030 Target', value: '120% Water Positive' },
+    ],
+    highlights: [
+      'Captures roof stormwater in a basement vault exceeding an Olympic swimming pool.',
+      'Supplies 100% of native garden irrigation, toilet flushing, and cooling makeup.',
+      'Works hand-in-hand with plaza sedge and river-cobble stormwater bioswales.',
+    ],
   },
   {
     id: 'arch-all-electric',
@@ -1662,6 +1897,17 @@ export const ARCHITECTURE_HOTSPOTS: Hotspot[] = [
     ],
     details:
       'Eliminating natural gas combustion improves indoor air quality for culinary teams and visitors alike while allowing all campus heat and power loads to run directly on solar and carbon-free grid electricity.',
+    tagline: 'Zero natural gas on site — even Café @ Mountain View’s culinary kitchen runs 100% electric.',
+    quickFacts: [
+      { label: 'Fossil Fuels', value: 'Zero On-Site' },
+      { label: 'Energy Goal', value: '24/7 Carbon-Free' },
+      { label: 'Opened', value: 'Oct 12, 2023' },
+    ],
+    highlights: [
+      'Commercial induction ranges, ovens, and espresso bars eliminate indoor gas combustion.',
+      'Directly powered by the overhead dragonscale solar roof and regional clean electricity.',
+      'Delivers cleaner air quality for culinary staff and public dining guests alike.',
+    ],
   },
   {
     id: 'arch-reoaking',
@@ -1678,6 +1924,17 @@ export const ARCHITECTURE_HOTSPOTS: Hotspot[] = [
     ],
     details:
       'Replacing thirsty corporate lawns with drought-resilient California oaks, willows, coyote mint, yarrow, and narrowleaf milkweed creates a thriving wildlife corridor merging directly into neighboring Charleston Park.',
+    tagline: 'Four restored native acres re-oaking Silicon Valley for Monarchs, songbirds, and neighbors.',
+    quickFacts: [
+      { label: 'Habitat', value: '4 Vegetated Acres' },
+      { label: 'Site Size', value: '18 Acres Total' },
+      { label: 'Landscape', value: 'Hargreaves Jones' },
+    ],
+    highlights: [
+      'Replaces thirsty turf with native Coast live oaks, Valley oaks, and California sycamores.',
+      'Narrowleaf milkweed, yarrow, and coyote mint sustain migrating Monarch butterflies.',
+      'Blends seamlessly with zero fences into neighboring public Charleston Park.',
+    ],
   },
   {
     id: 'arch-living-building',
@@ -1694,5 +1951,550 @@ export const ARCHITECTURE_HOTSPOTS: Hotspot[] = [
     ],
     details:
       'Bird-safe low-iron glass curtain walls, zero-step plaza thresholds, Aidlin Darling Design’s FSC oak and cork store spine, and free nonprofit Huddle rooms transform a tech headquarters into an open civic landmark.',
+    tagline: 'Toxin-free Living Building Challenge interiors opening a tech headquarters straight to the public.',
+    quickFacts: [
+      { label: 'Rating', value: 'LEED v4 Platinum' },
+      { label: 'Materials', value: 'ILFI LBC Red List Free' },
+      { label: 'Public Hub', value: '~15,840 sq ft Indoor' },
+    ],
+    highlights: [
+      'Every interior finish and outdoor artwork is vetted Red List Free against toxic chemicals.',
+      'Zero-step bird-safe glass thresholds welcome neighbors with no badges or gates.',
+      'Includes free community reservations inside The Huddle for local Mountain View nonprofits.',
+    ],
+  },
+];
+
+// ============================================================================
+// 10. REAL SURROUNDING MOUNTAIN VIEW & GOOGLE CAMPUS LANDMARKS (4 COMPASS AXES)
+// ============================================================================
+
+export const SURROUNDING_LANDMARKS: SurroundingLandmark[] = [
+  // --- WEST (-X, across N. Shoreline Blvd) ---
+  {
+    id: 'landmark-googleplex',
+    name: 'Googleplex',
+    shortLabel: 'Googleplex HQ',
+    address: '1600 Amphitheatre Pkwy, Mountain View, CA 94043',
+    cardinal: 'west',
+    compassDirection: 'W',
+    distanceText: '~0.33 mi west across N. Shoreline Blvd',
+    walkTime: '~4–6 min walk',
+    bikeTime: '~2 min bike',
+    access: 'mixed',
+    category: 'campus',
+    tagline: 'Google’s iconic original headquarters campus just across N. Shoreline Blvd.',
+    description:
+      'Established in 2004 on the former Silicon Graphics site, Googleplex’s sunlit courtyards, colorful umbrellas, sand volleyball court, and Stan the T-Rex statue sit directly west of Gradient Canopy.',
+    placementHint:
+      'West horizon (-X) across N. Shoreline Blvd; stepped low-rise ochre/terracotta & slate glass headquarters silhouette framed by mature pines and sycamores.',
+    worldBearingUnit: [-0.99, -0.1],
+    horizonHintPosition: [-135, 0, -6],
+    accentColor: '#4285F4',
+    referencePhotoUrl: 'https://upload.wikimedia.org/wikipedia/commons/a/a5/Googleplex_%284104387867%29.jpg',
+    referencePhotoCredit: 'Googleplex in Mountain View · Photo: Håkan Dahlström, CC BY 2.0 (Wikimedia Commons)',
+  },
+  {
+    id: 'landmark-bldg-40-43',
+    name: 'Google Buildings 40–43 & Main Quad',
+    shortLabel: 'Bldgs 40–43 / Quad',
+    address: '1600 Amphitheatre Pkwy (Core Quad), Mountain View, CA',
+    cardinal: 'west',
+    compassDirection: 'W',
+    distanceText: '~0.25 mi west across N. Shoreline Blvd',
+    walkTime: '~4 min walk',
+    bikeTime: '~2 min bike',
+    access: 'mixed',
+    category: 'campus',
+    tagline: 'The famous four-building central courtyard home to Stan the bronze T-Rex.',
+    description:
+      'Designed in 1994 by STUDIOS Architecture, Buildings 40, 41, 42, and 43 ring the central Googleplex Quad—connected straight to Gradient Canopy via shaded pedestrian crosswalks and GBike lanes.',
+    placementHint:
+      'Immediate west-southwest midground (-X, slight +Z) across Shoreline Blvd; four angular two-story postmodern glass-and-stucco wings enclosing a green courtyard.',
+    worldBearingUnit: [-0.98, 0.18],
+    horizonHintPosition: [-110, 0, 12],
+    accentColor: '#EA4335',
+  },
+  {
+    id: 'landmark-shoreline-bikeway',
+    name: 'N. Shoreline Blvd Bikeway',
+    shortLabel: 'Shoreline Bikeway',
+    address: 'N. Shoreline Blvd Corridor, Mountain View, CA',
+    cardinal: 'west',
+    compassDirection: 'W',
+    distanceText: 'Adjacent along West edge',
+    walkTime: 'Adjacent',
+    bikeTime: 'Direct access',
+    access: 'public',
+    category: 'bikeway',
+    tagline: 'Protected north–south cycling corridor linking Shoreline Park, Googleplex, and Downtown.',
+    description:
+      'Running directly along Gradient Canopy’s western arrival edge beside the GBike corral, the N. Shoreline Blvd bikeway connects cyclists seamlessly north to Shoreline Lake and south to the Computer History Museum.',
+    placementHint:
+      'Directly bordering the West (-X) site edge (X ≈ -62..-74); green-striped bikeway, tree-lined median, crosswalk beacons, and GBike racks.',
+    worldBearingUnit: [-1, 0],
+    horizonHintPosition: [-66, 0, 14],
+    accentColor: '#34A853',
+  },
+
+  // --- NORTH / NORTHWEST (-Z) ---
+  {
+    id: 'landmark-gradient-offices',
+    name: 'Gradient Canopy Offices',
+    shortLabel: 'Gradient Canopy Offices',
+    address: '2000 N. Shoreline Blvd (North Tiers), Mountain View, CA',
+    cardinal: 'north',
+    compassDirection: 'N',
+    distanceText: 'Directly north beneath the same roof',
+    walkTime: 'Same building',
+    access: 'googlers-only',
+    category: 'campus',
+    tagline: 'Multi-tier mass-timber Googler workspaces beneath the dragonscale solar canopy.',
+    description:
+      'Behind the public Gradient Canvas Concourse, stepped Cross-Laminated Timber office decks house ~3,000 Googlers beneath 64 smile clerestory windows (employee badge access only).',
+    placementHint:
+      'Immediately north (-Z, z: [-54, -20]) integrated directly behind the public Visitor Experience concourse under the main silver dragonscale roof.',
+    worldBearingUnit: [0, -1],
+    horizonHintPosition: [0, 0, -40],
+    accentColor: '#5F6368',
+  },
+  {
+    id: 'landmark-bay-view',
+    name: 'Google Bay View Campus',
+    shortLabel: 'Bay View Campus',
+    address: '100 Bay View Dr, Mountain View, CA 94043',
+    cardinal: 'north',
+    compassDirection: 'NE',
+    distanceText: '~0.75 mi north-northeast toward San Francisco Bay',
+    walkTime: '~15 min walk',
+    bikeTime: '~5 min bike',
+    access: 'googlers-only',
+    category: 'campus',
+    tagline: 'Twin BIG + Heatherwick dragonscale solar campus beside the San Francisco Bay wetlands.',
+    description:
+      'Opened in May 2022 across 1.1 million sq ft, Bay View shares Gradient Canopy’s silver prismatic BIPV dragonscale roof (~50,000 panels) and North America’s largest integrated geothermal pile system.',
+    placementHint:
+      'North-northeast distant horizon (-Z, +X); twin undulating silver tent-canopy pavilions rising cleanly beyond the North Bayshore tree line.',
+    worldBearingUnit: [0.3, -0.95],
+    horizonHintPosition: [55, 0, -175],
+    accentColor: '#4285F4',
+    referencePhotoUrl: 'https://upload.wikimedia.org/wikipedia/commons/7/7b/Google_Bay_View_complex.jpg',
+    referencePhotoCredit: 'Google Bay View complex · Photo: Dicklyon, CC BY-SA 4.0 (Wikimedia Commons)',
+  },
+  {
+    id: 'landmark-shoreline-amphitheatre',
+    name: 'Shoreline Amphitheatre & Shoreline Lake',
+    shortLabel: 'Shoreline Amphitheatre',
+    address: '1 Amphitheatre Pkwy / 3160 N. Shoreline Blvd, Mountain View, CA',
+    cardinal: 'north',
+    compassDirection: 'NW',
+    distanceText: '~0.45 mi NNW (Amphitheatre) · ~1.0 mi N (Lake)',
+    walkTime: '~9 min walk (Amphitheatre)',
+    bikeTime: '~3–6 min bike',
+    access: 'public',
+    category: 'venue',
+    tagline: 'Twin-peak white concert pavilion (home of Google I/O) and 750-acre bayside park.',
+    description:
+      'Just north along N. Shoreline Blvd rises the unmistakable 22,500-seat white tensile tent canopy of Shoreline Amphitheatre—host of annual Google I/O keynotes—leading further north to Shoreline Lake and San Francisco Bay trails.',
+    placementHint:
+      'North-northwest skyline (-Z, -X); iconic bright-white twin-mast parabolic tensile fabric tent roofs rising above coastal park hills.',
+    worldBearingUnit: [-0.42, -0.91],
+    horizonHintPosition: [-75, 0, -165],
+    accentColor: '#FBBC05',
+  },
+
+  // --- EAST (+X) ---
+  {
+    id: 'landmark-alta-huff',
+    name: 'Google Alta & Huff Ave Offices (Alta Garage)',
+    shortLabel: 'Alta & Huff Offices',
+    address: '1098 Alta Ave & Huff Ave, Mountain View, CA 94043',
+    cardinal: 'east',
+    compassDirection: 'E',
+    distanceText: '~0.25 mi east via Charleston Rd & Huff Ave',
+    walkTime: '~4 min walk',
+    bikeTime: '~1–2 min bike',
+    access: 'mixed',
+    category: 'campus',
+    tagline: 'Neighboring North Bayshore office cluster and free public Alta Visitor Garage.',
+    description:
+      'Located just across the eastern native oak grove and Huff Ave corridor, Google’s Alta and Huff Ave campus cluster includes the visitor-accessible Alta Garage providing free public parking for Gradient Canopy guests.',
+    placementHint:
+      'East midground (+X, slight +Z) beyond the eastern oak gardens; sleek low-rise glass-and-timber offices paired with a louvered concrete parking structure.',
+    worldBearingUnit: [0.99, 0.12],
+    horizonHintPosition: [112, 0, 14],
+    accentColor: '#4285F4',
+  },
+  {
+    id: 'landmark-stevens-creek-trail',
+    name: 'Stevens Creek Trail',
+    shortLabel: 'Stevens Creek Trail',
+    address: 'North Bayshore / Shoreline Connector, Mountain View, CA',
+    cardinal: 'east',
+    compassDirection: 'E',
+    distanceText: '~0.45 mi east via Bayshore paths',
+    walkTime: '~9 min walk',
+    bikeTime: '~3 min bike',
+    access: 'public',
+    category: 'trail',
+    tagline: 'Scenic 5-mile paved riparian bikeway connecting San Francisco Bay to Sunnyvale.',
+    description:
+      'Running north–south just east of Google’s North Bayshore buildings, the Class I Stevens Creek Trail carries cyclists, joggers, and commuters from the Bay Trail and Shoreline Park southward past Moffett Field.',
+    placementHint:
+      'East perimeter belt (+X); lush riparian willow & cottonwood corridor framing a smooth paved Class I greenway path.',
+    worldBearingUnit: [0.99, -0.07],
+    horizonHintPosition: [145, 0, -10],
+    accentColor: '#34A853',
+  },
+  {
+    id: 'landmark-nasa-ames',
+    name: 'NASA Ames Research Center & Hangar One',
+    shortLabel: 'NASA Ames / Hangar One',
+    address: 'Moffett Federal Airfield, Mountain View, CA 94035',
+    cardinal: 'east',
+    compassDirection: 'SE',
+    distanceText: '~1.7 mi east-southeast across Stevens Creek',
+    walkTime: '~35 min walk',
+    bikeTime: '~10–12 min bike',
+    access: 'mixed',
+    category: 'aerospace',
+    tagline: 'Historic 1933 Naval airship Hangar One and NASA’s Silicon Valley aerospace research hub.',
+    description:
+      'Dominating the eastern Silicon Valley horizon, the 1,133-foot-long, 198-foot-tall parabolic steel lattice shell of Hangar One anchors Moffett Federal Airfield beside NASA Ames’s wind tunnels and planetary science labs.',
+    placementHint:
+      'Far east-southeast horizon silhouette (+X, +Z); unmistakable monumental curved parabolic barrel-vault lattice frame of Hangar One.',
+    worldBearingUnit: [0.94, 0.34],
+    horizonHintPosition: [240, 0, 85],
+    accentColor: '#0EA5E9',
+  },
+
+  // --- SOUTH (+Z) ---
+  {
+    id: 'landmark-charleston-park',
+    name: 'Charleston Park',
+    shortLabel: 'Charleston Park',
+    address: '1500–1650 Charleston Rd, Mountain View, CA 94043',
+    cardinal: 'south',
+    compassDirection: 'S',
+    distanceText: 'Immediately adjacent along South edge',
+    walkTime: '~1 min walk',
+    bikeTime: 'Direct access',
+    access: 'public',
+    category: 'park',
+    tagline: 'Five-acre public Mountain View oak meadow blending seamlessly with Gradient Canopy’s plaza.',
+    description:
+      'Zero fences divide Gradient Canopy’s 4-acre native oak gardens from neighboring Charleston Park—extending open lawns, shaded picnic groves, and Permanente Creek walking loops right into the Visitor Experience.',
+    placementHint:
+      'Immediately south (+Z, Z > +58) past Charleston Rd bike path; broad rolling sunlit meadow, mature Valley & Coast live oaks, curved paths, and wooden picnic benches.',
+    worldBearingUnit: [-0.2, 0.98],
+    horizonHintPosition: [-18, 0, 92],
+    accentColor: '#34A853',
+  },
+  {
+    id: 'landmark-charleston-campus',
+    name: 'Google Charleston Campus',
+    shortLabel: 'Charleston Campus',
+    address: 'Charleston Rd Corridor, Mountain View, CA 94043',
+    cardinal: 'south',
+    compassDirection: 'SW',
+    distanceText: '~0.2 mi south/southwest across Charleston Rd',
+    walkTime: '~2–4 min walk',
+    bikeTime: '~1 min bike',
+    access: 'mixed',
+    category: 'campus',
+    tagline: 'Adjacent Google engineering offices and transit hubs lining Charleston Road.',
+    description:
+      'Just south across Charleston Road, Google’s multi-building Charleston campus bridges Gradient Canopy with Googleplex via shaded tree-lined walkways, GBike paths, and VTA transit stops.',
+    placementHint:
+      'South-southwest midground (+Z, -X) across Charleston Rd; clean contemporary glass-and-warm-stucco campus buildings behind landscaped shade trees.',
+    worldBearingUnit: [-0.56, 0.83],
+    horizonHintPosition: [-72, 0, 105],
+    accentColor: '#FBBC05',
+  },
+  {
+    id: 'landmark-chm',
+    name: 'Computer History Museum',
+    shortLabel: 'Computer History Museum',
+    address: '1401 N. Shoreline Blvd, Mountain View, CA 94043',
+    cardinal: 'south',
+    compassDirection: 'S',
+    distanceText: '~0.58 mi south along N. Shoreline Blvd',
+    walkTime: '~12 min walk',
+    bikeTime: '~4 min bike',
+    access: 'public',
+    category: 'museum',
+    tagline: 'World-famous Silicon Valley museum chronicling 2,000 years of computing breakthroughs.',
+    description:
+      'A straight 12-minute stroll south down N. Shoreline Blvd leads to the Computer History Museum—home to a working Babbage Difference Engine, ENIAC, Cray-1, Xerox Alto, and Google’s very first corkboard server rack.',
+    placementHint:
+      'South distant landmark (+Z, slight -X) along the N. Shoreline Blvd corridor; crisp white curved-fascia museum pavilion and glass entry atrium.',
+    worldBearingUnit: [-0.11, 0.99],
+    horizonHintPosition: [-22, 0, 190],
+    accentColor: '#EA4335',
+  },
+];
+
+// ============================================================================
+// 11. CAMPUS WAYFINDING SIGNAGE TOTEMS (COLLISION-FREE 3D PLACEMENT SPECS)
+// ============================================================================
+
+export const CAMPUS_WAYFINDING_SIGNS: CampusWayfindingSign[] = [
+  {
+    id: 'sign-west-shoreline',
+    title: 'West Arrival · N. Shoreline Blvd',
+    subtitle: '2000 N. Shoreline Blvd · Mountain View',
+    zone: 'entrance',
+    position: [-51.5, 0, 4.5],
+    facingYaw: Math.PI * 0.5,
+    placementHint:
+      'West arrival forecourt between N. Shoreline Blvd Bikeway and Google Store west curtain wall; faces cyclists and Googleplex pedestrians arriving from -X.',
+    entries: [
+      {
+        label: 'Google Store & Visitor Experience',
+        arrow: 'straight',
+        compass: 'E',
+        travelTime: '1 min walk',
+        accessBadge: 'Public',
+      },
+      {
+        label: 'Shoreline Amphitheatre & Bay View',
+        arrow: 'left',
+        compass: 'N',
+        travelTime: '9–15 min walk',
+        accessBadge: 'Public',
+        landmarkId: 'landmark-shoreline-amphitheatre',
+      },
+      {
+        label: 'Charleston Park & Computer History Museum',
+        arrow: 'right',
+        compass: 'S',
+        travelTime: '1–12 min walk',
+        accessBadge: 'Public',
+        landmarkId: 'landmark-chm',
+      },
+      {
+        label: 'Googleplex & Bldgs 40–43',
+        arrow: 'back',
+        compass: 'W',
+        travelTime: '4 min walk',
+        accessBadge: 'Public',
+        landmarkId: 'landmark-googleplex',
+      },
+    ],
+  },
+  {
+    id: 'sign-central-plaza',
+    title: 'Google Visitor Experience Plaza',
+    subtitle: 'Venues, Public Art & Campus Trailhead',
+    zone: 'plaza',
+    position: [-14.5, 0, 24.5],
+    facingYaw: 0,
+    placementHint:
+      'Sunlit central arrival crossroads between the main Visitor Entrance, Curious, and The Orb; faces south (+Z) to greet plaza guests.',
+    entries: [
+      {
+        label: 'Google Store · Pop-Up · Café · Huddle',
+        arrow: 'back',
+        compass: 'N',
+        travelTime: '1 min walk',
+        accessBadge: 'Public',
+      },
+      {
+        label: 'The Orb · Go · Halo Art Trail',
+        arrow: 'right',
+        compass: 'E',
+        travelTime: '1–2 min walk',
+        accessBadge: 'Public',
+      },
+      {
+        label: 'Curious · Rockspinner · Googleplex',
+        arrow: 'left',
+        compass: 'W',
+        travelTime: '1–4 min walk',
+        accessBadge: 'Public',
+        landmarkId: 'landmark-googleplex',
+      },
+      {
+        label: 'Charleston Park & Bike Path',
+        arrow: 'straight',
+        compass: 'S',
+        travelTime: '1 min walk',
+        accessBadge: 'Public',
+        landmarkId: 'landmark-charleston-park',
+      },
+    ],
+  },
+  {
+    id: 'sign-south-charleston',
+    title: 'Charleston Park Gateway',
+    subtitle: 'South Pedestrian & Bikeway Threshold',
+    zone: 'plaza',
+    position: [-6.0, 0, 50.5],
+    facingYaw: Math.PI,
+    placementHint:
+      'South plaza threshold where Gradient Canopy meets Charleston Rd bike path & Charleston Park; faces north (-Z) toward exiting plaza guests.',
+    entries: [
+      {
+        label: 'Charleston Park & Google Charleston Campus',
+        arrow: 'back',
+        compass: 'S',
+        travelTime: '1–3 min walk',
+        accessBadge: 'Public',
+        landmarkId: 'landmark-charleston-park',
+      },
+      {
+        label: 'Computer History Museum (1401 Shoreline)',
+        arrow: 'left',
+        compass: 'S',
+        travelTime: '12 min walk · 4 min bike',
+        accessBadge: 'Public',
+        landmarkId: 'landmark-chm',
+      },
+      {
+        label: 'The Orb · Café @ Mountain View · Store',
+        arrow: 'straight',
+        compass: 'N',
+        travelTime: '1–2 min walk',
+        accessBadge: 'Public',
+      },
+      {
+        label: 'Halo · Stevens Creek Trail · Hangar One',
+        arrow: 'right',
+        compass: 'E',
+        travelTime: '2–9 min walk',
+        accessBadge: 'Public',
+        landmarkId: 'landmark-stevens-creek-trail',
+      },
+    ],
+  },
+  {
+    id: 'sign-east-gardens',
+    title: 'East Oak Gardens & Trail Crossing',
+    subtitle: 'Native Habitat, Alta Garage & Bayshore Trails',
+    zone: 'gardens',
+    position: [46.5, 0, 18.0],
+    facingYaw: -Math.PI * 0.5,
+    placementHint:
+      'Eastern native oak walkway beside The Huddle terrace and Go wall; faces west (-X) toward guests walking east from the plaza.',
+    entries: [
+      {
+        label: 'Google Alta & Huff Offices / Alta Visitor Garage',
+        arrow: 'straight',
+        compass: 'E',
+        travelTime: '4 min walk',
+        accessBadge: 'Public',
+        landmarkId: 'landmark-alta-huff',
+      },
+      {
+        label: 'Stevens Creek Trail & NASA Ames Hangar One',
+        arrow: 'straight',
+        compass: 'SE',
+        travelTime: '3–12 min bike',
+        accessBadge: 'Public',
+        landmarkId: 'landmark-nasa-ames',
+      },
+      {
+        label: 'Google Bay View Campus (North Path)',
+        arrow: 'left',
+        compass: 'NE',
+        travelTime: '15 min walk · 5 min bike',
+        accessBadge: 'Googlers Only',
+        landmarkId: 'landmark-bay-view',
+      },
+      {
+        label: 'Halo Pavilion & Charleston Park',
+        arrow: 'right',
+        compass: 'S',
+        travelTime: '2 min walk',
+        accessBadge: 'Public',
+        landmarkId: 'landmark-charleston-park',
+      },
+    ],
+  },
+  {
+    id: 'sign-north-concourse',
+    title: 'Gradient Canopy Concourse',
+    subtitle: 'Public Visitor Experience · North Campus Access',
+    zone: 'entrance',
+    position: [-45.5, 0.02, -16.2],
+    facingYaw: Math.PI * 0.5,
+    placementHint:
+      'Inside the West Concourse arrival portal clarifying the public ground-floor promenade vs. employee-only north office tiers.',
+    entries: [
+      {
+        label: 'Gradient Canopy Offices (Upper Timber Tiers)',
+        arrow: 'left',
+        compass: 'N',
+        travelTime: 'Badge Access',
+        accessBadge: 'Googlers Only',
+        landmarkId: 'landmark-gradient-offices',
+      },
+      {
+        label: 'Pop-Up Shop · Café @ Mountain View · The Huddle',
+        arrow: 'straight',
+        compass: 'E',
+        travelTime: '1–2 min walk',
+        accessBadge: 'Public',
+      },
+      {
+        label: 'Google Store Mountain View',
+        arrow: 'right',
+        compass: 'S',
+        travelTime: 'Immediate',
+        accessBadge: 'Public',
+      },
+      {
+        label: 'Bay View Campus & Shoreline Amphitheatre',
+        arrow: 'back',
+        compass: 'NW',
+        travelTime: '5 min bike',
+        accessBadge: 'Public',
+        landmarkId: 'landmark-bay-view',
+      },
+    ],
+  },
+  {
+    id: 'sign-sw-bikeway',
+    title: 'N. Shoreline Blvd Bikeway Marker',
+    subtitle: 'Regional Cycling & GBike Connections',
+    zone: 'gardens',
+    position: [-54.5, 0, 34.0],
+    facingYaw: Math.PI * 0.25,
+    placementHint:
+      'Southwest perimeter along N. Shoreline Blvd Bikeway near Rockspinner and Charleston corner; angled northeast/southwest for passing cyclists.',
+    entries: [
+      {
+        label: 'Googleplex & Buildings 40–43',
+        arrow: 'left',
+        compass: 'W',
+        travelTime: '2 min bike · 4 min walk',
+        accessBadge: 'Public',
+        landmarkId: 'landmark-googleplex',
+      },
+      {
+        label: 'Shoreline Amphitheatre · Bay View · Bay Trail',
+        arrow: 'straight',
+        compass: 'N',
+        travelTime: '3–6 min bike',
+        accessBadge: 'Public',
+        landmarkId: 'landmark-shoreline-amphitheatre',
+      },
+      {
+        label: 'Computer History Museum (South on Shoreline)',
+        arrow: 'back',
+        compass: 'S',
+        travelTime: '4 min bike · 12 min walk',
+        accessBadge: 'Public',
+        landmarkId: 'landmark-chm',
+      },
+      {
+        label: 'Stevens Creek Trail (via Charleston Rd)',
+        arrow: 'right',
+        compass: 'E',
+        travelTime: '3 min bike',
+        accessBadge: 'Public',
+        landmarkId: 'landmark-stevens-creek-trail',
+      },
+    ],
   },
 ];

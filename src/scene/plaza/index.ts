@@ -11,6 +11,7 @@ import { buildHardscape } from './hardscape';
 import { buildArtworks } from './artworks';
 import { buildLandscape } from './landscape';
 import { buildEasterEggs } from './easterEggs';
+import { buildSurroundings } from './surroundings';
 
 /**
  * Outdoor Plaza, 6 Real Public Art Installations, Native California Gardens,
@@ -27,18 +28,27 @@ export function buildPlazaModule(ctx: SceneModuleContext): SceneModuleResult {
   const artworks = buildArtworks(ctx, texFactory);
   const landscape = buildLandscape(ctx, texFactory);
   const easterEggs = buildEasterEggs();
+  const surroundings = buildSurroundings(ctx, texFactory);
 
-  group.add(hardscape.group, artworks.group, landscape.group, easterEggs.group);
+  group.add(
+    hardscape.group,
+    artworks.group,
+    landscape.group,
+    easterEggs.group,
+    surroundings.group,
+  );
 
   const colliders = [
     ...hardscape.colliders,
     ...artworks.colliders,
     ...landscape.colliders,
+    ...surroundings.colliders,
   ];
   const interactables = [
     ...hardscape.interactables,
     ...artworks.interactables,
     ...easterEggs.interactables,
+    ...surroundings.interactables,
   ];
   const seats = [...hardscape.seats];
 
@@ -50,6 +60,7 @@ export function buildPlazaModule(ctx: SceneModuleContext): SceneModuleResult {
     artworks.update(dt, elapsed, activeTime);
     landscape.update(dt, elapsed);
     easterEggs.update(dt, elapsed);
+    surroundings.update(dt, elapsed, activeTime);
   };
 
   const onTimeOfDayChange = (time: TimeOfDay) => {
@@ -60,6 +71,7 @@ export function buildPlazaModule(ctx: SceneModuleContext): SceneModuleResult {
     hardscape.setGraphicsQuality(quality);
     artworks.setGraphicsQuality(quality);
     landscape.setGraphicsQuality(quality);
+    surroundings.setGraphicsQuality(quality);
   };
 
   const dispose = () => {
@@ -67,6 +79,7 @@ export function buildPlazaModule(ctx: SceneModuleContext): SceneModuleResult {
     artworks.dispose();
     landscape.dispose();
     easterEggs.dispose();
+    surroundings.dispose();
     texFactory.dispose();
     group.clear();
   };

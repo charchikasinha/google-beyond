@@ -5,9 +5,10 @@ import { INTERIOR_FLOOR_Y, STANDARD_CEILING_Y } from '../siteLayout';
 import {
   addAABBCollider,
   addCylinderCollider,
-  buildModernChair,
   buildOakDisplayTable,
   buildPendantLight,
+  buildPottedIndoorTree,
+  buildSculptedMidCenturyChair,
   createPortraitKioskTexture,
   makeCanvas2D,
   type InteriorBuildContext,
@@ -57,7 +58,6 @@ function drawHuddleLedCanvas(
   const W = 1024;
   const H = 512;
 
-  // Deep architectural slate-navy canvas backdrop
   const bg = c.createLinearGradient(0, 0, W, H);
   bg.addColorStop(0, '#101828');
   bg.addColorStop(0.55, '#17233a');
@@ -65,7 +65,6 @@ function drawHuddleLedCanvas(
   c.fillStyle = bg;
   c.fillRect(0, 0, W, H);
 
-  // Subtle decorative architectural curves on right side
   c.strokeStyle = 'rgba(255, 255, 255, 0.06)';
   c.lineWidth = 2;
   for (let i = 0; i < 4; i++) {
@@ -74,14 +73,12 @@ function drawHuddleLedCanvas(
     c.stroke();
   }
 
-  // Top Google 4-color architectural ribbon
   const ribbonColors = ['#4285F4', '#EA4335', '#FBBC04', '#34A853'];
   ribbonColors.forEach((col, i) => {
     c.fillStyle = col;
     c.fillRect(i * (W / 4), 0, W / 4, 8);
   });
 
-  // Real Public Program vs Simulated Demo Event badge
   const isReal = event.isReal ?? event.isRealProgram;
   const badgeText = isReal ? 'REAL PUBLIC PROGRAM' : 'SIMULATED DEMO EVENT';
   const badgeBg = isReal ? '#1e5b3a' : '#7a4d0e';
@@ -100,7 +97,6 @@ function drawHuddleLedCanvas(
   c.textBaseline = 'middle';
   c.fillText(badgeText, 64, 53);
 
-  // Category & Room info top-right
   c.fillStyle = '#94a3b8';
   c.font = '600 18px Inter, sans-serif';
   c.textAlign = 'right';
@@ -118,7 +114,6 @@ function drawHuddleLedCanvas(
   const safeIdx = ((slideIdx % slides.length) + slides.length) % slides.length;
   const slide = slides[safeIdx];
 
-  // Event main title (smaller kicker) + Slide title (hero headline)
   c.textAlign = 'left';
   c.fillStyle = '#93c5fd';
   c.font = '600 21px Inter, sans-serif';
@@ -131,7 +126,6 @@ function drawHuddleLedCanvas(
     c.fillText(ln, 46, 150 + idx * 44);
   });
 
-  // Slide bullet points
   const bulletStartY = 166 + headlineLines.length * 44 + 18;
   slide.bullets.slice(0, 3).forEach((b, idx) => {
     const by = bulletStartY + idx * 62;
@@ -148,7 +142,6 @@ function drawHuddleLedCanvas(
     });
   });
 
-  // Footer strip: Host + Schedule + Slide Dots
   c.fillStyle = 'rgba(15, 23, 42, 0.72)';
   c.fillRect(0, H - 64, W, 64);
 
@@ -157,7 +150,6 @@ function drawHuddleLedCanvas(
   c.textAlign = 'left';
   c.fillText(slide.footer ?? `${event.host} · ${event.schedule}`, 46, H - 32);
 
-  // Slide pagination dots
   for (let d = 0; d < slides.length; d++) {
     c.fillStyle = d === safeIdx ? '#4285F4' : 'rgba(255,255,255,0.28)';
     c.beginPath();
@@ -165,7 +157,6 @@ function drawHuddleLedCanvas(
     c.fill();
   }
 
-  // Animated progress bar along bottom edge
   c.fillStyle = 'rgba(255,255,255,0.12)';
   c.fillRect(0, H - 6, W, 6);
   c.fillStyle = isReal ? '#34A853' : '#FBBC04';
@@ -215,49 +206,134 @@ function registerHuddleSeat(
 }
 
 /**
+ * Builds full-height vertical Douglas fir acoustic timber slat walls with real physical
+ * 3D timber slats (single InstancedMesh) over sound-absorbing dark charcoal acoustic felt backing.
+ */
+function buildDouglasFirAcousticWalls(
+  ctx: InteriorBuildContext,
+  huddleGroup: THREE.Group,
+): void {
+  const wallH = 5.65;
+  const slatPitch = 0.115;
+
+  const segments: Array<{
+    axis: 'x' | 'z';
+    fixed: number;
+    inwardSign: 1 | -1;
+    start: number;
+    end: number;
+  }> = [
+    // West partition north & south segments (X = 20.22, facing +X, skipping portal Z:[-8.5,-2.5])
+    { axis: 'z', fixed: 20.22, inwardSign: 1, start: -13.65, end: -8.7 },
+    { axis: 'z', fixed: 20.22, inwardSign: 1, start: -2.25, end: 3.65 },
+    // North-West solid spine wall (Z = -13.74, facing +Z, skipping portal X:[28,34])
+    { axis: 'x', fixed: -13.74, inwardSign: 1, start: 20.4, end: 27.7 },
+    // North-East solid spine wall (Z = -13.74, facing +Z)
+    { axis: 'x', fixed: -13.74, inwardSign: 1, start: 34.3, end: 41.6 },
+    // East-North acoustic wall segment (X = 41.72, facing -X, clear of East Garden Portal Z:[-8,-2])
+    { axis: 'z', fixed: 41.72, inwardSign: -1, start: -13.6, end: -8.35 },
+  ];
+
+  interface SlatPlacement {
+    x: number;
+    z: number;
+    rotY: number;
+  }
+  const slatPlacements: SlatPlacement[] = [];
+
+  for (const seg of segments) {
+    const len = seg.end - seg.start;
+    const mid = (seg.start + seg.end) * 0.5;
+
+    // Dark recycled-PET acoustic felt backing panel
+    const backing = new THREE.Mesh(
+      ctx.registry.trackGeo(
+        seg.axis === 'x'
+          ? new THREE.BoxGeometry(len, wallH, 0.05)
+          : new THREE.BoxGeometry(0.05, wallH, len),
+      ),
+      ctx.materials.acousticFeltDark,
+    );
+    backing.position.set(
+      seg.axis === 'x' ? mid : seg.fixed,
+      INTERIOR_FLOOR_Y + wallH * 0.5,
+      seg.axis === 'x' ? seg.fixed : mid,
+    );
+    backing.receiveShadow = true;
+    huddleGroup.add(backing);
+
+    // Slim recessed bronze base & top acoustic rail
+    for (const ty of [0.05, wallH - 0.04]) {
+      const trim = new THREE.Mesh(
+        ctx.registry.trackGeo(
+          seg.axis === 'x'
+            ? new THREE.BoxGeometry(len, 0.08, 0.085)
+            : new THREE.BoxGeometry(0.085, 0.08, len),
+        ),
+        ctx.materials.matteBlackMetal,
+      );
+      trim.position.set(
+        seg.axis === 'x' ? mid : seg.fixed + seg.inwardSign * 0.03,
+        INTERIOR_FLOOR_Y + ty,
+        seg.axis === 'x' ? seg.fixed + seg.inwardSign * 0.03 : mid,
+      );
+      huddleGroup.add(trim);
+    }
+
+    // Collect vertical Douglas fir slat transforms
+    const count = Math.max(2, Math.floor((len - 0.14) / slatPitch));
+    for (let i = 0; i <= count; i++) {
+      const p = seg.start + 0.07 + (i / count) * (len - 0.14);
+      if (seg.axis === 'x') {
+        slatPlacements.push({
+          x: p,
+          z: seg.fixed + seg.inwardSign * 0.048,
+          rotY: 0,
+        });
+      } else {
+        slatPlacements.push({
+          x: seg.fixed + seg.inwardSign * 0.048,
+          z: p,
+          rotY: Math.PI / 2,
+        });
+      }
+    }
+  }
+
+  // Single InstancedMesh for ALL vertical Douglas fir acoustic timber slats (1 draw call!)
+  const slatGeo = ctx.registry.trackGeo(new THREE.BoxGeometry(0.048, wallH - 0.16, 0.046));
+  const slatInst = new THREE.InstancedMesh(slatGeo, ctx.materials.douglasFir, slatPlacements.length);
+  slatInst.receiveShadow = true;
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < slatPlacements.length; i++) {
+    const sp = slatPlacements[i];
+    dummy.position.set(sp.x, INTERIOR_FLOOR_Y + wallH * 0.5, sp.z);
+    dummy.rotation.set(0, sp.rotY, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    slatInst.setMatrixAt(i, dummy.matrix);
+  }
+  slatInst.instanceMatrix.needsUpdate = true;
+  huddleGroup.add(slatInst);
+}
+
+/**
  * Builds The Huddle (X:[20,42], Z:[-14,4]):
- * - Acoustic slatted Douglas fir timber walls
- * - Interactive dynamic CanvasTexture LED presentation wall synced with store & events
- * - Sleek presenter podium & community events kiosk
- * - Tiered timber bleacher steps + flexible modular seating (8 clickable SeatSpots)
+ * - Full-height vertical Douglas fir acoustic slat walls with dark acoustic felt backing
+ * - Sculpted hanging acoustic felt ceiling baffles (built per-venue in shared.ts)
+ * - Clean oak-framed multi-panel LED presentation wall synced live to store & 'gve:huddle-event'
+ * - 3-tier modular timber stadium seating with muted earth-tone cushions & step-edge LED glow
+ * - Movable curved mid-century lounge chairs, round oak side tables, sleek lectern & portrait Events Kiosk
  */
 export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
   const huddleGroup = new THREE.Group();
   huddleGroup.name = 'venue-the-huddle';
   ctx.root.add(huddleGroup);
 
-  // =========================================================================
-  // 1. ACOUSTIC SLATTED DOUGLAS FIR TIMBER WALLS (offset cleanly inside WALL_SPECS)
-  // =========================================================================
-  const slatPanels: Array<{
-    x: number;
-    z: number;
-    w: number;
-    h: number;
-    d: number;
-  }> = [
-    // West partition north & south segments (X = 20.22, skipping portal Z:[-8.5,-2.5])
-    { x: 20.22, z: -11.2, w: 0.12, h: 5.2, d: 4.9 },
-    { x: 20.22, z: 0.8, w: 0.12, h: 5.2, d: 5.8 },
-    // North-West solid spine wall (Z = -13.74, X:[20.4, 27.6], skipping portal X:[28,34])
-    { x: 24.0, z: -13.74, w: 7.2, h: 5.2, d: 0.12 },
-    // North-East solid spine wall (Z = -13.74, X:[34.4, 41.6])
-    { x: 38.0, z: -13.74, w: 7.2, h: 5.2, d: 0.12 },
-    // East-North solid glass mullion acoustic backing (X = 41.72, Z:[-13.5,-8.5])
-    { x: 41.72, z: -11.0, w: 0.12, h: 5.2, d: 4.9 },
-  ];
+  // 1. Full-height vertical Douglas fir acoustic slat walls with dark felt backing
+  buildDouglasFirAcousticWalls(ctx, huddleGroup);
 
-  for (const sp of slatPanels) {
-    const wall = new THREE.Mesh(
-      ctx.registry.trackGeo(new THREE.BoxGeometry(sp.w, sp.h, sp.d)),
-      ctx.materials.acousticSlats,
-    );
-    wall.position.set(sp.x, INTERIOR_FLOOR_Y + sp.h * 0.5, sp.z);
-    wall.receiveShadow = true;
-    huddleGroup.add(wall);
-  }
-
-  // Architectural room header signage along NW timber wall
+  // Architectural room header signage mounted cleanly on NW slatted timber wall
   const huddleSignTex = ctx.textures.createSignageTexture({
     title: 'The Huddle · Community Hub',
     subtitle: 'Free Mountain View Workshops · Nonprofit Gatherings · Capacity 80',
@@ -269,17 +345,23 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
     width: 1024,
     height: 256,
   });
+  const huddleHeaderBack = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(4.52, 1.18, 0.06)),
+    ctx.materials.paleWhiteOak,
+  );
+  huddleHeaderBack.position.set(24.0, 4.18, -13.62);
+  huddleGroup.add(huddleHeaderBack);
+
   const huddleHeader = new THREE.Mesh(
     ctx.registry.trackGeo(new THREE.PlaneGeometry(4.4, 1.08)),
-    ctx.registry.trackMat(new THREE.MeshStandardMaterial({ map: huddleSignTex, roughness: 0.48 })),
+    ctx.registry.trackMat(new THREE.MeshStandardMaterial({ map: huddleSignTex, roughness: 0.46 })),
   );
-  huddleHeader.position.set(24.0, 4.15, -13.65);
+  huddleHeader.position.set(24.0, 4.18, -13.584);
   huddleGroup.add(huddleHeader);
 
   // =========================================================================
-  // 2. LARGE INTERACTIVE LED PRESENTATION WALL (NE Focal Feature Corner)
-  // Centered at (37.8, 2.38, -11.65), angled -28° to face SW across the entire Huddle
-  // Completely clear of Concourse doorway (X:[28,34]) and East Garden doorway (Z:[-8,-2])!
+  // 2. OAK-FRAMED MULTI-PANEL LED PRESENTATION WALL (NE Focal Feature Corner)
+  // Centered at (37.8, -11.65), angled -28° to face SW across the entire Huddle
   // =========================================================================
   const stageGroup = new THREE.Group();
   stageGroup.name = 'huddle-led-stage';
@@ -287,22 +369,40 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
   stageGroup.rotation.y = -0.48;
   huddleGroup.add(stageGroup);
 
-  // Sculpted Douglas fir timber surround framing the LED display
+  // Clean beveled pale-oak architectural surround framing the multi-panel LED wall
   const mediaWall = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(5.6, 3.6, 0.28)),
-    ctx.materials.douglasFir,
+    ctx.registry.trackGeo(new THREE.BoxGeometry(5.68, 3.66, 0.28)),
+    ctx.materials.paleWhiteOak,
   );
-  mediaWall.position.set(0, 2.25, -0.06);
+  mediaWall.position.set(0, 2.28, -0.06);
   mediaWall.castShadow = true;
   mediaWall.receiveShadow = true;
   stageGroup.add(mediaWall);
 
-  // Sleek anodized matte-black bezel
+  // Subtle recessed dark acoustic felt shadow reveal around LED bezel
+  const shadowTrim = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(5.16, 2.76, 0.05)),
+    ctx.materials.acousticFeltDark,
+  );
+  shadowTrim.position.set(0, 2.35, 0.085);
+  stageGroup.add(shadowTrim);
+
+  // Warm hidden vertical cove strips illuminating the oak frame edges
+  for (const sx of [-2.86, 2.86]) {
+    const wallWash = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(0.03, 3.4, 0.04)),
+      ctx.materials.coveGlow,
+    );
+    wallWash.position.set(sx, 2.28, -0.14);
+    stageGroup.add(wallWash);
+  }
+
+  // Anodized matte-charcoal multi-panel LED frame
   const ledBezel = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(4.86, 2.52, 0.08)),
+    ctx.registry.trackGeo(new THREE.BoxGeometry(4.88, 2.54, 0.08)),
     ctx.materials.matteBlackMetal,
   );
-  ledBezel.position.set(0, 2.35, 0.11);
+  ledBezel.position.set(0, 2.35, 0.115);
   stageGroup.add(ledBezel);
 
   // Live dynamic CanvasTexture LED presentation surface
@@ -317,26 +417,58 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
       map: ledTexture,
       emissiveMap: ledTexture,
       emissive: new THREE.Color('#ffffff'),
-      emissiveIntensity: 0.72,
-      roughness: 0.22,
+      emissiveIntensity: 0.74,
+      roughness: 0.2,
       metalness: 0.06,
     }),
   );
-  ctx.emissives.push({ material: ledMat, dayIntensity: 0.58, nightIntensity: 1.05 });
+  ctx.emissives.push({ material: ledMat, dayIntensity: 0.6, nightIntensity: 1.08 });
 
-  const ledScreen = new THREE.Mesh(ctx.registry.trackGeo(new THREE.PlaneGeometry(4.7, 2.35)), ledMat);
-  ledScreen.position.set(0, 2.35, 0.156);
+  const ledScreen = new THREE.Mesh(ctx.registry.trackGeo(new THREE.PlaneGeometry(4.72, 2.36)), ledMat);
+  ledScreen.position.set(0, 2.35, 0.16);
   ledScreen.userData.noMerge = true;
   stageGroup.add(ledScreen);
 
-  // Low timber stage credenza beneath LED wall
+  // Ultra-thin multi-panel fine-pitch architectural micro-bezel hairlines (4×2 seamless LED cabinet grid)
+  for (const gx of [-1.18, 0, 1.18]) {
+    const vSeam = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(0.008, 2.36, 0.004)),
+      ctx.materials.matteBlackMetal,
+    );
+    vSeam.position.set(gx, 2.35, 0.164);
+    stageGroup.add(vSeam);
+  }
+  const hSeam = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(4.72, 0.008, 0.004)),
+    ctx.materials.matteBlackMetal,
+  );
+  hSeam.position.set(0, 2.35, 0.164);
+  stageGroup.add(hSeam);
+
+  // Floating fluted pale-oak AV credenza with concealed acoustic fabric speaker grilles
   const credenza = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(4.9, 0.54, 0.56)),
+    ctx.registry.trackGeo(new THREE.BoxGeometry(4.96, 0.44, 0.56)),
     ctx.materials.flutedOak,
   );
-  credenza.position.set(0, 0.27, 0.26);
+  credenza.position.set(0, 0.34, 0.26);
   credenza.castShadow = true;
   stageGroup.add(credenza);
+
+  const credTop = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(5.02, 0.036, 0.58)),
+    ctx.materials.paleWhiteOak,
+  );
+  credTop.position.set(0, 0.578, 0.26);
+  stageGroup.add(credTop);
+
+  for (const spx of [-1.85, 1.85]) {
+    const grille = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(0.86, 0.28, 0.03)),
+      ctx.materials.acousticFeltDark,
+    );
+    grille.position.set(spx, 0.34, 0.545);
+    stageGroup.add(grille);
+  }
 
   addAABBCollider(ctx, 'huddle-led-wall', 37.8, -11.65, 4.9, 1.8, 3.6, 'huddle-stage');
 
@@ -434,12 +566,10 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
   };
   window.addEventListener('gve:huddle-event', onCustomHuddleEvent);
 
-  // Initial render
   drawHuddleLedCanvas(ledCtx, activeEvent, 0, 0);
   ledTexture.needsUpdate = true;
 
   ctx.updatables.push((dt) => {
-    // Check Zustand store activeHuddleEventId for instant sync with ExperienceModal
     const storeEventId = useWorldStore.getState().activeHuddleEventId;
     if (storeEventId !== lastStoreEventId) {
       lastStoreEventId = storeEventId;
@@ -463,7 +593,6 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
       if (slideIdx + 1 < slideCount) {
         slideIdx += 1;
       } else if (!lastStoreEventId) {
-        // Automatically cycle smoothly across programs when visitor hasn't pinned a specific one
         autoCycleEventIdx = (autoCycleEventIdx + 1) % fallbackEvents.length;
         activeEvent = fallbackEvents[autoCycleEventIdx];
         slideIdx = 0;
@@ -473,7 +602,6 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
       redrawAccum = 1;
     }
 
-    // Smoothly redraw progress bar at ~4 Hz so GPU upload overhead stays negligible
     if (redrawAccum >= 0.25) {
       redrawAccum = 0;
       drawHuddleLedCanvas(ledCtx, activeEvent, slideIdx, slideTimer / SLIDE_DURATION);
@@ -482,7 +610,7 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
   });
 
   // =========================================================================
-  // 3. SLEEK PRESENTER PODIUM & COMMUNITY EVENTS KIOSK
+  // 3. SLEEK OAK PRESENTER LECTERN & CRISP PORTRAIT EVENTS KIOSK
   // =========================================================================
   const podiumGroup = new THREE.Group();
   podiumGroup.name = 'huddle-presenter-podium';
@@ -490,38 +618,59 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
   podiumGroup.rotation.y = -0.58;
   huddleGroup.add(podiumGroup);
 
+  const podFoot = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(0.66, 0.04, 0.52)),
+    ctx.materials.matteBlackMetal,
+  );
+  podFoot.position.y = 0.02;
+  podiumGroup.add(podFoot);
+
   const podBase = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(0.62, 1.12, 0.46)),
+    ctx.registry.trackGeo(new THREE.BoxGeometry(0.58, 1.08, 0.42)),
     ctx.materials.flutedOak,
   );
-  podBase.position.y = 0.56;
+  podBase.position.y = 0.58;
   podBase.castShadow = true;
   podiumGroup.add(podBase);
 
   const podTop = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(0.72, 0.05, 0.56)),
-    ctx.materials.douglasFir,
+    ctx.registry.trackGeo(new THREE.BoxGeometry(0.74, 0.048, 0.56)),
+    ctx.materials.paleWhiteOak,
   );
   podTop.position.set(0, 1.15, 0.02);
   podTop.rotation.x = 0.22;
   podiumGroup.add(podTop);
 
-  // Glowing presenter tablet + slender condenser mic
+  // Presenter notes tablet, water glass & slender gooseneck condenser mic
   const notesTablet = new THREE.Mesh(
     ctx.registry.trackGeo(new THREE.BoxGeometry(0.32, 0.015, 0.22)),
     ctx.materials.accentBlueGlow,
   );
-  notesTablet.position.set(0, 1.18, 0.02);
+  notesTablet.position.set(-0.06, 1.182, 0.02);
   notesTablet.rotation.x = 0.22;
   podiumGroup.add(notesTablet);
 
   const micStem = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.CylinderGeometry(0.006, 0.008, 0.28, 8)),
+    ctx.registry.trackGeo(new THREE.CylinderGeometry(0.006, 0.008, 0.3, 8)),
     ctx.materials.matteBlackMetal,
   );
-  micStem.position.set(0.22, 1.3, -0.1);
+  micStem.position.set(0.22, 1.31, -0.1);
   micStem.rotation.x = 0.35;
   podiumGroup.add(micStem);
+
+  const micHead = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.SphereGeometry(0.016, 10, 8)),
+    ctx.materials.matteBlackMetal,
+  );
+  micHead.position.set(0.22, 1.44, -0.04);
+  podiumGroup.add(micHead);
+
+  const waterGlass = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.CylinderGeometry(0.032, 0.028, 0.095, 10)),
+    ctx.materials.glassClear,
+  );
+  waterGlass.position.set(0.24, 1.18, 0.14);
+  podiumGroup.add(waterGlass);
 
   addAABBCollider(ctx, 'huddle-podium', 35.35, -9.85, 0.78, 0.68, 1.3, 'huddle-podium');
   ctx.interactables.push({
@@ -538,17 +687,24 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
     payloadId: 'podium',
   });
 
-  // Community Events & Nonprofit Kiosk beside the North-West archway (27.0, -13.0)
+  // Crisp Portrait Events Kiosk beside NW archway (26.9, -12.95)
   const kioskGroup = new THREE.Group();
   kioskGroup.name = 'huddle-events-kiosk';
   kioskGroup.position.set(26.9, INTERIOR_FLOOR_Y, -12.95);
   huddleGroup.add(kioskGroup);
 
-  const kStand = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(0.72, 1.65, 0.34)),
-    ctx.materials.douglasFir,
+  const kFoot = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(0.78, 0.045, 0.44)),
+    ctx.materials.matteBlackMetal,
   );
-  kStand.position.y = 0.825;
+  kFoot.position.y = 0.022;
+  kioskGroup.add(kFoot);
+
+  const kStand = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(0.72, 1.66, 0.32)),
+    ctx.materials.paleWhiteOak,
+  );
+  kStand.position.y = 0.85;
   kStand.castShadow = true;
   kioskGroup.add(kStand);
 
@@ -573,12 +729,12 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
         map: kTex,
         emissiveMap: kTex,
         emissive: new THREE.Color('#ffffff'),
-        emissiveIntensity: 0.45,
+        emissiveIntensity: 0.48,
         roughness: 0.22,
       }),
     ),
   );
-  kScreen.position.set(0, 1.16, 0.178);
+  kScreen.position.set(0, 1.18, 0.168);
   kioskGroup.add(kScreen);
 
   addAABBCollider(ctx, 'huddle-kiosk', 26.9, -12.95, 0.8, 0.46, 1.7, 'huddle-kiosk');
@@ -597,42 +753,78 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
   });
 
   // =========================================================================
-  // 4. TIERED DOUGLAS FIR TIMBER BLEACHER STEPS (NW Quadrant: X:[21.0,25.8], Z:[-12.8,-9.2])
+  // 4. 3-TIER MODULAR TIMBER STADIUM SEATING WITH MUTED EARTH-TONE CUSHIONS
+  // Preserves exact seat heights (0.48, 0.90, 1.32) & positions for all 8 audience NPCs!
   // =========================================================================
   const bleacherGroup = new THREE.Group();
   bleacherGroup.name = 'huddle-tiered-steps';
   huddleGroup.add(bleacherGroup);
 
-  const tierMats = [
-    ctx.materials.fabricOatmeal,
-    ctx.materials.fabricSage,
+  // Rich muted California earth-tone palette: terracotta, sage, ochre, slate blue
+  const cushionPalette = [
     ctx.materials.fabricTerracotta,
+    ctx.materials.fabricSage,
+    ctx.materials.fabricMustard,
+    ctx.materials.fabricSlate,
   ];
-  // 3 stepped timber risers facing south-east toward the LED Presentation Wall
+
   for (let t = 0; t < 3; t++) {
     const tierH = 0.42;
     const tierY = INTERIOR_FLOOR_Y + t * tierH;
     const tierZ = -9.6 - t * 0.92;
+    const totalH = tierH * (t + 1);
+
+    // Solid Douglas fir bleacher riser box
     const step = new THREE.Mesh(
-      ctx.registry.trackGeo(new THREE.BoxGeometry(4.6, tierH * (t + 1), 0.92)),
+      ctx.registry.trackGeo(new THREE.BoxGeometry(4.64, totalH, 0.92)),
       ctx.materials.douglasFir,
     );
-    step.position.set(23.4, INTERIOR_FLOOR_Y + (tierH * (t + 1)) * 0.5, tierZ);
+    step.position.set(23.4, INTERIOR_FLOOR_Y + totalH * 0.5, tierZ);
     step.castShadow = true;
     step.receiveShadow = true;
     bleacherGroup.add(step);
 
-    // Upholstered Red List Free woven seat pad on each tier
-    const pad = new THREE.Mesh(
-      ctx.registry.trackGeo(new THREE.BoxGeometry(4.3, 0.08, 0.68)),
-      tierMats[t],
+    // Pale white-oak overhanging tread cap + recessed warm LED step-edge glow strip!
+    const tread = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(4.68, 0.045, 0.96)),
+      ctx.materials.paleWhiteOak,
     );
-    pad.position.set(23.4, tierY + tierH + 0.04, tierZ + 0.04);
-    bleacherGroup.add(pad);
-  }
-  addAABBCollider(ctx, 'huddle-bleachers', 23.4, -10.55, 4.68, 2.85, 1.35, 'huddle-seating');
+    tread.position.set(23.4, tierY + tierH - 0.015, tierZ + 0.02);
+    tread.receiveShadow = true;
+    bleacherGroup.add(tread);
 
-  // 3 clickable SeatSpots across the tiered timber steps overlooking the LED stage!
+    const stepLed = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(4.46, 0.02, 0.02)),
+      ctx.materials.coveGlow,
+    );
+    stepLed.position.set(23.4, tierY + tierH - 0.048, tierZ + 0.47);
+    bleacherGroup.add(stepLed);
+
+    // 4 tailored modular earth-tone woven seat pads across each tier!
+    for (let c = 0; c < 4; c++) {
+      const cx = 21.75 + c * 1.1;
+      const padMat = cushionPalette[(t * 2 + c) % cushionPalette.length];
+      const pad = new THREE.Mesh(
+        ctx.registry.trackGeo(new THREE.BoxGeometry(1.02, 0.078, 0.66)),
+        padMat,
+      );
+      pad.position.set(cx, tierY + tierH + 0.04, tierZ + 0.04);
+      bleacherGroup.add(pad);
+    }
+
+    // Accent lumbar throw pillow tucked at outer end of each stadium tier
+    const pillow = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.SphereGeometry(0.16, 10, 8)),
+      cushionPalette[(t + 1) % cushionPalette.length],
+    );
+    pillow.scale.set(1.25, 0.85, 0.48);
+    pillow.position.set(t % 2 === 0 ? 21.35 : 25.45, tierY + tierH + 0.17, tierZ - 0.16);
+    pillow.rotation.y = t % 2 === 0 ? 0.3 : -0.3;
+    bleacherGroup.add(pillow);
+  }
+  addAABBCollider(ctx, 'huddle-bleachers', 23.4, -10.55, 4.72, 2.88, 1.38, 'huddle-seating');
+
+  // 3 clickable SeatSpots across the 3 stadium tiers overlooking the LED stage!
   registerHuddleSeat(
     ctx,
     huddleGroup,
@@ -665,8 +857,7 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
   );
 
   // =========================================================================
-  // 5. SW MODULAR CURVED LOUNGE & ACOUSTIC OTTOMANS (X:[21.2,26.8], Z:[-0.6,2.8])
-  // Clear of teleport [26, -2.5] and West Portal Z:[-8.5,-2.5]!
+  // 5. SW MODULAR LOUNGE, MOVABLE CURVED CHAIRS & ROUND OAK SIDE TABLES
   // =========================================================================
   const modGroup = new THREE.Group();
   modGroup.name = 'huddle-modular-lounge';
@@ -674,19 +865,26 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
 
   // Warm woven wool acoustic area rug
   const rug = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(5.6, 0.014, 3.6)),
+    ctx.registry.trackGeo(new THREE.BoxGeometry(5.8, 0.014, 3.8)),
     ctx.materials.fabricOatmeal,
   );
-  rug.position.set(23.8, INTERIOR_FLOOR_Y + 0.007, 1.15);
+  rug.position.set(23.9, INTERIOR_FLOOR_Y + 0.007, 1.18);
   rug.receiveShadow = true;
   modGroup.add(rug);
 
-  // L-shaped modular oatmeal-and-oak sofa facing NE toward the LED presentation wall
-  const sofaSeat1 = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(3.6, 0.42, 0.86)),
-    ctx.materials.fabricOatmeal,
+  // L-shaped modular community sofa on pale-oak plinth base (preserving exact NPC/Seat coords!)
+  const plinth1 = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(3.64, 0.12, 0.88)),
+    ctx.materials.paleWhiteOak,
   );
-  sofaSeat1.position.set(23.8, INTERIOR_FLOOR_Y + 0.21, 2.35);
+  plinth1.position.set(23.8, INTERIOR_FLOOR_Y + 0.06, 2.35);
+  modGroup.add(plinth1);
+
+  const sofaSeat1 = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(3.6, 0.3, 0.86)),
+    ctx.materials.boucleCream,
+  );
+  sofaSeat1.position.set(23.8, INTERIOR_FLOOR_Y + 0.27, 2.35);
   sofaSeat1.castShadow = true;
   modGroup.add(sofaSeat1);
 
@@ -697,11 +895,18 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
   sofaBack1.position.set(23.8, INTERIOR_FLOOR_Y + 0.62, 2.7);
   modGroup.add(sofaBack1);
 
-  const sofaSeat2 = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(0.86, 0.42, 2.1)),
-    ctx.materials.fabricOatmeal,
+  const plinth2 = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(0.88, 0.12, 2.12)),
+    ctx.materials.paleWhiteOak,
   );
-  sofaSeat2.position.set(21.6, INTERIOR_FLOOR_Y + 0.21, 1.3);
+  plinth2.position.set(21.6, INTERIOR_FLOOR_Y + 0.06, 1.3);
+  modGroup.add(plinth2);
+
+  const sofaSeat2 = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(0.86, 0.3, 2.1)),
+    ctx.materials.boucleCream,
+  );
+  sofaSeat2.position.set(21.6, INTERIOR_FLOOR_Y + 0.27, 1.3);
   sofaSeat2.castShadow = true;
   modGroup.add(sofaSeat2);
 
@@ -712,18 +917,56 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
   sofaBack2.position.set(21.25, INTERIOR_FLOOR_Y + 0.62, 1.3);
   modGroup.add(sofaBack2);
 
-  // Low oak coffee table + colorful round acoustic ottomans
-  const lowTbl = buildOakDisplayTable(
-    ctx,
-    1.5,
-    0.82,
-    0.42,
-    ctx.materials.blondeOak,
-    ctx.materials.douglasFir,
-  );
-  lowTbl.position.set(23.9, INTERIOR_FLOOR_Y, 0.55);
-  modGroup.add(lowTbl);
+  // Earth-tone throw pillows on modular sofa
+  for (const [px, pz, rot, mat] of [
+    [22.15, 2.52, 0.25, ctx.materials.fabricTerracotta],
+    [25.25, 2.52, -0.25, ctx.materials.fabricMustard],
+    [21.46, 0.62, 1.35, ctx.materials.fabricSage],
+  ] as const) {
+    const pil = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.SphereGeometry(0.18, 10, 8)),
+      mat,
+    );
+    pil.scale.set(1.2, 0.88, 0.48);
+    pil.position.set(px, INTERIOR_FLOOR_Y + 0.56, pz);
+    pil.rotation.y = rot;
+    modGroup.add(pil);
+  }
 
+  // Round sculpted pale-oak coffee table + round oak side table beside sofa
+  const roundSideTables: Array<{ x: number; z: number; r: number; h: number }> = [
+    { x: 23.9, z: 0.65, r: 0.56, h: 0.42 },
+    { x: 26.25, z: 2.58, r: 0.34, h: 0.52 },
+  ];
+  for (const rt of roundSideTables) {
+    const tTop = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.CylinderGeometry(rt.r, rt.r * 0.98, 0.044, 22)),
+      ctx.materials.paleWhiteOak,
+    );
+    tTop.position.set(rt.x, INTERIOR_FLOOR_Y + rt.h, rt.z);
+    tTop.castShadow = true;
+    tTop.receiveShadow = true;
+    modGroup.add(tTop);
+
+    const tPed = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.CylinderGeometry(rt.r * 0.34, rt.r * 0.42, rt.h - 0.02, 16)),
+      ctx.materials.flutedOak,
+    );
+    tPed.position.set(rt.x, INTERIOR_FLOOR_Y + (rt.h - 0.02) * 0.5, rt.z);
+    modGroup.add(tPed);
+  }
+
+  // Movable curved mid-century lounge chair flanking SW lounge (clear of portal X:[28,34]!)
+  const loungeArmchair = buildSculptedMidCenturyChair(
+    ctx,
+    ctx.materials.cafeTerracottaShell,
+    ctx.materials.paleWhiteOak,
+  );
+  loungeArmchair.position.set(26.62, INTERIOR_FLOOR_Y, 0.92);
+  loungeArmchair.rotation.y = 2.45; // Angled warmly toward LED wall & lounge
+  modGroup.add(loungeArmchair);
+
+  // Tufted muted earth-tone acoustic felt ottomans (exact NPC positions!)
   const ottomans: Array<{ x: number; z: number; mat: THREE.Material }> = [
     { x: 25.6, z: 0.35, mat: ctx.materials.fabricTerracotta },
     { x: 23.1, z: -0.2, mat: ctx.materials.fabricSage },
@@ -742,7 +985,8 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
 
   addAABBCollider(ctx, 'huddle-sofa-south', 23.8, 2.38, 3.68, 0.94, 0.9, 'huddle-seating');
   addAABBCollider(ctx, 'huddle-sofa-west', 21.55, 1.3, 0.94, 2.15, 0.9, 'huddle-seating');
-  addAABBCollider(ctx, 'huddle-low-table', 23.9, 0.55, 1.56, 0.88, 0.5, 'huddle-table');
+  addCylinderCollider(ctx, 'huddle-low-table', 23.9, 0.65, 0.6, 0.5, 'huddle-table');
+  addCylinderCollider(ctx, 'huddle-side-table', 26.25, 2.58, 0.38, 0.56, 'huddle-table');
 
   registerHuddleSeat(
     ctx,
@@ -773,29 +1017,44 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
   );
 
   // =========================================================================
-  // 6. SE FLEXIBLE WORKSHOP TABLE & CHAIRS (X:[35.6,40.4], Z:[-0.6,2.8])
+  // 6. SE COLLABORATIVE WORKSHOP TABLE & SCULPTED MID-CENTURY CHAIRS
   // =========================================================================
   const seWorkTable = buildOakDisplayTable(
     ctx,
-    2.4,
-    1.1,
+    2.42,
+    1.12,
     0.76,
-    ctx.materials.blondeOak,
-    ctx.materials.matteBlackMetal,
+    ctx.materials.paleWhiteOak,
+    ctx.materials.douglasFir,
   );
   seWorkTable.position.set(38.0, INTERIOR_FLOOR_Y, 1.2);
   huddleGroup.add(seWorkTable);
-  addAABBCollider(ctx, 'huddle-se-table', 38.0, 1.2, 2.45, 1.15, 0.85, 'huddle-table');
+
+  // Workshop tabletop notebooks & ceramic mugs
+  const notebook = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(0.24, 0.022, 0.32)),
+    ctx.materials.fabricSlate,
+  );
+  notebook.position.set(38.55, INTERIOR_FLOOR_Y + 0.775, 1.05);
+  notebook.rotation.y = 0.18;
+  const workMug = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.CylinderGeometry(0.042, 0.036, 0.09, 10)),
+    ctx.materials.creamCeramic,
+  );
+  workMug.position.set(38.18, INTERIOR_FLOOR_Y + 0.805, 0.92);
+  huddleGroup.add(notebook, workMug);
+
+  addAABBCollider(ctx, 'huddle-se-table', 38.0, 1.2, 2.48, 1.18, 0.85, 'huddle-table');
 
   const chairDefs: Array<{ x: number; z: number; rotY: number; mat: THREE.Material; seat: boolean }> = [
-    { x: 37.3, z: 2.02, rotY: Math.PI, mat: ctx.materials.fabricSage, seat: true },
-    { x: 38.7, z: 2.02, rotY: Math.PI, mat: ctx.materials.fabricTerracotta, seat: true },
-    { x: 37.3, z: 0.38, rotY: 0, mat: ctx.materials.fabricOatmeal, seat: false },
+    { x: 37.3, z: 2.02, rotY: Math.PI, mat: ctx.materials.cafeSageShell, seat: true },
+    { x: 38.7, z: 2.02, rotY: Math.PI, mat: ctx.materials.cafeTerracottaShell, seat: true },
+    { x: 37.3, z: 0.38, rotY: 0, mat: ctx.materials.cafeCreamShell, seat: false },
     { x: 38.7, z: 0.38, rotY: 0, mat: ctx.materials.fabricSlate, seat: false },
   ];
   let wSeatIdx = 1;
   for (const cd of chairDefs) {
-    const ch = buildModernChair(ctx, ctx.materials.douglasFir, cd.mat);
+    const ch = buildSculptedMidCenturyChair(ctx, cd.mat, ctx.materials.douglasFir);
     ch.position.set(cd.x, INTERIOR_FLOOR_Y, cd.z);
     ch.rotation.y = cd.rotY;
     huddleGroup.add(ch);
@@ -813,8 +1072,18 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
     }
   }
 
+  // Two sculptural indoor California trees framing The Huddle's sunlit glass terrace corners
+  const seTree = buildPottedIndoorTree(ctx, 'ficus', 'cream', 1.05, 401);
+  seTree.position.set(41.05, INTERIOR_FLOOR_Y, 3.08);
+  huddleGroup.add(seTree);
+  addCylinderCollider(ctx, 'huddle-tree-se', 41.05, 3.08, 0.4, 2.3, 'huddle-planter');
+
+  const swTree = buildPottedIndoorTree(ctx, 'olive', 'terracotta', 0.98, 409);
+  swTree.position.set(20.92, INTERIOR_FLOOR_Y, 3.18);
+  huddleGroup.add(swTree);
+  addCylinderCollider(ctx, 'huddle-tree-sw', 20.92, 3.18, 0.4, 2.2, 'huddle-planter');
+
   // Warm suspended architectural pendant globes inside The Huddle
-  // Positioned cleanly clear of the NW "The Huddle · Community Hub" wall header and LED stage
   for (const [px, pz, drop] of [
     [23.8, 0.9, 4.15],
     [38.0, 1.2, 4.15],
@@ -826,7 +1095,6 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
     huddleGroup.add(pend);
   }
 
-  // Return cleanup callback for the custom window listener
   return () => {
     window.removeEventListener('gve:huddle-event', onCustomHuddleEvent);
   };

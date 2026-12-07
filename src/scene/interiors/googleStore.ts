@@ -3,8 +3,10 @@ import { INTERIOR_FLOOR_Y, STANDARD_CEILING_Y } from '../siteLayout';
 import {
   addAABBCollider,
   addCylinderCollider,
-  buildOakDisplayTable,
+  buildCapsuleOakTable,
   buildPendantLight,
+  buildPottedIndoorTree,
+  createCapsuleShape,
   createRng,
   makeCanvas2D,
   type InteriorBuildContext,
@@ -35,12 +37,10 @@ function createPixelScreenTexture(
   c.fillStyle = grad;
   c.fillRect(0, 0, 256, 512);
 
-  // Clock / header pill
   c.fillStyle = variant === 'maps' ? '#1f2937' : '#ffffff';
   c.font = '700 44px "Plus Jakarta Sans", sans-serif';
   c.textAlign = 'center';
   if (variant === 'maps') {
-    // Stylized Mountain View map paths
     c.strokeStyle = '#ffffff';
     c.lineWidth = 10;
     c.beginPath();
@@ -60,7 +60,6 @@ function createPixelScreenTexture(
     c.fillText('2000 N. Shoreline', 128, 134);
   } else if (variant === 'gemini') {
     c.fillText('Gemini', 128, 128);
-    // Glowing 4-point spark
     c.fillStyle = '#93c5fd';
     c.beginPath();
     c.moveTo(128, 178);
@@ -110,7 +109,6 @@ function createWatchFaceTexture(
   c.fillStyle = '#0b0e14';
   c.fillRect(0, 0, 256, 256);
 
-  // Outer fitness ring
   c.strokeStyle = accent;
   c.lineWidth = 14;
   c.beginPath();
@@ -169,32 +167,98 @@ function createNestDialTexture(
   return tex;
 }
 
-function createNestHubTexture(ctx: InteriorBuildContext): THREE.CanvasTexture {
+function createNestHubTexture(
+  ctx: InteriorBuildContext,
+  mode: 'home' | 'kitchen' = 'home',
+): THREE.CanvasTexture {
   const [canvas, c] = makeCanvas2D(512, 320);
   const g = c.createLinearGradient(0, 0, 512, 320);
-  g.addColorStop(0, '#f8f5ef');
-  g.addColorStop(1, '#e8efe9');
+  g.addColorStop(0, mode === 'kitchen' ? '#fbf6ee' : '#f8f5ef');
+  g.addColorStop(1, mode === 'kitchen' ? '#f3e5d2' : '#e8efe9');
   c.fillStyle = g;
   c.fillRect(0, 0, 512, 320);
 
   c.fillStyle = '#202124';
-  c.font = '700 32px "Plus Jakarta Sans", sans-serif';
-  c.fillText('Good afternoon, Mountain View', 32, 64);
+  c.font = '700 30px "Plus Jakarta Sans", sans-serif';
+  c.fillText(
+    mode === 'kitchen' ? 'California Harvest Recipe' : 'Good afternoon, Mountain View',
+    30,
+    58,
+  );
 
-  // Smart home tiles
-  const tiles = [
-    { x: 32, y: 100, w: 208, h: 175, bg: '#d9ead3', label: 'Living Room', val: '70° Eco' },
-    { x: 262, y: 100, w: 218, h: 80, bg: '#d2e3fc', label: 'Solar Canopy', val: '3.9 MW Live' },
-    { x: 262, y: 195, w: 218, h: 80, bg: '#fef0d6', label: 'Patio Lights', val: 'Warm 3000K' },
-  ];
+  const tiles =
+    mode === 'kitchen'
+      ? [
+          { x: 30, y: 92, w: 215, h: 185, bg: '#f6d7b0', label: 'Timer · Sourdough', val: '14:20 left' },
+          { x: 264, y: 92, w: 218, h: 84, bg: '#d9ead3', label: 'Kitchen Lights', val: 'Warm 85%' },
+          { x: 264, y: 192, w: 218, h: 84, bg: '#d2e3fc', label: 'Now Playing', val: 'SF Indie Chill' },
+        ]
+      : [
+          { x: 30, y: 92, w: 215, h: 185, bg: '#d9ead3', label: 'Living Room', val: '70° Eco' },
+          { x: 264, y: 92, w: 218, h: 84, bg: '#d2e3fc', label: 'Solar Canopy', val: '3.9 MW Live' },
+          { x: 264, y: 192, w: 218, h: 84, bg: '#fef0d6', label: 'Patio Lights', val: 'Warm 3000K' },
+        ];
+
   for (const t of tiles) {
     c.fillStyle = t.bg;
     c.fillRect(t.x, t.y, t.w, t.h);
     c.fillStyle = '#202124';
-    c.font = '600 19px Inter, sans-serif';
+    c.font = '600 18px Inter, sans-serif';
     c.fillText(t.label, t.x + 16, t.y + 34);
     c.font = '700 24px "Plus Jakarta Sans", sans-serif';
-    c.fillText(t.val, t.x + 16, t.y + 66);
+    c.fillText(t.val, t.x + 16, t.y + 68);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  ctx.registry.trackTex(tex);
+  return tex;
+}
+
+function createMiniatureVignetteArtTexture(
+  ctx: InteriorBuildContext,
+  variant: 'desert' | 'botanical',
+): THREE.CanvasTexture {
+  const [canvas, c] = makeCanvas2D(256, 320);
+  c.fillStyle = '#f4eee4';
+  c.fillRect(0, 0, 256, 320);
+
+  if (variant === 'desert') {
+    c.fillStyle = '#e8c499';
+    c.beginPath();
+    c.arc(165, 92, 42, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = '#c27858';
+    c.beginPath();
+    c.moveTo(0, 220);
+    c.quadraticCurveTo(96, 150, 256, 205);
+    c.lineTo(256, 320);
+    c.lineTo(0, 320);
+    c.closePath();
+    c.fill();
+    c.fillStyle = '#7d8f7b';
+    c.beginPath();
+    c.moveTo(0, 260);
+    c.quadraticCurveTo(148, 210, 256, 265);
+    c.lineTo(256, 320);
+    c.lineTo(0, 320);
+    c.closePath();
+    c.fill();
+  } else {
+    c.strokeStyle = '#536854';
+    c.lineWidth = 4;
+    c.beginPath();
+    c.moveTo(128, 286);
+    c.quadraticCurveTo(116, 185, 134, 62);
+    c.stroke();
+    c.fillStyle = '#7d927b';
+    for (let i = 0; i < 8; i++) {
+      const y = 84 + i * 24;
+      const s = i % 2 === 0 ? -1 : 1;
+      c.beginPath();
+      c.ellipse(126 + s * 26, y, 22, 11, s * 0.45, 0, Math.PI * 2);
+      c.fill();
+    }
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -214,11 +278,18 @@ function createMakaOniyePanelTexture(
   const [canvas, c] = makeCanvas2D(512, 680);
   const rand = createRng(8801 + panelIndex * 137);
 
-  // Warm archival cotton rag paper base
-  c.fillStyle = '#f2eadc';
+  // Archival cotton-rag paper mat border + warm print plate
+  c.fillStyle = '#f8f4ec';
   c.fillRect(0, 0, 512, 680);
 
-  // Soft monotype ink washes (ochre, indigo, sage, terracotta)
+  c.fillStyle = '#efe5d4';
+  c.fillRect(36, 44, 440, 592);
+
+  c.save();
+  c.beginPath();
+  c.rect(36, 44, 440, 592);
+  c.clip();
+
   const palettes = [
     ['#b85d3b', '#3a546d', '#7c8f6e', '#d9a45b'],
     ['#2e4960', '#c4714a', '#6d8267', '#e0b36c'],
@@ -226,7 +297,7 @@ function createMakaOniyePanelTexture(
   ];
   const pal = palettes[panelIndex % palettes.length];
 
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 22; i++) {
     c.fillStyle = pal[i % pal.length];
     c.globalAlpha = 0.14 + rand() * 0.22;
     c.beginPath();
@@ -243,7 +314,6 @@ function createMakaOniyePanelTexture(
   }
   c.globalAlpha = 1;
 
-  // Breathing earth concentric ripples & organic horizon strata
   c.strokeStyle = pal[0];
   c.lineWidth = 3.2;
   for (let k = 0; k < 7; k++) {
@@ -254,8 +324,7 @@ function createMakaOniyePanelTexture(
     c.stroke();
   }
 
-  // Lakota-inspired geometric diamond star & botanical stems
-  c.globalAlpha = 0.85;
+  c.globalAlpha = 0.88;
   c.fillStyle = pal[1];
   const cx = 256;
   const cy = 340;
@@ -276,17 +345,21 @@ function createMakaOniyePanelTexture(
   c.closePath();
   c.fill();
 
-  // Organic botanical ink imprints
   c.strokeStyle = '#364438';
-  c.lineWidth = 2.5;
+  c.lineWidth = 2.4;
   for (let s = 0; s < 10; s++) {
-    const sx = 64 + s * 42;
+    const sx = 68 + s * 41;
     c.beginPath();
-    c.moveTo(sx, 620);
-    c.quadraticCurveTo(sx + (rand() - 0.5) * 40, 480, sx + (rand() - 0.5) * 60, 360 + rand() * 140);
+    c.moveTo(sx, 624);
+    c.quadraticCurveTo(sx + (rand() - 0.5) * 38, 480, sx + (rand() - 0.5) * 56, 360 + rand() * 140);
     c.stroke();
   }
-  c.globalAlpha = 1;
+  c.restore();
+
+  // Thin graphite inner mat shadow line
+  c.strokeStyle = 'rgba(72, 62, 50, 0.24)';
+  c.lineWidth = 2;
+  c.strokeRect(36, 44, 440, 592);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -301,16 +374,24 @@ function buildSculptedPixelPhone(
 ): THREE.Group {
   const g = new THREE.Group();
 
-  // Angled brushed-aluminum showcase cradle
-  const standBase = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(0.11, 0.014, 0.12)),
-    ctx.materials.brushedSteel,
+  // Matte ceramic/oak low puck cradle + brushed aluminum angle arm
+  const puck = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.CylinderGeometry(0.056, 0.062, 0.022, 16)),
+    ctx.materials.creamCeramic,
   );
-  standBase.position.y = 0.007;
-  g.add(standBase);
+  puck.position.y = 0.011;
+  g.add(puck);
+
+  const cradleArm = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(0.04, 0.06, 0.014)),
+    ctx.materials.champagneAluminum,
+  );
+  cradleArm.position.set(0, 0.048, -0.018);
+  cradleArm.rotation.x = -0.32;
+  g.add(cradleArm);
 
   const phoneHolder = new THREE.Group();
-  phoneHolder.position.set(0, 0.095, 0);
+  phoneHolder.position.set(0, 0.115, 0);
   phoneHolder.rotation.x = -0.32;
   g.add(phoneHolder);
 
@@ -321,7 +402,6 @@ function buildSculptedPixelPhone(
       metalness: 0.45,
     }),
   );
-  // Phone chassis (scaled slightly larger than life ~1.75x so unmistakably visible in 3D walk!)
   const body = new THREE.Mesh(
     ctx.registry.trackGeo(new THREE.BoxGeometry(0.135, 0.275, 0.017)),
     bodyMat,
@@ -329,7 +409,6 @@ function buildSculptedPixelPhone(
   body.castShadow = false;
   phoneHolder.add(body);
 
-  // Glowing OLED screen face
   const screenMat = ctx.registry.trackMat(
     new THREE.MeshStandardMaterial({
       map: screenTex,
@@ -347,7 +426,7 @@ function buildSculptedPixelPhone(
   screen.position.z = 0.0092;
   phoneHolder.add(screen);
 
-  // Iconic Pixel raised horizontal camera visor bar on back
+  // Iconic Pixel raised horizontal camera visor bar
   const visor = new THREE.Mesh(
     ctx.registry.trackGeo(new THREE.BoxGeometry(0.118, 0.044, 0.012)),
     ctx.materials.brushedSteel,
@@ -376,10 +455,9 @@ function buildSculptedPixelWatch(
 ): THREE.Group {
   const g = new THREE.Group();
 
-  // Minimal oak & steel pedestal
   const ped = new THREE.Mesh(
     ctx.registry.trackGeo(new THREE.CylinderGeometry(0.068, 0.076, 0.11, 18)),
-    ctx.materials.blondeOak,
+    ctx.materials.paleWhiteOak,
   );
   ped.position.y = 0.055;
   ped.castShadow = false;
@@ -410,7 +488,6 @@ function buildSculptedPixelWatch(
   bezel.position.z = 0.012;
   watchGroup.add(bezel);
 
-  // Domed Actua 360 watch screen
   const faceMat = ctx.registry.trackMat(
     new THREE.MeshStandardMaterial({
       map: faceTex,
@@ -424,7 +501,6 @@ function buildSculptedPixelWatch(
   face.position.z = 0.026;
   watchGroup.add(face);
 
-  // Tactile side crown
   const crown = new THREE.Mesh(
     ctx.registry.trackGeo(new THREE.CylinderGeometry(0.009, 0.009, 0.016, 10)),
     caseMat,
@@ -444,10 +520,10 @@ function buildSculptedPixelBuds(
   const g = new THREE.Group();
 
   const riser = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.CylinderGeometry(0.08, 0.085, 0.035, 18)),
-    ctx.materials.travertine,
+    ctx.registry.trackGeo(new THREE.CylinderGeometry(0.08, 0.086, 0.04, 18)),
+    ctx.materials.paleWhiteOak,
   );
-  riser.position.y = 0.0175;
+  riser.position.y = 0.02;
   g.add(riser);
 
   const caseMat = ctx.registry.trackMat(
@@ -457,13 +533,12 @@ function buildSculptedPixelBuds(
     new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.34, metalness: 0.15 }),
   );
 
-  // Pebble case lower body
   const lower = new THREE.Mesh(
     ctx.registry.trackGeo(new THREE.SphereGeometry(0.058, 16, 12)),
     caseMat,
   );
   lower.scale.set(1.05, 1.15, 0.65);
-  lower.position.y = 0.085;
+  lower.position.y = 0.09;
   lower.castShadow = false;
   g.add(lower);
 
@@ -473,17 +548,16 @@ function buildSculptedPixelBuds(
       caseMat,
     );
     lid.scale.set(1.05, 0.6, 0.62);
-    lid.position.set(0, 0.155, -0.028);
+    lid.position.set(0, 0.16, -0.028);
     lid.rotation.x = -0.85;
     g.add(lid);
 
-    // Pair of nestled earbuds inside open pebble case
     for (const sx of [-0.024, 0.024]) {
       const bud = new THREE.Mesh(
         ctx.registry.trackGeo(new THREE.SphereGeometry(0.02, 12, 10)),
         budMat,
       );
-      bud.position.set(sx, 0.132, 0.004);
+      bud.position.set(sx, 0.137, 0.004);
       g.add(bud);
     }
   }
@@ -495,18 +569,22 @@ function buildNestThermostat(
   ctx: InteriorBuildContext,
   ringHex: string,
   dialTex: THREE.CanvasTexture,
+  wallMounted = false,
 ): THREE.Group {
   const g = new THREE.Group();
 
-  const stand = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(0.24, 0.24, 0.04)),
-    ctx.materials.warmOak,
-  );
-  stand.position.set(0, 0.13, -0.03);
-  stand.rotation.x = -0.25;
-  stand.castShadow = false;
-  g.add(stand);
+  if (!wallMounted) {
+    const stand = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(0.24, 0.24, 0.04)),
+      ctx.materials.paleWhiteOak,
+    );
+    stand.position.set(0, 0.13, -0.03);
+    stand.rotation.x = -0.25;
+    stand.castShadow = false;
+    g.add(stand);
+  }
 
+  const tilt = wallMounted ? 0 : -0.25;
   const ringMat = ctx.registry.trackMat(
     new THREE.MeshStandardMaterial({ color: ringHex, roughness: 0.16, metalness: 0.92 }),
   );
@@ -514,8 +592,8 @@ function buildNestThermostat(
     ctx.registry.trackGeo(new THREE.CylinderGeometry(0.088, 0.094, 0.044, 24)),
     ringMat,
   );
-  body.rotation.x = Math.PI / 2 - 0.25;
-  body.position.set(0, 0.145, 0.01);
+  body.rotation.x = Math.PI / 2 + tilt;
+  body.position.set(0, wallMounted ? 0 : 0.145, wallMounted ? 0.02 : 0.01);
   body.castShadow = false;
   g.add(body);
 
@@ -524,13 +602,13 @@ function buildNestThermostat(
       map: dialTex,
       emissiveMap: dialTex,
       emissive: new THREE.Color('#ffffff'),
-      emissiveIntensity: 0.6,
+      emissiveIntensity: 0.65,
       roughness: 0.1,
     }),
   );
   const face = new THREE.Mesh(ctx.registry.trackGeo(new THREE.CircleGeometry(0.076, 24)), faceMat);
-  face.rotation.x = -0.25;
-  face.position.set(0, 0.151, 0.034);
+  face.rotation.x = tilt;
+  face.position.set(0, wallMounted ? 0 : 0.151, wallMounted ? 0.044 : 0.034);
   g.add(face);
 
   return g;
@@ -542,7 +620,6 @@ function buildNestHubDisplay(
 ): THREE.Group {
   const g = new THREE.Group();
 
-  // Chalk fabric speaker base
   const base = new THREE.Mesh(
     ctx.registry.trackGeo(new THREE.BoxGeometry(0.26, 0.09, 0.12)),
     ctx.materials.fabricOatmeal,
@@ -551,7 +628,6 @@ function buildNestHubDisplay(
   base.castShadow = false;
   g.add(base);
 
-  // Floating angled tablet bezel
   const frame = new THREE.Mesh(
     ctx.registry.trackGeo(new THREE.BoxGeometry(0.36, 0.24, 0.018)),
     ctx.materials.chalkPlaster,
@@ -566,7 +642,7 @@ function buildNestHubDisplay(
       map: screenTex,
       emissiveMap: screenTex,
       emissive: new THREE.Color('#ffffff'),
-      emissiveIntensity: 0.55,
+      emissiveIntensity: 0.58,
       roughness: 0.15,
     }),
   );
@@ -578,13 +654,439 @@ function buildNestHubDisplay(
   return g;
 }
 
+function buildNestAudioSpeaker(
+  ctx: InteriorBuildContext,
+  mat: THREE.Material,
+): THREE.Mesh {
+  const geo = ctx.registry.trackGeo(new THREE.CapsuleGeometry(0.068, 0.085, 8, 12));
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.scale.set(1.15, 1.0, 0.65);
+  mesh.position.y = 0.11;
+  mesh.castShadow = false;
+  return mesh;
+}
+
 /**
- * Builds Aidlin Darling Design's signature sinuous curved blonde-wood
- * "Cabinet of Curiosities" sculptural spine along the north side of the Google Store.
- * Arches cleanly overhead (y >= 4.3m) across the North Concourse Portal (X:[-37,-31])
- * so every doorway retains generous >3m clear headroom and width!
+ * Builds warm pale Venetian-plaster architectural feature wall panels with subtle
+ * cork & pale white-oak vertical acoustic reveals inside Google Store's solid perimeters
+ * (cleanly inset >= 0.18m from wall centerlines for zero Z-fighting and clear portals!).
  */
-function buildCabinetOfCuriosities(
+function buildStoreArchitecturalShell(
+  ctx: InteriorBuildContext,
+  storeGroup: THREE.Group,
+): void {
+  const shell = new THREE.Group();
+  shell.name = 'store-venetian-plaster-shell';
+  storeGroup.add(shell);
+
+  const wallPanels: Array<{
+    x: number;
+    z: number;
+    w: number;
+    h: number;
+    d: number;
+    mat: THREE.Material;
+    revealsAxis?: 'x' | 'z';
+    revealCount?: number;
+  }> = [
+    // North Spine West solid bay (X:[-47.5,-37.4], Z=-13.72, capped flush at wainscotH 3.12m)
+    {
+      x: -42.45,
+      z: -13.72,
+      w: 10.1,
+      h: 3.12,
+      d: 0.12,
+      mat: ctx.materials.venetianPlaster,
+      revealsAxis: 'x',
+      revealCount: 5,
+    },
+    // North Spine East solid bay (X:[-30.6,-20.5], Z=-13.72, capped flush at wainscotH 3.12m)
+    {
+      x: -25.55,
+      z: -13.72,
+      w: 10.1,
+      h: 3.12,
+      d: 0.12,
+      mat: ctx.materials.venetianPlaster,
+      revealsAxis: 'x',
+      revealCount: 5,
+    },
+    // East Partition North solid bay (X=-20.26, Z:[-13.6,-8.8], clear of clerestory glass)
+    {
+      x: -20.26,
+      z: -11.2,
+      w: 0.12,
+      h: 3.12,
+      d: 4.8,
+      mat: ctx.materials.venetianPlaster,
+      revealsAxis: 'z',
+      revealCount: 3,
+    },
+    // East Partition South solid bay (X=-20.26, Z:[-2.2,+3.6], behind "G" Lounge)
+    {
+      x: -20.26,
+      z: 0.7,
+      w: 0.12,
+      h: 3.12,
+      d: 5.8,
+      mat: ctx.materials.venetianPlaster,
+      revealsAxis: 'z',
+      revealCount: 4,
+    },
+  ];
+
+  for (const wp of wallPanels) {
+    const panel = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(wp.w, wp.h, wp.d)),
+      wp.mat,
+    );
+    panel.position.set(wp.x, INTERIOR_FLOOR_Y + wp.h * 0.5, wp.z);
+    panel.receiveShadow = true;
+    shell.add(panel);
+
+    // Subtle warm oak vertical acoustic reveal ribs
+    if (wp.revealsAxis && wp.revealCount) {
+      for (let i = 1; i <= wp.revealCount; i++) {
+        const frac = i / (wp.revealCount + 1) - 0.5;
+        if (wp.revealsAxis === 'x') {
+          const rib = new THREE.Mesh(
+            ctx.registry.trackGeo(new THREE.BoxGeometry(0.055, wp.h - 0.2, 0.04)),
+            ctx.materials.paleWhiteOak,
+          );
+          rib.position.set(wp.x + frac * wp.w, INTERIOR_FLOOR_Y + wp.h * 0.5, wp.z + 0.075);
+          shell.add(rib);
+        } else {
+          const rib = new THREE.Mesh(
+            ctx.registry.trackGeo(new THREE.BoxGeometry(0.04, wp.h - 0.2, 0.055)),
+            ctx.materials.paleWhiteOak,
+          );
+          rib.position.set(wp.x - 0.075, INTERIOR_FLOOR_Y + wp.h * 0.5, wp.z + frac * wp.d);
+          shell.add(rib);
+        }
+      }
+    }
+  }
+
+  // Tactile recessed cork acoustic panel on East-South wall flanking the "G" Lounge
+  const loungeCork = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(0.06, 2.38, 3.6)),
+    ctx.materials.corkWall,
+  );
+  loungeCork.position.set(-20.34, INTERIOR_FLOOR_Y + 1.82, 1.15);
+  shell.add(loungeCork);
+
+  const loungeCorkFrame = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(0.08, 0.07, 3.74)),
+    ctx.materials.paleWhiteOak,
+  );
+  loungeCorkFrame.position.set(-20.35, INTERIOR_FLOOR_Y + 3.04, 1.15);
+  const loungeCorkBot = loungeCorkFrame.clone();
+  loungeCorkBot.position.y = INTERIOR_FLOOR_Y + 0.6;
+  shell.add(loungeCorkFrame, loungeCorkBot);
+}
+
+/**
+ * Constructs a single authentic Aidlin Darling recessed arched warm-oak Nest Smart Home
+ * vignette alcove (real arched ExtrudeGeometry cutout, glowing warm arch cove, domestic decor).
+ */
+function buildArchedNestAlcove(
+  ctx: InteriorBuildContext,
+  kind: 'living-room' | 'kitchen',
+  hubTex: THREE.CanvasTexture,
+  dialTex: THREE.CanvasTexture,
+  artTex: THREE.CanvasTexture,
+): THREE.Group {
+  const g = new THREE.Group();
+  const outerW = 2.02;
+  const outerH = 3.12;
+  const depth = 0.92;
+  const archR = 0.78; // inner alcove opening width = 1.56m
+  const archSpringY = 2.12; // total arch crown height = 2.90m
+
+  // 1. Extruded warm Venetian-plaster facade wall WITH real arched recessed doorway/alcove cutout!
+  const wallShape = new THREE.Shape();
+  wallShape.moveTo(-outerW * 0.5, 0);
+  wallShape.lineTo(outerW * 0.5, 0);
+  wallShape.lineTo(outerW * 0.5, outerH);
+  wallShape.lineTo(-outerW * 0.5, outerH);
+  wallShape.closePath();
+
+  const hole = new THREE.Path();
+  hole.moveTo(-archR, 0.04);
+  hole.lineTo(-archR, archSpringY);
+  hole.absarc(0, archSpringY, archR, Math.PI, 0, true);
+  hole.lineTo(archR, 0.04);
+  hole.closePath();
+  wallShape.holes.push(hole);
+
+  const surroundGeo = ctx.registry.trackGeo(
+    new THREE.ExtrudeGeometry(wallShape, {
+      depth: depth,
+      bevelEnabled: true,
+      bevelThickness: 0.014,
+      bevelSize: 0.012,
+      bevelSegments: 2,
+      curveSegments: 18,
+    }),
+  );
+  // Center along Z from -depth*0.5 to +depth*0.5
+  surroundGeo.translate(0, 0, -depth * 0.5);
+  const surround = new THREE.Mesh(surroundGeo, ctx.materials.venetianPlaster);
+  surround.castShadow = true;
+  surround.receiveShadow = true;
+  g.add(surround);
+
+  // 2. Warm pale white-oak arched trim liner hugging the inner arch lip!
+  const linerShape = new THREE.Shape();
+  linerShape.moveTo(-(archR + 0.055), 0.04);
+  linerShape.lineTo(-(archR + 0.055), archSpringY);
+  linerShape.absarc(0, archSpringY, archR + 0.055, Math.PI, 0, true);
+  linerShape.lineTo(archR + 0.055, 0.04);
+  linerShape.lineTo(archR - 0.01, 0.04);
+  linerShape.lineTo(archR - 0.01, archSpringY);
+  linerShape.absarc(0, archSpringY, archR - 0.01, 0, Math.PI, false);
+  linerShape.lineTo(-(archR - 0.01), 0.04);
+  linerShape.closePath();
+
+  const linerGeo = ctx.registry.trackGeo(
+    new THREE.ExtrudeGeometry(linerShape, {
+      depth: depth + 0.04,
+      bevelEnabled: false,
+      curveSegments: 18,
+    }),
+  );
+  linerGeo.translate(0, 0, -(depth + 0.04) * 0.5);
+  const liner = new THREE.Mesh(linerGeo, ctx.materials.paleWhiteOak);
+  liner.castShadow = false;
+  g.add(liner);
+
+  // 3. Soft warm interior arch cove LED glow tucked inside the curved ceiling of the alcove!
+  const coveArch = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.TorusGeometry(archR - 0.05, 0.022, 8, 22, Math.PI)),
+    ctx.materials.coveGlow,
+  );
+  coveArch.position.set(0, archSpringY, 0.05);
+  g.add(coveArch);
+
+  // Recessed interior backwall of alcove
+  const backMat = kind === 'kitchen' ? ctx.materials.whiteSubwayTile : ctx.materials.venetianPlaster;
+  const backWall = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(outerW - 0.06, outerH - 0.06, 0.08)),
+    backMat,
+  );
+  backWall.position.set(0, outerH * 0.5, -depth * 0.5 + 0.04);
+  backWall.receiveShadow = true;
+  g.add(backWall);
+
+  // Warm blonde-oak interior alcove floor base
+  const floorStep = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(archR * 2, 0.05, depth)),
+    ctx.materials.paleWhiteOak,
+  );
+  floorStep.position.set(0, 0.025, 0);
+  g.add(floorStep);
+
+  if (kind === 'living-room') {
+    // Sleek mid-century pale-oak credenza with fluted drawer doors
+    const credBody = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(1.36, 0.44, 0.48)),
+      ctx.materials.flutedOak,
+    );
+    credBody.position.set(0, 0.44, -0.14);
+    credBody.castShadow = false;
+    g.add(credBody);
+
+    const credTop = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(1.4, 0.036, 0.5)),
+      ctx.materials.paleWhiteOak,
+    );
+    credTop.position.set(0, 0.678, -0.14);
+    g.add(credTop);
+
+    for (const lx of [-0.56, 0.56]) {
+      for (const lz of [-0.3, 0.02]) {
+        const leg = new THREE.Mesh(
+          ctx.registry.trackGeo(new THREE.CylinderGeometry(0.016, 0.012, 0.22, 8)),
+          ctx.materials.warmOak,
+        );
+        leg.position.set(lx, 0.13, lz);
+        g.add(leg);
+      }
+    }
+
+    // Miniature framed landscape art hung on warm plaster wall
+    const artFrame = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(0.56, 0.72, 0.035)),
+      ctx.materials.paleWhiteOak,
+    );
+    artFrame.position.set(-0.22, 1.56, -depth * 0.5 + 0.1);
+    g.add(artFrame);
+
+    const artPlane = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.PlaneGeometry(0.48, 0.64)),
+      ctx.registry.trackMat(new THREE.MeshStandardMaterial({ map: artTex, roughness: 0.7 })),
+    );
+    artPlane.position.set(-0.22, 1.56, -depth * 0.5 + 0.122);
+    g.add(artPlane);
+
+    // Wall-mounted Nest Learning Thermostat (4th Gen) glowing beside framed art!
+    const wallTstat = buildNestThermostat(ctx, '#D4B982', dialTex, true);
+    wallTstat.position.set(0.38, 1.56, -depth * 0.5 + 0.085);
+    g.add(wallTstat);
+
+    // Glowing Nest Hub Max on credenza
+    const hub = buildNestHubDisplay(ctx, hubTex);
+    hub.position.set(0.18, 0.696, -0.06);
+    hub.rotation.y = -0.18;
+    g.add(hub);
+
+    // Warm matte terracotta ceramic vase + botanical sprig
+    const vasePts = [
+      new THREE.Vector2(0, 0),
+      new THREE.Vector2(0.055, 0),
+      new THREE.Vector2(0.092, 0.12),
+      new THREE.Vector2(0.048, 0.25),
+      new THREE.Vector2(0.058, 0.29),
+    ];
+    const vase = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.LatheGeometry(vasePts, 14)),
+      ctx.materials.terracottaCeramic,
+    );
+    vase.position.set(-0.46, 0.696, -0.14);
+    g.add(vase);
+
+    const sprig = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.DodecahedronGeometry(0.085, 1)),
+      ctx.materials.oliveFoliage,
+    );
+    sprig.position.set(-0.46, 1.06, -0.14);
+    g.add(sprig);
+
+    // Nest Audio chalk speaker
+    const spk = buildNestAudioSpeaker(ctx, ctx.materials.fabricSage);
+    spk.position.set(-0.18, 0.79, -0.16);
+    g.add(spk);
+  } else {
+    // Curated Nest Kitchen Vignette: Pale-oak cabinetry + Honed Marble countertop + Floating shelves
+    const cab = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(1.5, 0.84, 0.58)),
+      ctx.materials.paleWhiteOak,
+    );
+    cab.position.set(0, 0.46, -0.12);
+    g.add(cab);
+
+    // Subtle brass drawer pulls
+    for (const px of [-0.36, 0.36]) {
+      const pull = new THREE.Mesh(
+        ctx.registry.trackGeo(new THREE.BoxGeometry(0.16, 0.018, 0.025)),
+        ctx.materials.warmBrass,
+      );
+      pull.position.set(px, 0.72, 0.18);
+      g.add(pull);
+    }
+
+    // Thick honed veined white-marble kitchen countertop
+    const marbleSlab = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(1.54, 0.05, 0.62)),
+      ctx.materials.honedMarble,
+    );
+    marbleSlab.position.set(0, 0.905, -0.11);
+    marbleSlab.receiveShadow = true;
+    g.add(marbleSlab);
+
+    // Floating pale-oak kitchen shelf + warm under-shelf LED strip
+    const upperShelf = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(1.38, 0.042, 0.26)),
+      ctx.materials.paleWhiteOak,
+    );
+    upperShelf.position.set(0, 1.66, -depth * 0.5 + 0.21);
+    g.add(upperShelf);
+
+    const shelfGlow = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(1.26, 0.018, 0.03)),
+      ctx.materials.coveGlow,
+    );
+    shelfGlow.position.set(0, 1.63, -depth * 0.5 + 0.15);
+    g.add(shelfGlow);
+
+    // Stacked stoneware bowls, ceramic mugs & mini herb pot on floating shelf
+    for (let b = 0; b < 3; b++) {
+      const bowl = new THREE.Mesh(
+        ctx.registry.trackGeo(new THREE.CylinderGeometry(0.085, 0.055, 0.055, 14)),
+        b % 2 === 0 ? ctx.materials.creamCeramic : ctx.materials.terracottaCeramic,
+      );
+      bowl.position.set(-0.42, 1.71 + b * 0.048, -depth * 0.5 + 0.22);
+      g.add(bowl);
+    }
+    const herbPot = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.CylinderGeometry(0.068, 0.052, 0.11, 12)),
+      ctx.materials.terracottaCeramic,
+    );
+    herbPot.position.set(0.42, 1.735, -depth * 0.5 + 0.22);
+    g.add(herbPot);
+    const herbLeaf = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.DodecahedronGeometry(0.09, 1)),
+      ctx.materials.ficusFoliage,
+    );
+    herbLeaf.position.set(0.42, 1.84, -depth * 0.5 + 0.22);
+    g.add(herbLeaf);
+
+    // Framed miniature botanical print leaning on shelf
+    const miniArt = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.PlaneGeometry(0.28, 0.34)),
+      ctx.registry.trackMat(new THREE.MeshStandardMaterial({ map: artTex, roughness: 0.65 })),
+    );
+    miniArt.position.set(0.0, 1.86, -depth * 0.5 + 0.15);
+    miniArt.rotation.x = -0.14;
+    g.add(miniArt);
+
+    // Glowing Nest Hub Max recipe dashboard on marble counter!
+    const hub = buildNestHubDisplay(ctx, hubTex);
+    hub.position.set(-0.14, 0.93, -0.04);
+    hub.rotation.y = 0.16;
+    g.add(hub);
+
+    // Warm ceramic carafe + Nest Audio speaker on kitchen counter
+    const carafe = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.CylinderGeometry(0.045, 0.065, 0.21, 14)),
+      ctx.materials.creamCeramic,
+    );
+    carafe.position.set(0.42, 1.035, -0.06);
+    g.add(carafe);
+
+    const spk = buildNestAudioSpeaker(ctx, ctx.materials.fabricOatmeal);
+    spk.position.set(-0.52, 1.03, -0.14);
+    g.add(spk);
+  }
+
+  // Minimal brass vignette header plaque above the arch crown
+  const plaqueTex = ctx.textures.createSignageTexture({
+    title: kind === 'living-room' ? 'Nest · Living Room' : 'Nest · Kitchen',
+    subtitle: kind === 'living-room' ? 'Learning Thermostat · TV · Audio' : 'Nest Hub Max · Helpful Home',
+    bgColor: '#efe9df',
+    textColor: '#202124',
+    accentColor: kind === 'living-room' ? '#34A853' : '#4285F4',
+    width: 512,
+    height: 128,
+    align: 'center',
+  });
+  const plaque = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.PlaneGeometry(1.12, 0.26)),
+    ctx.registry.trackMat(new THREE.MeshStandardMaterial({ map: plaqueTex, roughness: 0.45 })),
+  );
+  plaque.position.set(0, outerH - 0.15, depth * 0.5 + 0.024);
+  g.add(plaque);
+
+  return g;
+}
+
+/**
+ * Builds Aidlin Darling Design's elevated 120-ft undulating "Cabinet of Curiosities"
+ * pale white-oak slatted ribbon, West Hardware Curiosities illuminated showcase,
+ * East Google Mountain View Merch Wall, and twin Built-In Arched Nest Smart Home Vignettes.
+ * Strictly preserves arch clearance >= 4.35m over North Concourse Portal (X:[-37,-31])!
+ */
+function buildCabinetOfCuriositiesAndAlcoves(
   ctx: InteriorBuildContext,
   storeGroup: THREE.Group,
 ): THREE.Group {
@@ -592,13 +1094,15 @@ function buildCabinetOfCuriosities(
   spineGroup.name = 'cabinet-of-curiosities';
   storeGroup.add(spineGroup);
 
-  const ribCount = 54;
+  const ribCount = 62;
   const xStart = -46.8;
-  const xEnd = -21.4;
+  const xEnd = -20.8;
 
-  // Instanced curved sinuous blonde-oak vertical ribs forming the continuous 120-ft undulating sculpture
-  const upperRibGeo = ctx.registry.trackGeo(new THREE.BoxGeometry(0.11, 1.35, 1.3));
-  const upperRibs = new THREE.InstancedMesh(upperRibGeo, ctx.materials.blondeOak, ribCount);
+  // 1. Undulating overhead curved slatted pale white-oak ribbon
+  // Bottom sits cleanly >= 4.04m everywhere (completely clear above 3.91m shelf header signs!)
+  // and arches >= 4.71m across the entire North Concourse Portal X:[-37,-31].
+  const upperRibGeo = ctx.registry.trackGeo(new THREE.BoxGeometry(0.095, 0.96, 1.16));
+  const upperRibs = new THREE.InstancedMesh(upperRibGeo, ctx.materials.paleWhiteOak, ribCount);
   upperRibs.castShadow = true;
   upperRibs.receiveShadow = true;
 
@@ -606,268 +1110,429 @@ function buildCabinetOfCuriosities(
   for (let i = 0; i < ribCount; i++) {
     const t = i / (ribCount - 1);
     const x = xStart + t * (xEnd - xStart);
-    const waveZ = -11.35 + Math.sin(t * Math.PI * 3.1) * 0.72;
-    // Arch gracefully upward over the North Concourse doorway (X: [-37.6, -30.4])
+    const waveZ = -11.55 + Math.sin(t * Math.PI * 3.2) * 0.55;
     const distFromDoor = Math.abs(x - -34.0);
-    const archLift = distFromDoor < 4.2 ? Math.cos((distFromDoor / 4.2) * (Math.PI * 0.5)) * 1.15 : 0;
-    dummy.position.set(x, 3.82 + archLift, waveZ);
-    dummy.rotation.set(0, Math.cos(t * Math.PI * 3.1) * 0.16, 0);
-    dummy.scale.set(1, 1 - archLift * 0.25, 1 + Math.sin(t * Math.PI * 2) * 0.14);
+    // Flat-topped smooth cosine arch keeping rib bottom >= 4.71m across North Portal X:[-37,-31]
+    const archFactor =
+      distFromDoor <= 2.2
+        ? 1.0
+        : distFromDoor < 4.8
+          ? Math.cos(((distFromDoor - 2.2) / 2.6) * (Math.PI * 0.5))
+          : 0;
+    const archLift = archFactor * 0.64;
+    const scaleY = 1.0 - archFactor * 0.24;
+    dummy.position.set(x, 4.52 + archLift, waveZ);
+    dummy.rotation.set(0, Math.cos(t * Math.PI * 3.2) * 0.16, 0);
+    dummy.scale.set(1, scaleY, 1 + Math.sin(t * Math.PI * 2.2) * 0.14);
     dummy.updateMatrix();
     upperRibs.setMatrixAt(i, dummy.matrix);
   }
   upperRibs.instanceMatrix.needsUpdate = true;
   spineGroup.add(upperRibs);
 
-  // Continuous sinuous sculpted blonde-oak top & bottom horizontal ribbons using ExtrudeGeometry
+  // Continuous sinuous pale-oak sculptural upper cornice ribbon cleanly framing the top edge
   const curvePts: THREE.Vector3[] = [];
-  for (let i = 0; i <= 28; i++) {
-    const t = i / 28;
+  for (let i = 0; i <= 32; i++) {
+    const t = i / 32;
     const x = xStart + t * (xEnd - xStart);
-    const z = -10.85 + Math.sin(t * Math.PI * 3.1) * 0.72;
-    curvePts.push(new THREE.Vector3(x, 3.15, z));
+    const z = -11.05 + Math.sin(t * Math.PI * 3.2) * 0.55;
+    const distFromDoor = Math.abs(x - -34.0);
+    const lift = distFromDoor < 4.4 ? Math.cos((distFromDoor / 4.4) * (Math.PI * 0.5)) * 0.52 : 0;
+    curvePts.push(new THREE.Vector3(x, 5.04 + lift, z));
   }
   const waveCurve = new THREE.CatmullRomCurve3(curvePts);
-  const tubeGeo = ctx.registry.trackGeo(new THREE.TubeGeometry(waveCurve, 48, 0.12, 8, false));
+  const tubeGeo = ctx.registry.trackGeo(new THREE.TubeGeometry(waveCurve, 56, 0.11, 10, false));
   const topRibbon = new THREE.Mesh(tubeGeo, ctx.materials.warmOak);
-  topRibbon.position.y = 1.68;
   spineGroup.add(topRibbon);
 
-  // Carved lower display cabinetry bays on West Wing (X:[-46.6,-38.0]) and East Wing (X:[-30.0,-21.4])
-  // Carefully clear of the North Concourse doorway (X:[-37.0,-31.0])!
-  const buildCabinetBay = (
-    xMin: number,
-    xMax: number,
-    isMerchWing: boolean,
-  ): THREE.Group => {
+  // 2. West Hardware Curiosities Illuminated Showcase Bay (X:[-41.5,-37.7], Z=-11.9)
+  const buildCurioShowcase = (): THREE.Group => {
     const bay = new THREE.Group();
+    const xMin = -41.5;
+    const xMax = -37.7;
     const w = xMax - xMin;
     const cx = (xMin + xMax) * 0.5;
-    const cz = -11.35;
+    const cz = -11.95;
 
-    // Warm oak plinth base
+    // Flush pale-oak plinth & concealed inventory base
     const base = new THREE.Mesh(
-      ctx.registry.trackGeo(new THREE.BoxGeometry(w, 0.82, 1.15)),
-      ctx.materials.blondeOak,
+      ctx.registry.trackGeo(new THREE.BoxGeometry(w, 0.78, 1.05)),
+      ctx.materials.paleWhiteOak,
     );
-    base.position.set(cx, INTERIOR_FLOOR_Y + 0.41, cz);
+    base.position.set(cx, INTERIOR_FLOOR_Y + 0.39, cz);
     base.castShadow = true;
     base.receiveShadow = true;
     bay.add(base);
 
-    // Cork-lined recessed curio backdrop wall
+    // Cork-lined recessed curio backdrop
     const back = new THREE.Mesh(
-      ctx.registry.trackGeo(new THREE.BoxGeometry(w - 0.1, 2.35, 0.18)),
+      ctx.registry.trackGeo(new THREE.BoxGeometry(w - 0.08, 2.42, 0.14)),
       ctx.materials.corkWall,
     );
-    back.position.set(cx, INTERIOR_FLOOR_Y + 1.98, cz - 0.45);
+    back.position.set(cx, INTERIOR_FLOOR_Y + 1.98, cz - 0.44);
     bay.add(back);
 
-    // Sculpted vertical wooden alcove dividers + backlit glass/oak shelves
+    // Illuminated cubby dividers + warm vertical showcase LED strips
+    const bays = 3;
+    const bayW = w / bays;
+    for (let i = 0; i <= bays; i++) {
+      const dx = xMin + i * bayW;
+      const div = new THREE.Mesh(
+        ctx.registry.trackGeo(new THREE.BoxGeometry(0.09, 2.44, 0.88)),
+        ctx.materials.paleWhiteOak,
+      );
+      div.position.set(dx, INTERIOR_FLOOR_Y + 2.0, cz);
+      bay.add(div);
+
+      if (i < bays) {
+        const vGlow = new THREE.Mesh(
+          ctx.registry.trackGeo(new THREE.BoxGeometry(0.02, 2.26, 0.025)),
+          ctx.materials.coveGlow,
+        );
+        vGlow.position.set(dx + 0.06, INTERIOR_FLOOR_Y + 1.98, cz - 0.32);
+        bay.add(vGlow);
+      }
+    }
+
+    // Glass vitrine shelves + warm oak upper shelves
+    for (const [idx, sy] of [1.46, 2.18, 2.92].entries()) {
+      const shelf = new THREE.Mesh(
+        ctx.registry.trackGeo(new THREE.BoxGeometry(w - 0.14, 0.036, 0.72)),
+        idx === 1 ? ctx.materials.glassFrosted : ctx.materials.paleWhiteOak,
+      );
+      shelf.position.set(cx, INTERIOR_FLOOR_Y + sy, cz + 0.02);
+      bay.add(shelf);
+
+      const hGlow = new THREE.Mesh(
+        ctx.registry.trackGeo(new THREE.BoxGeometry(w - 0.24, 0.018, 0.03)),
+        ctx.materials.coveGlow,
+      );
+      hGlow.position.set(cx, INTERIOR_FLOOR_Y + sy - 0.032, cz - 0.24);
+      bay.add(hGlow);
+    }
+
+    // Curated colorful hardware engineering curiosities (color swatches, Tensor silicon tiles, glass lenses)
+    const curioHex = ['#7C8693', '#8DA58F', '#EFECE6', '#4285F4', '#E4B34C', '#DF7E9F'];
+    for (let i = 0; i < 6; i++) {
+      const sx = xMin + 0.42 + i * 0.59;
+      const swatch = new THREE.Mesh(
+        ctx.registry.trackGeo(new THREE.BoxGeometry(0.24, 0.32, 0.05)),
+        ctx.registry.trackMat(
+          new THREE.MeshStandardMaterial({ color: curioHex[i], roughness: 0.32, metalness: 0.24 }),
+        ),
+      );
+      swatch.position.set(sx, INTERIOR_FLOOR_Y + 1.66, cz + 0.04);
+      swatch.rotation.y = (i % 2 === 0 ? 1 : -1) * 0.2;
+      bay.add(swatch);
+
+      // Glass vitrine hardware orb / optical lens assembly on mid shelf
+      const vitrine = new THREE.Mesh(
+        ctx.registry.trackGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.24, 14)),
+        ctx.materials.glassClear,
+      );
+      vitrine.position.set(sx, INTERIOR_FLOOR_Y + 2.33, cz + 0.04);
+      bay.add(vitrine);
+
+      const artifact = new THREE.Mesh(
+        ctx.registry.trackGeo(
+          i % 2 === 0 ? new THREE.OctahedronGeometry(0.065, 0) : new THREE.TorusGeometry(0.055, 0.018, 8, 16),
+        ),
+        i % 3 === 0 ? ctx.materials.warmBrass : ctx.materials.brushedSteel,
+      );
+      artifact.position.set(sx, INTERIOR_FLOOR_Y + 2.32, cz + 0.04);
+      bay.add(artifact);
+    }
+
+    // Minimalist Cabinet of Curiosities architectural header plaque
+    const spineSignTex = ctx.textures.createSignageTexture({
+      title: 'Cabinet of Curiosities',
+      subtitle: 'Aidlin Darling Design · FSC White Oak & Cork',
+      badge: 'Google Store MV',
+      bgColor: '#f5efe4',
+      textColor: '#202124',
+      accentColor: '#4285F4',
+      googleDots: true,
+      width: 1024,
+      height: 256,
+    });
+    const spineSignFrame = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(3.3, 0.86, 0.05)),
+      ctx.materials.paleWhiteOak,
+    );
+    spineSignFrame.position.set(cx, INTERIOR_FLOOR_Y + 3.46, cz + 0.55);
+    bay.add(spineSignFrame);
+
+    const spineSign = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.PlaneGeometry(3.2, 0.78)),
+      ctx.registry.trackMat(new THREE.MeshStandardMaterial({ map: spineSignTex, roughness: 0.45 })),
+    );
+    spineSign.position.set(cx, INTERIOR_FLOOR_Y + 3.46, cz + 0.582);
+    bay.add(spineSign);
+
+    return bay;
+  };
+
+  // 3. East Curated Google Mountain View Merch Wall (X:[-30.2,-25.1], Z=-11.55)
+  // Positioned right where NPC `store-shopper-4` ([-25.5, -9.6]) looks at the merch!
+  const buildMerchWall = (): THREE.Group => {
+    const bay = new THREE.Group();
+    bay.name = 'store-merch-wall-bay';
+    const xMin = -30.2;
+    const xMax = -25.1;
+    const w = xMax - xMin; // 5.1m
+    const cx = (xMin + xMax) * 0.5;
+    const cz = -11.55;
+
+    // Flush pale-oak lower drawer cabinet
+    const base = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(w, 0.78, 1.04)),
+      ctx.materials.paleWhiteOak,
+    );
+    base.position.set(cx, INTERIOR_FLOOR_Y + 0.39, cz);
+    base.castShadow = true;
+    base.receiveShadow = true;
+    bay.add(base);
+
+    // Crisp matte chalk-white architectural merch backpanel (real Google Store look!)
+    const back = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(w - 0.08, 2.44, 0.14)),
+      ctx.materials.chalkPlaster,
+    );
+    back.position.set(cx, INTERIOR_FLOOR_Y + 2.0, cz - 0.44);
+    bay.add(back);
+
+    // Illuminated oak grid bays (4 vertical bays × 3 shelves)
     const bays = 4;
     const bayW = w / bays;
     for (let i = 0; i <= bays; i++) {
       const dx = xMin + i * bayW;
       const div = new THREE.Mesh(
-        ctx.registry.trackGeo(new THREE.BoxGeometry(0.1, 2.4, 0.92)),
-        ctx.materials.blondeOak,
+        ctx.registry.trackGeo(new THREE.BoxGeometry(0.085, 2.46, 0.86)),
+        ctx.materials.paleWhiteOak,
       );
       div.position.set(dx, INTERIOR_FLOOR_Y + 2.02, cz);
-      div.castShadow = false;
       bay.add(div);
+
+      if (i < bays) {
+        const vGlow = new THREE.Mesh(
+          ctx.registry.trackGeo(new THREE.BoxGeometry(0.018, 2.28, 0.025)),
+          ctx.materials.coveGlow,
+        );
+        vGlow.position.set(dx + 0.055, INTERIOR_FLOOR_Y + 2.0, cz - 0.32);
+        bay.add(vGlow);
+      }
     }
 
-    for (const sy of [1.45, 2.15, 2.85]) {
+    for (const sy of [1.45, 2.16, 2.86]) {
       const shelf = new THREE.Mesh(
-        ctx.registry.trackGeo(new THREE.BoxGeometry(w - 0.16, 0.055, 0.78)),
-        ctx.materials.warmOak,
+        ctx.registry.trackGeo(new THREE.BoxGeometry(w - 0.14, 0.048, 0.76)),
+        ctx.materials.paleWhiteOak,
       );
       shelf.position.set(cx, INTERIOR_FLOOR_Y + sy, cz + 0.04);
-      shelf.castShadow = false;
       bay.add(shelf);
 
-      // Subtle warm linear cove glow under each shelf
       const glow = new THREE.Mesh(
-        ctx.registry.trackGeo(new THREE.BoxGeometry(w - 0.3, 0.02, 0.04)),
+        ctx.registry.trackGeo(new THREE.BoxGeometry(w - 0.24, 0.018, 0.032)),
         ctx.materials.coveGlow,
       );
-      glow.position.set(cx, INTERIOR_FLOOR_Y + sy - 0.038, cz - 0.25);
+      glow.position.set(cx, INTERIOR_FLOOR_Y + sy - 0.035, cz - 0.24);
       bay.add(glow);
     }
 
-    if (isMerchWing) {
-      // Populate East Wing with authentic Google Mountain View exclusive merch!
-      // Share materials by colorway so optimizeInteriorDrawCalls collapses merch cleanly
-      const hoodieMats = ['#2e3b4e', '#e7e1d5', '#4c6b53', '#3b5998', '#c66a4d', '#24272c'].map((color) =>
-        ctx.registry.trackMat(new THREE.MeshStandardMaterial({ color, roughness: 0.88 })),
-      );
-      const bottleMats = ['#cdd4dc', '#34A853', '#4285F4', '#FBBC04', '#EA4335', '#f3f0e8'].map((color, idx) =>
+    // Shared colorway materials for lean draw calls
+    const hoodieMats = ['#2d3a4d', '#ebe4d8', '#68826b', '#4285F4', '#c27858', '#2c2f34'].map(
+      (color) => ctx.registry.trackMat(new THREE.MeshStandardMaterial({ color, roughness: 0.88 })),
+    );
+    const bottleMats = ['#d2d8e0', '#34A853', '#4285F4', '#FBBC04', '#EA4335', '#efeae0'].map(
+      (color, idx) =>
         ctx.registry.trackMat(
           new THREE.MeshStandardMaterial({
             color,
-            roughness: idx % 2 === 0 ? 0.22 : 0.45,
-            metalness: idx % 2 === 0 ? 0.82 : 0.08,
+            roughness: idx % 2 === 0 ? 0.2 : 0.44,
+            metalness: idx % 2 === 0 ? 0.84 : 0.08,
           }),
         ),
-      );
+    );
+    const bugdroidGreen = ctx.registry.trackMat(
+      new THREE.MeshStandardMaterial({ color: '#3DDC84', roughness: 0.42, metalness: 0.05 }),
+    );
 
-      // Folded Mountain View hoodies & Dino tees on lower shelf (y = 1.48)
-      for (let b = 0; b < 6; b++) {
-        const sx = xMin + 0.72 + b * 1.38;
+    // Countertop (y = 0.78): Campus Bike Canvas Totes & Mountain View Caps
+    for (let t = 0; t < 4; t++) {
+      const tx = xMin + 0.64 + t * 1.26;
+      const tote = new THREE.Mesh(
+        ctx.registry.trackGeo(new THREE.BoxGeometry(0.36, 0.4, 0.11)),
+        ctx.materials.fabricOatmeal,
+      );
+      tote.position.set(tx - 0.2, INTERIOR_FLOOR_Y + 0.99, cz + 0.14);
+      tote.rotation.y = -0.14 + t * 0.08;
+      bay.add(tote);
+
+      const badge = new THREE.Mesh(
+        ctx.registry.trackGeo(new THREE.BoxGeometry(0.2, 0.028, 0.01)),
+        ctx.materials.accentBlueGlow,
+      );
+      badge.position.set(tx - 0.2, INTERIOR_FLOOR_Y + 1.04, cz + 0.2);
+      bay.add(badge);
+
+      // Mountain View cap on oak peg stand
+      const capMat = t % 2 === 0 ? ctx.materials.fabricSlate : ctx.materials.fabricSage;
+      const capDome = new THREE.Mesh(
+        ctx.registry.trackGeo(
+          new THREE.SphereGeometry(0.105, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
+        ),
+        capMat,
+      );
+      capDome.position.set(tx + 0.26, INTERIOR_FLOOR_Y + 0.9, cz + 0.16);
+      bay.add(capDome);
+      const brim = new THREE.Mesh(
+        ctx.registry.trackGeo(new THREE.CylinderGeometry(0.115, 0.115, 0.012, 12, 1, false, -0.7, 1.4)),
+        capMat,
+      );
+      brim.position.set(tx + 0.26, INTERIOR_FLOOR_Y + 0.91, cz + 0.22);
+      bay.add(brim);
+    }
+
+    // Lower shelf (y = 1.45): Neatly folded Mountain View hoodies & Chrome Dino tees
+    for (let b = 0; b < 4; b++) {
+      const sx = xMin + 0.64 + b * 1.26;
+      for (const offset of [-0.26, 0.26]) {
         for (let stack = 0; stack < 3; stack++) {
           const folded = new THREE.Mesh(
-            ctx.registry.trackGeo(new THREE.BoxGeometry(0.36, 0.09, 0.28)),
-            hoodieMats[(b + stack) % hoodieMats.length],
+            ctx.registry.trackGeo(new THREE.BoxGeometry(0.34, 0.088, 0.27)),
+            hoodieMats[(b * 2 + stack + (offset > 0 ? 1 : 0)) % hoodieMats.length],
           );
-          folded.position.set(sx, INTERIOR_FLOOR_Y + 1.52 + stack * 0.095, cz + 0.1);
-          folded.rotation.y = (stack - 1) * 0.05;
-          folded.castShadow = false;
+          folded.position.set(sx + offset, INTERIOR_FLOOR_Y + 1.52 + stack * 0.092, cz + 0.08);
+          folded.rotation.y = (stack - 1) * 0.04;
           bay.add(folded);
         }
       }
-
-      // Stainless Android Buoy bottles & Stan Mural mugs on mid shelf (y = 2.18)
-      for (let k = 0; k < 10; k++) {
-        const bx = xMin + 0.55 + k * 0.82;
-        const bottle = new THREE.Mesh(
-          ctx.registry.trackGeo(new THREE.CylinderGeometry(0.042, 0.044, 0.24, 12)),
-          bottleMats[k % bottleMats.length],
-        );
-        bottle.position.set(bx, INTERIOR_FLOOR_Y + 2.31, cz + 0.12);
-        bottle.castShadow = false;
-        bay.add(bottle);
-
-        const cap = new THREE.Mesh(
-          ctx.registry.trackGeo(new THREE.CylinderGeometry(0.03, 0.03, 0.04, 10)),
-          ctx.materials.matteBlackMetal,
-        );
-        cap.position.set(bx, INTERIOR_FLOOR_Y + 2.45, cz + 0.12);
-        bay.add(cap);
-      }
-
-      // Campus Bike canvas totes & Mountain View caps on countertop (y = 0.85)
-      for (let t = 0; t < 4; t++) {
-        const tx = xMin + 1.05 + t * 2.1;
-        const tote = new THREE.Mesh(
-          ctx.registry.trackGeo(new THREE.BoxGeometry(0.38, 0.42, 0.12)),
-          ctx.materials.fabricOatmeal,
-        );
-        tote.position.set(tx, INTERIOR_FLOOR_Y + 1.04, cz + 0.16);
-        tote.rotation.y = -0.15 + t * 0.1;
-        tote.castShadow = false;
-        bay.add(tote);
-
-        // Google 4-color mini badge stripe on tote
-        const stripe = new THREE.Mesh(
-          ctx.registry.trackGeo(new THREE.BoxGeometry(0.22, 0.03, 0.01)),
-          ctx.materials.accentBlueGlow,
-        );
-        stripe.position.set(tx, INTERIOR_FLOOR_Y + 1.08, cz + 0.225);
-        bay.add(stripe);
-
-        // Mountain View cap on wooden stand beside tote
-        const capDome = new THREE.Mesh(
-          ctx.registry.trackGeo(
-            new THREE.SphereGeometry(0.11, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
-          ),
-          t % 2 === 0 ? ctx.materials.fabricSlate : ctx.materials.fabricSage,
-        );
-        capDome.position.set(tx + 0.62, INTERIOR_FLOOR_Y + 0.94, cz + 0.18);
-        bay.add(capDome);
-        const brim = new THREE.Mesh(
-          ctx.registry.trackGeo(new THREE.CylinderGeometry(0.12, 0.12, 0.012, 12, 1, false, -0.7, 1.4)),
-          t % 2 === 0 ? ctx.materials.fabricSlate : ctx.materials.fabricSage,
-        );
-        brim.position.set(tx + 0.62, INTERIOR_FLOOR_Y + 0.95, cz + 0.24);
-        bay.add(brim);
-      }
-
-      // Crisp Mountain View Exclusives signage header
-      const merchSignTex = ctx.textures.createSignageTexture({
-        title: 'Mountain View Exclusives',
-        subtitle: '2000 N. Shoreline Apparel · Totes · Bottles · Collectibles',
-        badge: 'Google Store MV',
-        bgColor: '#f7f3ec',
-        textColor: '#202124',
-        accentColor: '#34A853',
-        googleDots: true,
-        width: 1024,
-        height: 256,
-      });
-      const merchSign = new THREE.Mesh(
-        ctx.registry.trackGeo(new THREE.PlaneGeometry(3.4, 0.82)),
-        ctx.registry.trackMat(new THREE.MeshStandardMaterial({ map: merchSignTex, roughness: 0.45 })),
-      );
-      merchSign.position.set(cx, INTERIOR_FLOOR_Y + 3.45, cz + 0.62);
-      bay.add(merchSign);
-    } else {
-      // West Wing Cabinet of Curiosities: tactile hardware materials, Tensor chip art, camera lenses
-      const curioColors = ['#7C8693', '#8DA58F', '#EFECE6', '#3E5BA9', '#C8D67E', '#DF7E9F'];
-      for (let i = 0; i < 6; i++) {
-        const sx = xMin + 0.72 + i * 1.4;
-        // Sculpted material tile & floating hardware curiosity cube
-        const swatch = new THREE.Mesh(
-          ctx.registry.trackGeo(new THREE.BoxGeometry(0.28, 0.36, 0.06)),
-          ctx.registry.trackMat(
-            new THREE.MeshStandardMaterial({
-              color: curioColors[i],
-              roughness: 0.3,
-              metalness: 0.25,
-            }),
-          ),
-        );
-        swatch.position.set(sx, INTERIOR_FLOOR_Y + 1.72, cz + 0.1);
-        swatch.rotation.y = (i % 2 === 0 ? 1 : -1) * 0.18;
-        bay.add(swatch);
-
-        const lensOrb = new THREE.Mesh(
-          ctx.registry.trackGeo(new THREE.SphereGeometry(0.09, 16, 12)),
-          i % 2 === 0 ? ctx.materials.glassClear : ctx.materials.brushedSteel,
-        );
-        lensOrb.position.set(sx, INTERIOR_FLOOR_Y + 2.34, cz + 0.12);
-        bay.add(lensOrb);
-      }
-
-      const spineSignTex = ctx.textures.createSignageTexture({
-        title: 'Cabinet of Curiosities',
-        subtitle: 'Aidlin Darling Design · Red List Free FSC Oak & Cork',
-        badge: 'Google Store Mountain View',
-        bgColor: '#f5efe4',
-        textColor: '#202124',
-        accentColor: '#4285F4',
-        googleDots: true,
-        width: 1024,
-        height: 256,
-      });
-      const spineSign = new THREE.Mesh(
-        ctx.registry.trackGeo(new THREE.PlaneGeometry(3.4, 0.82)),
-        ctx.registry.trackMat(new THREE.MeshStandardMaterial({ map: spineSignTex, roughness: 0.45 })),
-      );
-      spineSign.position.set(cx, INTERIOR_FLOOR_Y + 3.45, cz + 0.62);
-      bay.add(spineSign);
     }
+
+    // Mid shelf (y = 2.16): Insulated Android Buoy Bottles & Mountain View Mural Mugs
+    for (let k = 0; k < 8; k++) {
+      const bx = xMin + 0.36 + k * 0.62;
+      const bottle = new THREE.Mesh(
+        ctx.registry.trackGeo(new THREE.CylinderGeometry(0.042, 0.044, 0.24, 12)),
+        bottleMats[k % bottleMats.length],
+      );
+      bottle.position.set(bx, INTERIOR_FLOOR_Y + 2.3, cz + 0.1);
+      bay.add(bottle);
+
+      const cap = new THREE.Mesh(
+        ctx.registry.trackGeo(new THREE.CylinderGeometry(0.03, 0.03, 0.04, 10)),
+        ctx.materials.matteBlackMetal,
+      );
+      cap.position.set(bx, INTERIOR_FLOOR_Y + 2.44, cz + 0.1);
+      bay.add(cap);
+    }
+
+    // Upper shelf (y = 2.86): Cute Android Bugdroid vinyl figurines & plushies!
+    for (let p = 0; p < 4; p++) {
+      const px = xMin + 0.64 + p * 1.26;
+      const body = new THREE.Mesh(
+        ctx.registry.trackGeo(new THREE.CylinderGeometry(0.075, 0.075, 0.14, 14)),
+        bugdroidGreen,
+      );
+      body.position.set(px, INTERIOR_FLOOR_Y + 2.96, cz + 0.1);
+      bay.add(body);
+      const head = new THREE.Mesh(
+        ctx.registry.trackGeo(
+          new THREE.SphereGeometry(0.075, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
+        ),
+        bugdroidGreen,
+      );
+      head.position.set(px, INTERIOR_FLOOR_Y + 3.035, cz + 0.1);
+      bay.add(head);
+
+      // Companion plushie sphere
+      const plush = new THREE.Mesh(
+        ctx.registry.trackGeo(new THREE.SphereGeometry(0.09, 12, 10)),
+        p % 2 === 0 ? ctx.materials.fabricOatmeal : ctx.materials.fabricTerracotta,
+      );
+      plush.position.set(px + 0.28, INTERIOR_FLOOR_Y + 2.97, cz + 0.12);
+      bay.add(plush);
+    }
+
+    const merchSignTex = ctx.textures.createSignageTexture({
+      title: 'Mountain View Merch',
+      subtitle: 'Hoodies · Tees · Android Buoy Bottles · Totes & Plushies',
+      badge: 'Google Store Exclusives',
+      bgColor: '#f7f3ec',
+      textColor: '#202124',
+      accentColor: '#34A853',
+      googleDots: true,
+      width: 1024,
+      height: 256,
+    });
+    const merchSignFrame = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(3.5, 0.9, 0.05)),
+      ctx.materials.paleWhiteOak,
+    );
+    merchSignFrame.position.set(cx, INTERIOR_FLOOR_Y + 3.46, cz + 0.55);
+    bay.add(merchSignFrame);
+
+    const merchSign = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.PlaneGeometry(3.4, 0.82)),
+      ctx.registry.trackMat(new THREE.MeshStandardMaterial({ map: merchSignTex, roughness: 0.45 })),
+    );
+    merchSign.position.set(cx, INTERIOR_FLOOR_Y + 3.46, cz + 0.582);
+    bay.add(merchSign);
 
     return bay;
   };
 
-  const westBay = buildCabinetBay(-46.6, -38.0, false);
-  const eastBay = buildCabinetBay(-30.0, -21.4, true);
-  spineGroup.add(westBay, eastBay);
+  const westCurio = buildCurioShowcase();
+  const eastMerch = buildMerchWall();
+  spineGroup.add(westCurio, eastMerch);
 
-  // Colliders for both cabinet bays (doorway X:[-37,-31] stays 100% open!)
-  addAABBCollider(ctx, 'store-cabinet-west', -42.3, -11.35, 8.6, 1.35, 3.0, 'store-cabinet');
-  addAABBCollider(ctx, 'store-cabinet-east', -25.7, -11.35, 8.6, 1.35, 3.0, 'store-cabinet');
+  // 4. TWO AUTHENTIC BUILT-IN RECESSED ARCHED WARM-OAK NEST SMART HOME VIGNETTES!
+  // Positioned prominently in the NE wing facing South (X:[-24.75, -20.55], Z=-11.95)
+  const livingHubTex = createNestHubTexture(ctx, 'home');
+  const kitchenHubTex = createNestHubTexture(ctx, 'kitchen');
+  const alcoveDialTex = createNestDialTexture(ctx, '70°', '#34A853');
+  const desertArtTex = createMiniatureVignetteArtTexture(ctx, 'desert');
+  const botArtTex = createMiniatureVignetteArtTexture(ctx, 'botanical');
 
-  // Clickable Merch rack interactable on East Cabinet Wing
+  const alcovesGroup = new THREE.Group();
+  alcovesGroup.name = 'store-arched-nest-alcoves';
+  spineGroup.add(alcovesGroup);
+
+  const livingAlcove = buildArchedNestAlcove(
+    ctx,
+    'living-room',
+    livingHubTex,
+    alcoveDialTex,
+    desertArtTex,
+  );
+  livingAlcove.position.set(-23.72, INTERIOR_FLOOR_Y, -11.95);
+  alcovesGroup.add(livingAlcove);
+
+  const kitchenAlcove = buildArchedNestAlcove(
+    ctx,
+    'kitchen',
+    kitchenHubTex,
+    alcoveDialTex,
+    botArtTex,
+  );
+  kitchenAlcove.position.set(-21.62, INTERIOR_FLOOR_Y, -11.95);
+  alcovesGroup.add(kitchenAlcove);
+
+  // Colliders for West Curio, East Merch, and Twin Arched Nest Alcoves (North Portal X:[-37,-31] 100% open!)
+  addAABBCollider(ctx, 'store-cabinet-west', -39.6, -11.95, 3.85, 1.15, 3.0, 'store-cabinet');
+  addAABBCollider(ctx, 'store-cabinet-east', -27.65, -11.55, 5.18, 1.15, 3.0, 'store-cabinet');
+  addAABBCollider(ctx, 'store-nest-alcoves', -22.67, -11.95, 4.2, 1.05, 3.15, 'store-cabinet');
+
+  // Preserve exact `store-merch-rack` Interactable ID!
   ctx.interactables.push({
     id: 'store-merch-rack',
     kind: 'product',
     label: 'Google Mountain View Exclusive Merch',
-    subtitle: 'Shoreline hoodies, Campus Bike totes, Android Buoy bottles & caps',
+    subtitle: 'Shoreline hoodies, Campus Bike totes, Android Buoy bottles, caps & plushies',
     promptText: 'Inspect Mountain View Exclusive Merch',
     zone: 'google-store',
-    position: [-25.7, INTERIOR_FLOOR_Y + 1.4, -10.6],
-    mesh: eastBay,
+    position: [-27.65, INTERIOR_FLOOR_Y + 1.4, -10.8],
+    mesh: eastMerch,
     radius: 10,
     modalType: 'product-inspector',
     payloadId: 'merch',
@@ -877,61 +1542,229 @@ function buildCabinetOfCuriosities(
 }
 
 /**
- * Builds the complete Google Store Mountain View (X:[-48,-20], Z:[-14,4]).
+ * Builds the authentic "Here to Help" Support & Repair Bar in the Northwest Alcove
+ * (`X = -44.2, Z = -10.35`): sculpted rounded-end fluted white-oak consultation counter,
+ * 3 consultation stools, diagnostic pads, and crisp backlit minimal "Here to Help" signage!
+ */
+function buildHereToHelpBar(
+  ctx: InteriorBuildContext,
+  storeGroup: THREE.Group,
+): void {
+  const helpGroup = new THREE.Group();
+  helpGroup.name = 'store-here-to-help-bar';
+  storeGroup.add(helpGroup);
+
+  const bx = -44.2;
+  const bz = -10.35;
+  const barW = 3.15;
+  const barD = 0.84;
+  const barH = 0.94;
+
+  // Rounded-capsule fluted pale-oak consultation counter base
+  const bodyShape = createCapsuleShape(barW - 0.08, barD - 0.08);
+  const bodyGeo = ctx.registry.trackGeo(
+    new THREE.ExtrudeGeometry(bodyShape, {
+      depth: barH - 0.11,
+      bevelEnabled: false,
+      curveSegments: 16,
+    }),
+  );
+  bodyGeo.rotateX(-Math.PI / 2);
+  const bodyMesh = new THREE.Mesh(bodyGeo, ctx.materials.flutedOak);
+  bodyMesh.position.set(bx, INTERIOR_FLOOR_Y + 0.055, bz);
+  bodyMesh.castShadow = true;
+  bodyMesh.receiveShadow = true;
+  helpGroup.add(bodyMesh);
+
+  // Recessed dark bronze toe-kick
+  const kickShape = createCapsuleShape(barW - 0.16, barD - 0.16);
+  const kickGeo = ctx.registry.trackGeo(
+    new THREE.ExtrudeGeometry(kickShape, { depth: 0.055, bevelEnabled: false, curveSegments: 12 }),
+  );
+  kickGeo.rotateX(-Math.PI / 2);
+  const kick = new THREE.Mesh(kickGeo, ctx.materials.matteBlackMetal);
+  kick.position.set(bx, INTERIOR_FLOOR_Y, bz);
+  helpGroup.add(kick);
+
+  // Smooth bullnosed pale-oak / honed-travertine consultation slab top
+  const topShape = createCapsuleShape(barW, barD);
+  const topGeo = ctx.registry.trackGeo(
+    new THREE.ExtrudeGeometry(topShape, {
+      depth: 0.044,
+      bevelEnabled: true,
+      bevelThickness: 0.012,
+      bevelSize: 0.012,
+      bevelSegments: 3,
+      curveSegments: 16,
+    }),
+  );
+  topGeo.rotateX(-Math.PI / 2);
+  const topSlab = new THREE.Mesh(topGeo, ctx.materials.travertine);
+  topSlab.position.set(bx, INTERIOR_FLOOR_Y + barH - 0.056, bz);
+  topSlab.receiveShadow = true;
+  helpGroup.add(topSlab);
+
+  // Tabletop diagnostic charging mats & minimal acrylic check-in stand
+  for (const dx of [-0.85, 0.0, 0.85]) {
+    const pad = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(0.42, 0.012, 0.28)),
+      ctx.materials.matteCharcoalShell,
+    );
+    pad.position.set(bx + dx, INTERIOR_FLOOR_Y + barH + 0.008, bz + 0.05);
+    helpGroup.add(pad);
+
+    // Consultation stool (pale oak legs + cream bouclé circular cushion) in front of counter
+    const stoolX = bx + dx;
+    const stoolZ = bz + 0.72;
+    const seat = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.CylinderGeometry(0.19, 0.18, 0.065, 16)),
+      ctx.materials.boucleCream,
+    );
+    seat.position.set(stoolX, INTERIOR_FLOOR_Y + 0.64, stoolZ);
+    helpGroup.add(seat);
+
+    const legGeo = ctx.registry.trackGeo(new THREE.CylinderGeometry(0.016, 0.012, 0.62, 8));
+    for (const a of [0, 1, 2, 3]) {
+      const ang = a * (Math.PI * 0.5) + Math.PI * 0.25;
+      const leg = new THREE.Mesh(legGeo, ctx.materials.paleWhiteOak);
+      leg.position.set(
+        stoolX + Math.cos(ang) * 0.14,
+        INTERIOR_FLOOR_Y + 0.31,
+        stoolZ + Math.sin(ang) * 0.14,
+      );
+      leg.rotation.z = -Math.cos(ang) * 0.08;
+      leg.rotation.x = Math.sin(ang) * 0.08;
+      helpGroup.add(leg);
+    }
+    const footRing = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.TorusGeometry(0.15, 0.009, 8, 16)),
+      ctx.materials.matteBlackMetal,
+    );
+    footRing.rotation.x = Math.PI / 2;
+    footRing.position.set(stoolX, INTERIOR_FLOOR_Y + 0.22, stoolZ);
+    helpGroup.add(footRing);
+  }
+
+  // Warm cork acoustic backdrop panel behind Here to Help (strictly inside 3.12m wainscot)
+  const corkBack = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(4.4, 2.76, 0.06)),
+    ctx.materials.corkWall,
+  );
+  corkBack.position.set(bx, INTERIOR_FLOOR_Y + 1.64, -13.62);
+  helpGroup.add(corkBack);
+
+  const haloBack = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(2.68, 0.74, 0.03)),
+    ctx.materials.coveGlow,
+  );
+  haloBack.position.set(bx, INTERIOR_FLOOR_Y + 2.48, -13.56);
+  helpGroup.add(haloBack);
+
+  const helpSignTex = ctx.textures.createSignageTexture({
+    title: 'Here to Help',
+    subtitle: 'Pixel Repair · Device Setup · Trade-In & Support Bar',
+    badge: 'Google Store Specialists',
+    bgColor: '#f7f4ee',
+    textColor: '#202124',
+    accentColor: '#4285F4',
+    googleDots: true,
+    width: 1024,
+    height: 256,
+    align: 'center',
+  });
+  const helpSignFrame = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(2.6, 0.66, 0.05)),
+    ctx.materials.paleWhiteOak,
+  );
+  helpSignFrame.position.set(bx, INTERIOR_FLOOR_Y + 2.48, -13.52);
+  helpGroup.add(helpSignFrame);
+
+  const helpSignFace = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.PlaneGeometry(2.48, 0.56)),
+    ctx.registry.trackMat(new THREE.MeshStandardMaterial({ map: helpSignTex, roughness: 0.42 })),
+  );
+  helpSignFace.position.set(bx, INTERIOR_FLOOR_Y + 2.48, -13.49);
+  helpGroup.add(helpSignFace);
+
+  addAABBCollider(ctx, 'store-here-to-help', bx, bz + 0.2, barW + 0.1, barD + 0.55, 1.15, 'store-counter');
+}
+
+/**
+ * Builds the complete Aidlin Darling Design Google Store Mountain View (X:[-48,-20], Z:[-14,4]).
  */
 export function buildGoogleStore(ctx: InteriorBuildContext): void {
   const storeGroup = new THREE.Group();
   storeGroup.name = 'venue-google-store';
   ctx.root.add(storeGroup);
 
-  // 1. Sinuous curved blonde-oak "Cabinet of Curiosities" sculptural spine
-  buildCabinetOfCuriosities(ctx, storeGroup);
+  // 1. Warm pale Venetian-plaster & cork/oak architectural wall shell
+  buildStoreArchitecturalShell(ctx, storeGroup);
 
-  // 2. Angelica Trimble-Yanu's "Maka Oniye (Breathing Earth)" Monotype Triptych
-  // Mounted prominently on the south-facing cork feature wall at the west end (X=-47.55, Z:[-13,-9])
-  // AND facing east into the Store so visitors walking through either portal immediately see it!
+  // 2. Elevated 120-ft undulating "Cabinet of Curiosities", Merch Wall & Twin Arched Nest Alcoves
+  buildCabinetOfCuriositiesAndAlcoves(ctx, storeGroup);
+
+  // 3. "Here to Help" Support & Repair Bar (Northwest Alcove)
+  buildHereToHelpBar(ctx, storeGroup);
+
+  // 4. Angelica Trimble-Yanu's "Maka Oniye (Breathing Earth)" Archival Monotype Triptych
   const artGroup = new THREE.Group();
   artGroup.name = 'art-maka-oniye-installation';
   artGroup.position.set(-47.52, INTERIOR_FLOOR_Y, -10.8);
   artGroup.rotation.y = Math.PI / 2;
   storeGroup.add(artGroup);
 
-  // Warm recessed cork feature panel behind the triptych
+  // Venetian plaster architectural surround + warm recessed cork gallery field
+  const plasterBackdrop = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(4.9, 3.85, 0.06)),
+    ctx.materials.venetianPlaster,
+  );
+  plasterBackdrop.position.set(0, 2.25, -0.05);
+  artGroup.add(plasterBackdrop);
+
   const artBacking = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(4.6, 3.3, 0.08)),
+    ctx.registry.trackGeo(new THREE.BoxGeometry(4.45, 3.1, 0.05)),
     ctx.materials.corkWall,
   );
-  artBacking.position.set(0, 2.25, -0.02);
+  artBacking.position.set(0, 2.28, 0.0);
   artGroup.add(artBacking);
 
   for (let i = 0; i < 3; i++) {
     const px = (i - 1) * 1.38;
     const frame = new THREE.Mesh(
-      ctx.registry.trackGeo(new THREE.BoxGeometry(1.16, 1.54, 0.06)),
-      ctx.materials.blondeOak,
+      ctx.registry.trackGeo(new THREE.BoxGeometry(1.18, 1.56, 0.065)),
+      ctx.materials.paleWhiteOak,
     );
-    frame.position.set(px, 2.32, 0.05);
+    frame.position.set(px, 2.34, 0.055);
     frame.castShadow = true;
     artGroup.add(frame);
 
     const artTex = createMakaOniyePanelTexture(ctx, i);
     const canvasMesh = new THREE.Mesh(
-      ctx.registry.trackGeo(new THREE.PlaneGeometry(1.02, 1.4)),
+      ctx.registry.trackGeo(new THREE.PlaneGeometry(1.04, 1.42)),
       ctx.registry.trackMat(new THREE.MeshStandardMaterial({ map: artTex, roughness: 0.72 })),
     );
-    canvasMesh.position.set(px, 2.32, 0.085);
+    canvasMesh.position.set(px, 2.34, 0.092);
     artGroup.add(canvasMesh);
 
-    // Slim brass gallery picture light above each print
-    const lamp = new THREE.Mesh(
-      ctx.registry.trackGeo(new THREE.BoxGeometry(0.42, 0.035, 0.16)),
+    // Brushed brass gallery picture light with warm glowing diffuser strip
+    const lampArm = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(0.03, 0.03, 0.16)),
       ctx.materials.warmBrass,
     );
-    lamp.position.set(px, 3.24, 0.14);
-    artGroup.add(lamp);
+    lampArm.position.set(px, 3.24, 0.09);
+    const lampBar = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(0.46, 0.038, 0.065)),
+      ctx.materials.warmBrass,
+    );
+    lampBar.position.set(px, 3.24, 0.17);
+    const lampGlow = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(0.4, 0.015, 0.04)),
+      ctx.materials.coveGlow,
+    );
+    lampGlow.position.set(px, 3.218, 0.17);
+    artGroup.add(lampArm, lampBar, lampGlow);
   }
 
-  // Museum placard beneath Maka Oniye
   const artPlaqueTex = ctx.textures.createSignageTexture({
     title: 'Maka Oniye (Breathing Earth)',
     subtitle: 'Angelica Trimble-Yanu · Monotype Print Series · Artist-in-Residence',
@@ -943,10 +1776,10 @@ export function buildGoogleStore(ctx: InteriorBuildContext): void {
     height: 256,
   });
   const artPlaque = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.PlaneGeometry(1.65, 0.42)),
-    ctx.registry.trackMat(new THREE.MeshStandardMaterial({ map: artPlaqueTex, roughness: 0.5 })),
+    ctx.registry.trackGeo(new THREE.PlaneGeometry(1.68, 0.42)),
+    ctx.registry.trackMat(new THREE.MeshStandardMaterial({ map: artPlaqueTex, roughness: 0.48 })),
   );
-  artPlaque.position.set(0, 1.24, 0.06);
+  artPlaque.position.set(0, 1.24, 0.065);
   artGroup.add(artPlaque);
 
   ctx.interactables.push({
@@ -963,20 +1796,18 @@ export function buildGoogleStore(ctx: InteriorBuildContext): void {
     payloadId: 'art-maka-oniye',
   });
 
-  // 3. Flagship Pixel Phones Oak Table (SW Quadrant: X = -43.0, Z = -0.6)
+  // 5. Flagship Pixel Phones Sculpted Rounded-Capsule Oak Table (SW Quadrant: X = -43.0, Z = -0.6)
   const pixelTableGroup = new THREE.Group();
   pixelTableGroup.position.set(-43.0, INTERIOR_FLOOR_Y, -0.6);
   storeGroup.add(pixelTableGroup);
 
-  const pixelTable = buildOakDisplayTable(
-    ctx,
-    3.2,
-    1.18,
-    0.88,
-    ctx.materials.blondeOak,
-    ctx.materials.warmOak,
+  pixelTableGroup.add(
+    buildCapsuleOakTable(ctx, 3.0, 1.16, 0.88, {
+      withCableTray: true,
+      withRiserStrip: false,
+      twinPedestal: true,
+    }),
   );
-  pixelTableGroup.add(pixelTable);
 
   const pixelScreens = [
     createPixelScreenTexture(ctx, 'camera'),
@@ -986,26 +1817,24 @@ export function buildGoogleStore(ctx: InteriorBuildContext): void {
   ];
   const pixelColors = ['#7C8693', '#8DA58F', '#EFECE6', '#1F2124', '#3E5BA9'];
   for (let i = 0; i < 5; i++) {
-    const px = -1.18 + i * 0.59;
+    const px = -1.05 + i * 0.525;
     const phone = buildSculptedPixelPhone(ctx, pixelColors[i], pixelScreens[i % pixelScreens.length]);
-    phone.position.set(px, 0.88, -0.18);
-    phone.rotation.y = 0.08 * (i - 2);
+    phone.position.set(px, 0.88, -0.22);
+    phone.rotation.y = 0.07 * (i - 2);
     pixelTableGroup.add(phone);
 
-    // Opposite-side interactive demo device
     if (i < 3) {
       const phoneBack = buildSculptedPixelPhone(
         ctx,
         pixelColors[(i + 2) % pixelColors.length],
         pixelScreens[(i + 1) % pixelScreens.length],
       );
-      phoneBack.position.set(-0.7 + i * 0.7, 0.88, 0.24);
+      phoneBack.position.set(-0.68 + i * 0.68, 0.88, 0.24);
       phoneBack.rotation.y = Math.PI;
       pixelTableGroup.add(phoneBack);
     }
   }
 
-  // Minimal tabletop tent card
   const pixelSignTex = ctx.textures.createSignageTexture({
     title: 'Pixel Flagship Series',
     subtitle: 'Tensor AI · Pro Triple Camera · Moonstone, Jade, Porcelain & Obsidian',
@@ -1017,14 +1846,14 @@ export function buildGoogleStore(ctx: InteriorBuildContext): void {
     height: 256,
   });
   const pixelCard = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(0.42, 0.21, 0.025)),
+    ctx.registry.trackGeo(new THREE.BoxGeometry(0.4, 0.2, 0.025)),
     ctx.registry.trackMat(new THREE.MeshStandardMaterial({ map: pixelSignTex, roughness: 0.4 })),
   );
-  pixelCard.position.set(1.25, 0.99, 0.28);
+  pixelCard.position.set(1.06, 0.99, 0.26);
   pixelCard.rotation.x = -0.35;
   pixelTableGroup.add(pixelCard);
 
-  addAABBCollider(ctx, 'store-table-pixel', -43.0, -0.6, 3.25, 1.24, 1.15, 'store-table');
+  addAABBCollider(ctx, 'store-table-pixel', -43.0, -0.6, 3.05, 1.22, 1.15, 'store-table');
   ctx.interactables.push({
     id: 'store-table-pixel',
     kind: 'product',
@@ -1039,13 +1868,17 @@ export function buildGoogleStore(ctx: InteriorBuildContext): void {
     payloadId: 'pixel',
   });
 
-  // 4. Pixel Watch Showcase Table (SW-Center: X = -39.2, Z = 1.65)
+  // 6. Pixel Watch Showcase Capsule Oak Table (SW-Center: X = -39.2, Z = 1.65)
   const watchTableGroup = new THREE.Group();
   watchTableGroup.position.set(-39.2, INTERIOR_FLOOR_Y, 1.65);
   storeGroup.add(watchTableGroup);
 
   watchTableGroup.add(
-    buildOakDisplayTable(ctx, 2.2, 1.05, 0.88, ctx.materials.blondeOak, ctx.materials.warmOak),
+    buildCapsuleOakTable(ctx, 2.36, 1.05, 0.88, {
+      withCableTray: false,
+      withRiserStrip: true,
+      twinPedestal: false,
+    }),
   );
 
   const watchSpecs: Array<{ c: string; b: string; accent: string }> = [
@@ -1057,11 +1890,11 @@ export function buildGoogleStore(ctx: InteriorBuildContext): void {
   watchSpecs.forEach((ws, idx) => {
     const faceTex = createWatchFaceTexture(ctx, ws.accent);
     const watch = buildSculptedPixelWatch(ctx, ws.c, ws.b, faceTex);
-    watch.position.set(-0.75 + idx * 0.5, 0.88, 0);
+    watch.position.set(-0.66 + idx * 0.44, 0.911, 0);
     watchTableGroup.add(watch);
   });
 
-  addAABBCollider(ctx, 'store-table-watch', -39.2, 1.65, 2.25, 1.1, 1.1, 'store-table');
+  addAABBCollider(ctx, 'store-table-watch', -39.2, 1.65, 2.4, 1.1, 1.1, 'store-table');
   ctx.interactables.push({
     id: 'store-table-watch',
     kind: 'product',
@@ -1076,23 +1909,27 @@ export function buildGoogleStore(ctx: InteriorBuildContext): void {
     payloadId: 'watch',
   });
 
-  // 5. Pixel Buds Pro 2 Audio Display Table (SW Corner: X = -44.2, Z = 1.95)
+  // 7. Pixel Buds Pro 2 Audio Bar Capsule Oak Table (SW Corner: X = -44.2, Z = 1.95)
   const budsTableGroup = new THREE.Group();
   budsTableGroup.position.set(-44.2, INTERIOR_FLOOR_Y, 1.95);
   storeGroup.add(budsTableGroup);
 
   budsTableGroup.add(
-    buildOakDisplayTable(ctx, 2.2, 0.96, 0.88, ctx.materials.blondeOak, ctx.materials.warmOak),
+    buildCapsuleOakTable(ctx, 2.28, 0.98, 0.88, {
+      withCableTray: false,
+      withRiserStrip: true,
+      twinPedestal: false,
+    }),
   );
 
   const budsColors = ['#EFECE6', '#7B7F78', '#A9CFC0', '#DF7E9F'];
   budsColors.forEach((hex, idx) => {
     const buds = buildSculptedPixelBuds(ctx, hex, idx % 2 === 0);
-    buds.position.set(-0.72 + idx * 0.48, 0.88, 0.05);
+    buds.position.set(-0.63 + idx * 0.42, 0.911, 0.0);
     budsTableGroup.add(buds);
   });
 
-  addAABBCollider(ctx, 'store-table-buds', -44.2, 1.95, 2.24, 1.02, 1.05, 'store-table');
+  addAABBCollider(ctx, 'store-table-buds', -44.2, 1.95, 2.32, 1.04, 1.05, 'store-table');
   ctx.interactables.push({
     id: 'store-table-buds',
     kind: 'product',
@@ -1107,13 +1944,17 @@ export function buildGoogleStore(ctx: InteriorBuildContext): void {
     payloadId: 'buds',
   });
 
-  // 6. Nest Smart Home Oak Table (SE Quadrant: X = -27.8, Z = 0.0)
+  // 8. Nest Smart Home Capsule Oak Table (SE Quadrant: X = -27.8, Z = 0.0)
   const nestTableGroup = new THREE.Group();
   nestTableGroup.position.set(-27.8, INTERIOR_FLOOR_Y, 0.0);
   storeGroup.add(nestTableGroup);
 
   nestTableGroup.add(
-    buildOakDisplayTable(ctx, 3.2, 1.24, 0.88, ctx.materials.blondeOak, ctx.materials.warmOak),
+    buildCapsuleOakTable(ctx, 3.0, 1.18, 0.88, {
+      withCableTray: true,
+      withRiserStrip: false,
+      twinPedestal: true,
+    }),
   );
 
   const dialTextures = [
@@ -1124,31 +1965,35 @@ export function buildGoogleStore(ctx: InteriorBuildContext): void {
   const nestRings = ['#C7CBD0', '#D4B982', '#23262A'];
   nestRings.forEach((hex, i) => {
     const tstat = buildNestThermostat(ctx, hex, dialTextures[i]);
-    tstat.position.set(-1.12 + i * 0.56, 0.88, -0.18);
+    tstat.position.set(-1.02 + i * 0.52, 0.88, -0.2);
     nestTableGroup.add(tstat);
   });
 
-  const hubTex = createNestHubTexture(ctx);
+  const hubTex = createNestHubTexture(ctx, 'home');
   const hub1 = buildNestHubDisplay(ctx, hubTex);
-  hub1.position.set(0.68, 0.88, -0.1);
+  hub1.position.set(0.56, 0.88, -0.14);
   hub1.rotation.y = -0.2;
   nestTableGroup.add(hub1);
 
   const hub2 = buildNestHubDisplay(ctx, hubTex);
-  hub2.position.set(1.18, 0.88, 0.12);
+  hub2.position.set(1.04, 0.88, 0.14);
   hub2.rotation.y = -0.45;
   nestTableGroup.add(hub2);
 
-  // Tabletop Google TV Streamer pebble
+  // Tabletop Nest Audio fabric speaker + Google TV Streamer pebble
+  const tableAudio = buildNestAudioSpeaker(ctx, ctx.materials.fabricOatmeal);
+  tableAudio.position.set(-0.75, 0.99, 0.24);
+  nestTableGroup.add(tableAudio);
+
   const streamer = new THREE.Mesh(
     ctx.registry.trackGeo(new THREE.BoxGeometry(0.28, 0.036, 0.14)),
-    ctx.materials.travertine,
+    ctx.materials.creamCeramic,
   );
-  streamer.position.set(-0.35, 0.9, 0.3);
+  streamer.position.set(-0.22, 0.9, 0.28);
   streamer.rotation.y = 0.15;
   nestTableGroup.add(streamer);
 
-  addAABBCollider(ctx, 'store-table-nest', -27.8, 0.0, 3.25, 1.3, 1.2, 'store-table');
+  addAABBCollider(ctx, 'store-table-nest', -27.8, 0.0, 3.05, 1.24, 1.2, 'store-table');
   ctx.interactables.push({
     id: 'store-table-nest',
     kind: 'product',
@@ -1163,69 +2008,212 @@ export function buildGoogleStore(ctx: InteriorBuildContext): void {
     payloadId: 'nest',
   });
 
-  // 7. The "G" Lounge & Kids Corner (SE Corner: X = -22.8, Z = 1.65)
+  // 9. Cozy Curved Bouclé "G" Lounge, Circular Felt Poufs & Kids Corner (SE: X = -22.8, Z = 1.65)
   const loungeGroup = new THREE.Group();
   loungeGroup.position.set(-22.8, INTERIOR_FLOOR_Y, 1.65);
   storeGroup.add(loungeGroup);
 
-  // Woven oatmeal circular lounge rug
+  // Warm woven circular area rug
   const rug = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.CylinderGeometry(2.05, 2.05, 0.014, 32)),
+    ctx.registry.trackGeo(new THREE.CylinderGeometry(2.12, 2.12, 0.014, 32)),
     ctx.materials.fabricOatmeal,
   );
   rug.position.y = 0.007;
   rug.receiveShadow = true;
   loungeGroup.add(rug);
 
-  // Sculptural 4-color architectural Google "G" emblem centerpiece
+  const rugBorder = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.TorusGeometry(2.08, 0.018, 8, 36)),
+    ctx.materials.warmOak,
+  );
+  rugBorder.rotation.x = Math.PI / 2;
+  rugBorder.position.y = 0.012;
+  loungeGroup.add(rugBorder);
+
+  // Sculptural curved cream bouclé lounge sofa on recessed pale-oak plinth
+  // Preserves exact clickable SeatSpots at (-23.85, 2.32) & (-22.85, 2.32)!
+  const sofaSeatShape = createCapsuleShape(2.26, 0.78);
+  const sofaBaseGeo = ctx.registry.trackGeo(
+    new THREE.ExtrudeGeometry(sofaSeatShape, { depth: 0.12, bevelEnabled: false, curveSegments: 16 }),
+  );
+  sofaBaseGeo.rotateX(-Math.PI / 2);
+  const sofaBase = new THREE.Mesh(sofaBaseGeo, ctx.materials.paleWhiteOak);
+  sofaBase.position.set(-0.55, 0.015, 0.72);
+  sofaBase.castShadow = true;
+  loungeGroup.add(sofaBase);
+
+  const sofaCushGeo = ctx.registry.trackGeo(
+    new THREE.ExtrudeGeometry(sofaSeatShape, {
+      depth: 0.24,
+      bevelEnabled: true,
+      bevelThickness: 0.045,
+      bevelSize: 0.04,
+      bevelSegments: 3,
+      curveSegments: 16,
+    }),
+  );
+  sofaCushGeo.rotateX(-Math.PI / 2);
+  const sofaCush = new THREE.Mesh(sofaCushGeo, ctx.materials.boucleCream);
+  sofaCush.position.set(-0.55, 0.16, 0.72);
+  sofaCush.castShadow = true;
+  sofaCush.receiveShadow = true;
+  loungeGroup.add(sofaCush);
+
+  // Sculpted plush curved bouclé sofa backrest wrapping smoothly behind seats
+  const sofaBackShape = createCapsuleShape(2.3, 0.24);
+  const sofaBackGeo = ctx.registry.trackGeo(
+    new THREE.ExtrudeGeometry(sofaBackShape, {
+      depth: 0.34,
+      bevelEnabled: true,
+      bevelThickness: 0.055,
+      bevelSize: 0.045,
+      bevelSegments: 3,
+      curveSegments: 14,
+    }),
+  );
+  sofaBackGeo.rotateX(-Math.PI / 2);
+  const sofaBack = new THREE.Mesh(sofaBackGeo, ctx.materials.boucleCream);
+  sofaBack.position.set(-0.55, 0.44, 1.0);
+  sofaBack.castShadow = false;
+  loungeGroup.add(sofaBack);
+
+  // Soft muted terracotta & sage throw pillows resting on curved bouclé sofa
+  for (const [px, rot, mat] of [
+    [-1.25, 0.28, ctx.materials.fabricTerracotta],
+    [0.14, -0.26, ctx.materials.fabricSage],
+  ] as const) {
+    const pillow = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.SphereGeometry(0.18, 12, 10)),
+      mat,
+    );
+    pillow.scale.set(1.25, 0.9, 0.48);
+    pillow.position.set(px, 0.56, 0.82);
+    pillow.rotation.y = rot;
+    loungeGroup.add(pillow);
+  }
+
+  // Low circular pale-oak coffee / kids interactive Pixel Tablet table
+  const kidsTableTop = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.CylinderGeometry(0.42, 0.42, 0.045, 20)),
+    ctx.materials.paleWhiteOak,
+  );
+  kidsTableTop.position.set(-0.55, 0.44, -0.45);
+  kidsTableTop.receiveShadow = true;
+  const kidsTableBase = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.CylinderGeometry(0.18, 0.22, 0.42, 16)),
+    ctx.materials.flutedOak,
+  );
+  kidsTableBase.position.set(-0.55, 0.21, -0.45);
+  const kidsTablet = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(0.28, 0.016, 0.2)),
+    ctx.materials.accentBlueGlow,
+  );
+  kidsTablet.position.set(-0.55, 0.472, -0.45);
+  kidsTablet.rotation.y = 0.24;
+  loungeGroup.add(kidsTableTop, kidsTableBase, kidsTablet);
+
+  // 3 Clustered Circular Muted-Felt Pouf Ottomans (authentic Google Store Mountain View signature!)
+  const cobaltFeltMat = ctx.registry.trackMat(
+    new THREE.MeshStandardMaterial({ color: '#4A7BD0', roughness: 0.9 }),
+  );
+  const poufDefs: Array<{ x: number; z: number; r: number; h: number; mat: THREE.Material }> = [
+    { x: -1.55, z: -0.78, r: 0.31, h: 0.42, mat: cobaltFeltMat },
+    { x: 0.62, z: -0.92, r: 0.28, h: 0.39, mat: ctx.materials.fabricMustard },
+    { x: 1.38, z: -0.42, r: 0.27, h: 0.41, mat: ctx.materials.fabricSage },
+  ];
+  poufDefs.forEach((pf, idx) => {
+    const pouf = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.CylinderGeometry(pf.r, pf.r * 1.04, pf.h, 18)),
+      pf.mat,
+    );
+    pouf.position.set(pf.x, pf.h * 0.5, pf.z);
+    pouf.castShadow = false;
+    pouf.receiveShadow = true;
+    loungeGroup.add(pouf);
+
+    const poufTop = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.SphereGeometry(pf.r, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5)),
+      pf.mat,
+    );
+    poufTop.scale.y = 0.18;
+    poufTop.position.set(pf.x, pf.h, pf.z);
+    loungeGroup.add(poufTop);
+
+    addCylinderCollider(
+      ctx,
+      `store-pouf-${idx}`,
+      -22.8 + pf.x,
+      1.65 + pf.z,
+      pf.r + 0.05,
+      pf.h + 0.08,
+      'store-seating',
+    );
+  });
+
+  // Sculptural 4-color architectural Google "G" emblem on fluted travertine pedestal
+  const gPlinth = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.CylinderGeometry(0.36, 0.4, 0.16, 20)),
+    ctx.materials.travertine,
+  );
+  gPlinth.position.set(0.95, 0.08, 0.35);
+  loungeGroup.add(gPlinth);
+
   const gColors = ['#4285F4', '#34A853', '#FBBC04', '#EA4335'];
   for (let q = 0; q < 4; q++) {
     const arcGeo = ctx.registry.trackGeo(
-      new THREE.TorusGeometry(0.54, 0.11, 14, 18, Math.PI * 0.42),
+      new THREE.TorusGeometry(0.52, 0.105, 14, 18, Math.PI * 0.42),
     );
     const arcMat = ctx.registry.trackMat(
-      new THREE.MeshStandardMaterial({ color: gColors[q], roughness: 0.34, metalness: 0.08 }),
+      new THREE.MeshStandardMaterial({ color: gColors[q], roughness: 0.32, metalness: 0.08 }),
     );
     const seg = new THREE.Mesh(arcGeo, arcMat);
-    seg.position.set(0.75, 0.72, 0.2);
+    seg.position.set(0.95, 0.78, 0.35);
     seg.rotation.y = -0.5;
     seg.rotation.z = q * (Math.PI * 0.46) + 0.3;
     seg.castShadow = true;
     loungeGroup.add(seg);
   }
   const gBar = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(0.46, 0.16, 0.16)),
-    ctx.registry.trackMat(new THREE.MeshStandardMaterial({ color: '#4285F4', roughness: 0.34 })),
+    ctx.registry.trackGeo(new THREE.BoxGeometry(0.44, 0.15, 0.15)),
+    ctx.registry.trackMat(new THREE.MeshStandardMaterial({ color: '#4285F4', roughness: 0.32 })),
   );
-  gBar.position.set(0.95, 0.72, 0.08);
+  gBar.position.set(1.14, 0.78, 0.23);
   gBar.rotation.y = -0.5;
   loungeGroup.add(gBar);
 
-  // Curved warm oak & terracotta cushioned lounge bench
-  const benchBase = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(2.1, 0.36, 0.72)),
-    ctx.materials.blondeOak,
-  );
-  benchBase.position.set(-0.55, 0.18, 0.72);
-  benchBase.castShadow = true;
-  benchBase.receiveShadow = true;
-  loungeGroup.add(benchBase);
+  addAABBCollider(ctx, 'store-g-bench', -23.35, 2.42, 2.34, 0.94, 0.85, 'store-seating');
+  addCylinderCollider(ctx, 'store-g-emblem', -21.85, 2.0, 0.56, 1.4, 'store-decor');
+  addCylinderCollider(ctx, 'store-kids-table', -23.35, 1.2, 0.44, 0.52, 'store-table');
 
-  const benchCushion = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(2.04, 0.11, 0.66)),
-    ctx.materials.fabricTerracotta,
-  );
-  benchCushion.position.set(-0.55, 0.415, 0.72);
-  benchCushion.castShadow = true;
-  loungeGroup.add(benchCushion);
-
-  addAABBCollider(ctx, 'store-g-bench', -23.35, 2.37, 2.15, 0.76, 0.65, 'store-seating');
-  addCylinderCollider(ctx, 'store-g-emblem', -22.05, 1.85, 0.58, 1.35, 'store-decor');
-
-  // Register 2 clickable SeatSpots in the Google Store "G" Lounge
+  // Register 2 existing clickable SeatSpots + 1 extra felt pouf SeatSpot in the "G" Lounge
   const storeSeats = [
-    { id: 'seat-store-lounge-1', label: 'Google Store "G" Lounge (West)', x: -23.85, z: 2.32 },
-    { id: 'seat-store-lounge-2', label: 'Google Store "G" Lounge (East)', x: -22.85, z: 2.32 },
+    {
+      id: 'seat-store-lounge-1',
+      label: 'Google Store "G" Lounge Bouclé Sofa (West)',
+      x: -23.85,
+      z: 2.32,
+      standX: -23.85,
+      standZ: 1.52,
+      seatHeight: 0.46,
+    },
+    {
+      id: 'seat-store-lounge-2',
+      label: 'Google Store "G" Lounge Bouclé Sofa (East)',
+      x: -22.85,
+      z: 2.32,
+      standX: -22.85,
+      standZ: 1.52,
+      seatHeight: 0.46,
+    },
+    {
+      id: 'seat-store-pouf-1',
+      label: 'Google Store Felt Pouf Ottoman',
+      x: -24.35,
+      z: 0.87,
+      standX: -24.35,
+      standZ: -0.05,
+      seatHeight: 0.43,
+    },
   ];
   for (const s of storeSeats) {
     ctx.seats.push({
@@ -1234,11 +2222,11 @@ export function buildGoogleStore(ctx: InteriorBuildContext): void {
       zone: 'google-store',
       position: [s.x, INTERIOR_FLOOR_Y + 0.05, s.z],
       lookAt: [-34, 1.6, -6],
-      standPosition: [s.x, INTERIOR_FLOOR_Y, s.z - 0.95],
-      seatHeight: 0.47,
+      standPosition: [s.standX, INTERIOR_FLOOR_Y, s.standZ],
+      seatHeight: s.seatHeight,
     });
     const hitMesh = new THREE.Mesh(
-      ctx.registry.trackGeo(new THREE.BoxGeometry(0.82, 0.45, 0.65)),
+      ctx.registry.trackGeo(new THREE.BoxGeometry(0.8, 0.46, 0.66)),
       ctx.registry.trackMat(
         new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
       ),
@@ -1259,15 +2247,27 @@ export function buildGoogleStore(ctx: InteriorBuildContext): void {
     });
   }
 
-  // 8. Warm suspended architectural pendant globes over the Google Store showcase tables
+  // 10. Two sculptural potted indoor California trees framing the sunlit glass corners
+  const swFicus = buildPottedIndoorTree(ctx, 'ficus', 'cream', 1.02, 201);
+  swFicus.position.set(-46.8, INTERIOR_FLOOR_Y, 3.05);
+  storeGroup.add(swFicus);
+  addCylinderCollider(ctx, 'store-tree-sw', -46.8, 3.05, 0.42, 2.2, 'store-planter');
+
+  const seOlive = buildPottedIndoorTree(ctx, 'olive', 'terracotta', 0.96, 209);
+  seOlive.position.set(-21.15, INTERIOR_FLOOR_Y, 3.12);
+  storeGroup.add(seOlive);
+  addCylinderCollider(ctx, 'store-tree-se', -21.15, 3.12, 0.42, 2.2, 'store-planter');
+
+  // 11. Warm suspended architectural pendant globes over key Google Store tables & Here to Help Bar
   for (const [px, pz] of [
     [-43.0, -0.6],
     [-39.2, 1.65],
     [-27.8, 0.0],
-    [-42.3, -9.8],
-    [-25.7, -9.8],
+    [-44.2, -10.35],
+    [-27.6, -9.8],
+    [-22.7, -9.8],
   ]) {
-    const pend = buildPendantLight(ctx, STANDARD_CEILING_Y, 3.85, 0.17);
+    const pend = buildPendantLight(ctx, STANDARD_CEILING_Y, 3.88, 0.16);
     pend.position.set(px, 0, pz);
     storeGroup.add(pend);
   }

@@ -280,9 +280,15 @@ export interface WorldContext {
   app: WorldControllerHandle;
 }
 
+export type MoveControlDirection = 'forward' | 'backward' | 'turnLeft' | 'turnRight';
+
 export interface WorldControllerHandle {
   teleportToLocation(locationId: LocationId, instant?: boolean): boolean;
   teleportTo(position: Vec3Tuple, lookAt: Vec3Tuple, targetMode?: CameraMode, instant?: boolean): void;
+  walkTo(x: number, z: number): boolean;
+  scrollWalk(delta: number, deltaX?: number): void;
+  setMoveControl(direction: MoveControlDirection, active: boolean): void;
+  clearMoveControls(): void;
   sitAt(seatId: string): boolean;
   standUp(): void;
   capturePhoto(): string;
@@ -340,6 +346,10 @@ export interface WorldDebugAPI {
   listSeats(): Array<{ id: string; label: string; zone: LocationId }>;
   capturePhoto(): string;
   skipCinematic(): void;
+  /** Smoothly walk the visitor to world coordinates (x, z) with full collision sliding. */
+  walkTo(x: number, z: number): boolean;
+  /** Apply smooth scroll-to-walk momentum (positive walks forward, negative walks backward). */
+  scrollWalk(delta: number): void;
 }
 
 declare global {

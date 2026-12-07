@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type {
+  AABBCollider,
   ActivityMode,
   CameraMode,
   GraphicsQuality,
@@ -9,6 +10,7 @@ import type {
   InteractableSummary,
   LocationId,
   ModalExperienceType,
+  MoveControlDirection,
   SceneModuleContext,
   SceneModuleResult,
   SeatSpot,
@@ -21,6 +23,7 @@ import type {
 } from '../types/world';
 import { useWorldStore } from '../state/useWorldStore';
 import {
+  CAMPUS_BOUNDS,
   LOCATION_ORDER,
   STRUCTURAL_COLUMNS,
   buildArchitecturalWallColliders,
@@ -90,9 +93,20 @@ export class WorldApp implements WorldControllerHandle {
 
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointerNdc = new THREE.Vector2(0, 0);
+  private readonly centerNdc = new THREE.Vector2(0, 0);
+  private readonly tmpGroundHit = new THREE.Vector3();
   private pointerInsideCanvas = false;
   private hoveredId: string | null = null;
+  private groundHoverActive = false;
   private highlightRing: THREE.Mesh;
+  private groundTargetGroup: THREE.Group;
+  private groundOuterRing: THREE.Mesh;
+  private groundHaloRing: THREE.Mesh;
+  private groundInnerDot: THREE.Mesh;
+  private walkDestGroup: THREE.Group;
+  private walkDestRing: THREE.Mesh;
+  private walkDestPulseRing: THREE.Mesh;
+  private walkDestDot: THREE.Mesh;
 
   private rafId: number | null = null;
   private clock = new THREE.Clock();
@@ -132,6 +146,7 @@ export class WorldApp implements WorldControllerHandle {
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
     this.renderer.domElement.style.outline = 'none';
+    this.renderer.domElement.style.touchAction = 'none';
     container.appendChild(this.renderer.domElement);
 
     // 2. Scene & PMREM reflections
@@ -194,7 +209,7 @@ export class WorldApp implements WorldControllerHandle {
       },
     );
 
-    // 6. Subtle glowing hover indicator ring
+    // 6. Subtle glowing hover indicator ring (Interactables)
     const ringGeo = new THREE.RingGeometry(0.45, 0.58, 32);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({
@@ -208,6 +223,92 @@ export class WorldApp implements WorldControllerHandle {
     this.highlightRing.visible = false;
     this.highlightRing.renderOrder = 10;
     this.scene.add(this.highlightRing);
+
+    // 6b. Street-View / Matterport style Google-blue glowing ground hover ring
+    this.groundTargetGroup = new THREE.Group();
+    this.groundTargetGroup.visible = false;
+
+    const gOuterGeo = new THREE.RingGeometry(0.32, 0.4, 48);
+    gOuterGeo.rotateX(-Math.PI / 2);
+    const gOuterMat = new THREE.MeshBasicMaterial({
+      color: '#4285F4',
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.groundOuterRing = new THREE.Mesh(gOuterGeo, gOuterMat);
+    this.groundOuterRing.renderOrder = 9;
+
+    const gHaloGeo = new THREE.RingGeometry(0.4, 0.54, 48);
+    gHaloGeo.rotateX(-Math.PI / 2);
+    const gHaloMat = new THREE.MeshBasicMaterial({
+      color: '#8ab4f8',
+      transparent: true,
+      opacity: 0.24,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.groundHaloRing = new THREE.Mesh(gHaloGeo, gHaloMat);
+    this.groundHaloRing.renderOrder = 8;
+
+    const gDotGeo = new THREE.CircleGeometry(0.085, 24);
+    gDotGeo.rotateX(-Math.PI / 2);
+    const gDotMat = new THREE.MeshBasicMaterial({
+      color: '#4285F4',
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.groundInnerDot = new THREE.Mesh(gDotGeo, gDotMat);
+    this.groundInnerDot.renderOrder = 10;
+
+    this.groundTargetGroup.add(this.groundHaloRing, this.groundOuterRing, this.groundInnerDot);
+    this.scene.add(this.groundTargetGroup);
+
+    // 6c. Active click-to-walk destination beacon & ripple ring
+    this.walkDestGroup = new THREE.Group();
+    this.walkDestGroup.visible = false;
+
+    const dRingGeo = new THREE.RingGeometry(0.28, 0.36, 48);
+    dRingGeo.rotateX(-Math.PI / 2);
+    const dRingMat = new THREE.MeshBasicMaterial({
+      color: '#1a73e8',
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.walkDestRing = new THREE.Mesh(dRingGeo, dRingMat);
+    this.walkDestRing.renderOrder = 9;
+
+    const dPulseGeo = new THREE.RingGeometry(0.34, 0.42, 48);
+    dPulseGeo.rotateX(-Math.PI / 2);
+    const dPulseMat = new THREE.MeshBasicMaterial({
+      color: '#4285F4',
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.walkDestPulseRing = new THREE.Mesh(dPulseGeo, dPulseMat);
+    this.walkDestPulseRing.renderOrder = 8;
+
+    const dDotGeo = new THREE.CircleGeometry(0.09, 24);
+    dDotGeo.rotateX(-Math.PI / 2);
+    const dDotMat = new THREE.MeshBasicMaterial({
+      color: '#8ab4f8',
+      transparent: true,
+      opacity: 0.95,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.walkDestDot = new THREE.Mesh(dDotGeo, dDotMat);
+    this.walkDestDot.renderOrder = 10;
+
+    this.walkDestGroup.add(this.walkDestPulseRing, this.walkDestRing, this.walkDestDot);
+    this.scene.add(this.walkDestGroup);
 
     // 7. Register baseline structural colliders from siteLayout.ts
     this.collision.addColliders(buildArchitecturalWallColliders());
@@ -325,6 +426,32 @@ export class WorldApp implements WorldControllerHandle {
     useWorldStore.getState().setCinematicDone(true);
   }
 
+  public walkTo(x: number, z: number): boolean {
+    const ok = this.cameraController.walkTo(x, z);
+    if (ok) {
+      useWorldStore.getState().setCinematicDone(true);
+    }
+    return ok;
+  }
+
+  public scrollWalk(delta: number, deltaX = 0): void {
+    this.cameraController.scrollWalk(delta, deltaX);
+    if (delta !== 0 || deltaX !== 0) {
+      useWorldStore.getState().setCinematicDone(true);
+    }
+  }
+
+  public setMoveControl(direction: MoveControlDirection, active: boolean): void {
+    this.cameraController.setMoveControl(direction, active);
+    if (active) {
+      useWorldStore.getState().setCinematicDone(true);
+    }
+  }
+
+  public clearMoveControls(): void {
+    this.cameraController.clearMoveControls();
+  }
+
   public sitAt(seatId: string): boolean {
     const seat = this.seats.get(seatId);
     if (!seat) return false;
@@ -341,10 +468,16 @@ export class WorldApp implements WorldControllerHandle {
 
   public capturePhoto(): string {
     const prevRingVis = this.highlightRing.visible;
+    const prevGroundVis = this.groundTargetGroup.visible;
+    const prevDestVis = this.walkDestGroup.visible;
     this.highlightRing.visible = false;
+    this.groundTargetGroup.visible = false;
+    this.walkDestGroup.visible = false;
     this.renderer.render(this.scene, this.camera);
     const dataUrl = this.renderer.domElement.toDataURL('image/png');
     this.highlightRing.visible = prevRingVis;
+    this.groundTargetGroup.visible = prevGroundVis;
+    this.walkDestGroup.visible = prevDestVis;
     this.audio.playUiChime('click');
     return dataUrl;
   }
@@ -483,6 +616,9 @@ export class WorldApp implements WorldControllerHandle {
       this.highlightRing.scale.set(s, s, s);
     }
 
+    // Smooth 60 FPS walkable ground hover target ring & active destination beacon
+    this.updateGroundTargetVisuals(dt, state);
+
     // 6. Throttled store telemetry (~6 Hz) & FPS (~2 Hz)
     this.telemetryAccum += dt;
     if (this.telemetryAccum >= 0.16) {
@@ -511,6 +647,222 @@ export class WorldApp implements WorldControllerHandle {
     this.renderer.render(this.scene, this.camera);
   };
 
+  private updateGroundTargetVisuals(
+    dt: number,
+    state: ReturnType<typeof useWorldStore.getState>,
+  ): void {
+    const mode = this.cameraController.getMode();
+    const isWalkMode = mode === 'first-person' || mode === 'third-person';
+    const isDragging = this.cameraController.isDraggingNow();
+
+    // 1. Hover ground target ring (hidden when hovering an interactable/seat, dragging, or modal open)
+    if (
+      isWalkMode &&
+      !state.activeModal &&
+      !this.hoveredId &&
+      this.pointerInsideCanvas &&
+      !state.pointerLocked &&
+      !isDragging
+    ) {
+      const pt = this.computeWalkableGroundPoint(this.pointerNdc);
+      if (pt) {
+        const targetY = pt.y + 0.028;
+        if (!this.groundTargetGroup.visible) {
+          this.groundTargetGroup.position.set(pt.x, targetY, pt.z);
+          this.groundTargetGroup.visible = true;
+        } else {
+          const lerpAlpha = Math.min(1, dt * 28);
+          this.groundTargetGroup.position.x = THREE.MathUtils.lerp(
+            this.groundTargetGroup.position.x,
+            pt.x,
+            lerpAlpha,
+          );
+          this.groundTargetGroup.position.y = targetY;
+          this.groundTargetGroup.position.z = THREE.MathUtils.lerp(
+            this.groundTargetGroup.position.z,
+            pt.z,
+            lerpAlpha,
+          );
+        }
+
+        const pulse = 0.5 + 0.5 * Math.sin(this.elapsed * 4.4);
+        const dotScale = 0.85 + pulse * 0.32;
+        this.groundInnerDot.scale.set(dotScale, dotScale, dotScale);
+        (this.groundInnerDot.material as THREE.MeshBasicMaterial).opacity = 0.65 + pulse * 0.3;
+        const haloScale = 0.96 + pulse * 0.1;
+        this.groundHaloRing.scale.set(haloScale, haloScale, haloScale);
+        (this.groundHaloRing.material as THREE.MeshBasicMaterial).opacity = 0.16 + pulse * 0.14;
+
+        this.groundHoverActive = true;
+        this.renderer.domElement.style.cursor = 'pointer';
+      } else {
+        this.groundTargetGroup.visible = false;
+        if (this.groundHoverActive) {
+          this.groundHoverActive = false;
+          this.renderer.domElement.style.cursor = 'grab';
+        }
+      }
+    } else {
+      this.groundTargetGroup.visible = false;
+      if (this.groundHoverActive) {
+        this.groundHoverActive = false;
+        if (!this.hoveredId && !isDragging) {
+          this.renderer.domElement.style.cursor = 'grab';
+        }
+      }
+    }
+
+    // 2. Active click-to-walk destination marker & expanding ripple
+    const dest = this.cameraController.getWalkTarget();
+    if (dest && isWalkMode && !state.activeModal) {
+      this.walkDestGroup.visible = true;
+      this.walkDestGroup.position.set(dest.x, dest.y + 0.032, dest.z);
+      const wave = (this.elapsed * 1.35) % 1;
+      const rippleScale = 0.85 + wave * 1.05;
+      this.walkDestPulseRing.scale.set(rippleScale, rippleScale, rippleScale);
+      (this.walkDestPulseRing.material as THREE.MeshBasicMaterial).opacity = (1 - wave) * 0.58;
+      const beaconScale = 0.9 + Math.sin(this.elapsed * 6.0) * 0.14;
+      this.walkDestDot.scale.set(beaconScale, beaconScale, beaconScale);
+    } else {
+      this.walkDestGroup.visible = false;
+    }
+  }
+
+  private computeWalkableGroundPoint(ndc: THREE.Vector2): THREE.Vector3 | null {
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const ray = this.raycaster.ray;
+
+    // Must look downward toward the ground surface
+    if (ray.direction.y >= -0.025) return null;
+
+    // Intersect outdoor plaza datum y = 0 first
+    const t0 = -ray.origin.y / ray.direction.y;
+    if (t0 <= 0.35 || t0 > 55) return null;
+
+    const rawX = ray.origin.x + ray.direction.x * t0;
+    const rawZ = ray.origin.z + ray.direction.z * t0;
+
+    // Refine height against interior terrazzo / café teak patio (y = 0.02)
+    const groundY = this.collision.getGroundElevation(rawX, rawZ);
+    const tGround = (groundY - ray.origin.y) / ray.direction.y;
+    if (tGround <= 0.35 || tGround > 52) return null;
+
+    const x = ray.origin.x + ray.direction.x * tGround;
+    const z = ray.origin.z + ray.direction.z * tGround;
+
+    // Must lie within CAMPUS_BOUNDS with comfortable player clearance
+    const pad = this.collision.playerRadius + 0.35;
+    if (
+      x < CAMPUS_BOUNDS.minX + pad ||
+      x > CAMPUS_BOUNDS.maxX - pad ||
+      z < CAMPUS_BOUNDS.minZ + pad ||
+      z > CAMPUS_BOUNDS.maxZ - pad
+    ) {
+      return null;
+    }
+
+    // Ignore clicks directly underfoot or excessively far toward horizon
+    const pp = this.cameraController.playerPosition;
+    const distFromPlayer = Math.hypot(x - pp.x, z - pp.z);
+    if (distFromPlayer < 0.55 || distFromPlayer > 46) return null;
+
+    const segDirX = x - ray.origin.x;
+    const segDirY = groundY + 0.05 - ray.origin.y;
+    const segDirZ = z - ray.origin.z;
+
+    const colliders = this.collision.getAll();
+    const footMargin = this.collision.playerRadius * 0.9;
+
+    for (let i = 0; i < colliders.length; i++) {
+      const col = colliders[i];
+      if (col.maxY <= 0.18 || col.minY >= 2.4) continue;
+
+      if (col.type === 'aabb') {
+        if (
+          x >= col.minX - footMargin &&
+          x <= col.maxX + footMargin &&
+          z >= col.minZ - footMargin &&
+          z <= col.maxZ + footMargin
+        ) {
+          return null;
+        }
+        if (
+          col.maxY > 0.45 &&
+          this.raySegmentHitsAABB(ray.origin, segDirX, segDirY, segDirZ, col)
+        ) {
+          return null;
+        }
+      } else {
+        const dx = x - col.x;
+        const dz = z - col.z;
+        const r = col.radius + footMargin;
+        if (dx * dx + dz * dz < r * r) {
+          return null;
+        }
+      }
+    }
+
+    return this.tmpGroundHit.set(x, groundY, z);
+  }
+
+  private raySegmentHitsAABB(
+    origin: THREE.Vector3,
+    dx: number,
+    dy: number,
+    dz: number,
+    box: AABBCollider,
+  ): boolean {
+    let tMin = 0.01;
+    let tMax = 0.985;
+
+    if (Math.abs(dx) < 1e-6) {
+      if (origin.x < box.minX || origin.x > box.maxX) return false;
+    } else {
+      let t1 = (box.minX - origin.x) / dx;
+      let t2 = (box.maxX - origin.x) / dx;
+      if (t1 > t2) {
+        const tmp = t1;
+        t1 = t2;
+        t2 = tmp;
+      }
+      tMin = Math.max(tMin, t1);
+      tMax = Math.min(tMax, t2);
+      if (tMin > tMax) return false;
+    }
+
+    if (Math.abs(dy) < 1e-6) {
+      if (origin.y < box.minY || origin.y > box.maxY) return false;
+    } else {
+      let t1 = (box.minY - origin.y) / dy;
+      let t2 = (box.maxY - origin.y) / dy;
+      if (t1 > t2) {
+        const tmp = t1;
+        t1 = t2;
+        t2 = tmp;
+      }
+      tMin = Math.max(tMin, t1);
+      tMax = Math.min(tMax, t2);
+      if (tMin > tMax) return false;
+    }
+
+    if (Math.abs(dz) < 1e-6) {
+      if (origin.z < box.minZ || origin.z > box.maxZ) return false;
+    } else {
+      let t1 = (box.minZ - origin.z) / dz;
+      let t2 = (box.maxZ - origin.z) / dz;
+      if (t1 > t2) {
+        const tmp = t1;
+        t1 = t2;
+        t2 = tmp;
+      }
+      tMin = Math.max(tMin, t1);
+      tMax = Math.min(tMax, t2);
+      if (tMin > tMax) return false;
+    }
+
+    return tMin <= tMax;
+  }
+
   private updateHoverRaycast(): void {
     const state = useWorldStore.getState();
     if (
@@ -522,7 +874,9 @@ export class WorldApp implements WorldControllerHandle {
       if (this.hoveredId !== null) {
         this.hoveredId = null;
         this.highlightRing.visible = false;
-        this.renderer.domElement.style.cursor = 'grab';
+        if (!this.groundHoverActive && !this.cameraController.isDraggingNow()) {
+          this.renderer.domElement.style.cursor = 'grab';
+        }
         state.setHoveredInteractable(null);
       }
       return;
@@ -537,7 +891,7 @@ export class WorldApp implements WorldControllerHandle {
 
     if (targets.length === 0) return;
 
-    const coords = state.pointerLocked ? new THREE.Vector2(0, 0) : this.pointerNdc;
+    const coords = state.pointerLocked ? this.centerNdc : this.pointerNdc;
     this.raycaster.setFromCamera(coords, this.camera);
     const hits = this.raycaster.intersectObjects(targets, true);
 
@@ -557,6 +911,8 @@ export class WorldApp implements WorldControllerHandle {
     if (nextId !== this.hoveredId) {
       this.hoveredId = nextId;
       if (matched) {
+        this.groundTargetGroup.visible = false;
+        this.groundHoverActive = false;
         this.renderer.domElement.style.cursor = 'pointer';
         this.highlightRing.visible = true;
         this.highlightRing.position.set(
@@ -566,8 +922,10 @@ export class WorldApp implements WorldControllerHandle {
         );
         state.setHoveredInteractable(toSummary(matched));
       } else {
-        this.renderer.domElement.style.cursor = 'grab';
         this.highlightRing.visible = false;
+        if (!this.cameraController.isDraggingNow()) {
+          this.renderer.domElement.style.cursor = this.groundHoverActive ? 'pointer' : 'grab';
+        }
         state.setHoveredInteractable(null);
       }
     }
@@ -717,7 +1075,7 @@ export class WorldApp implements WorldControllerHandle {
     this.pointerInsideCanvas = false;
   };
 
-  private onCanvasClick = (): void => {
+  private onCanvasClick = (e: MouseEvent): void => {
     this.unlockAudio();
     if (this.cameraController.wasRecentDrag()) return;
     if (useWorldStore.getState().activeModal) return;
@@ -727,10 +1085,30 @@ export class WorldApp implements WorldControllerHandle {
       return;
     }
 
-    // Immediate fresh raycast on click so fast clicks always register
+    // Refresh NDC from click coordinates so fast/synthetic clicks resolve accurately
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      this.pointerInsideCanvas = true;
+      this.pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      this.pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    // 1. Highest priority: Interactables & SeatSpots
     this.updateHoverRaycast();
     if (this.hoveredId) {
+      this.cameraController.cancelWalkTarget();
       this.triggerInteractable(this.hoveredId);
+      return;
+    }
+
+    // 2. Street-View / Matterport Click-on-Ground to Walk in 1P / 3P
+    const mode = this.cameraController.getMode();
+    if (mode === 'first-person' || mode === 'third-person') {
+      const coords = useWorldStore.getState().pointerLocked ? this.centerNdc : this.pointerNdc;
+      const groundPt = this.computeWalkableGroundPoint(coords);
+      if (groundPt) {
+        this.walkTo(groundPt.x, groundPt.z);
+      }
     }
   };
 
@@ -829,6 +1207,8 @@ export class WorldApp implements WorldControllerHandle {
         })),
       capturePhoto: () => this.capturePhoto(),
       skipCinematic: () => this.skipCinematic(),
+      walkTo: (x: number, z: number) => this.walkTo(x, z),
+      scrollWalk: (delta: number) => this.scrollWalk(delta),
     };
 
     window.__GVE__ = api;
@@ -860,6 +1240,20 @@ export class WorldApp implements WorldControllerHandle {
 
     this.highlightRing.geometry.dispose();
     (this.highlightRing.material as THREE.Material).dispose();
+
+    for (const mesh of [
+      this.groundOuterRing,
+      this.groundHaloRing,
+      this.groundInnerDot,
+      this.walkDestRing,
+      this.walkDestPulseRing,
+      this.walkDestDot,
+    ]) {
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+    }
+    this.scene.remove(this.groundTargetGroup);
+    this.scene.remove(this.walkDestGroup);
 
     this.cameraController.dispose();
     this.avatar.dispose();

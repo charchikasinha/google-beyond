@@ -3,11 +3,13 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type {
   CameraMode,
   LocationId,
+  MoveControlDirection,
   SeatSpot,
   SurfaceType,
   Vec3Tuple,
 } from '../types/world';
 import {
+  CAMPUS_BOUNDS,
   CINEMATIC_LAUNCH_KEYFRAMES,
   GUIDED_TOUR_STOPS,
   LOCATIONS,
@@ -43,9 +45,17 @@ interface TransitionState {
 
 const EYE_HEIGHT = 1.66;
 const WALK_SPEED = 5.4;
+const AUTO_WALK_SPEED = 4.2;
 const SPRINT_SPEED = 9.4;
+const ARROW_TURN_SPEED = 1.85;
 const DRONE_SPEED = 17.0;
 const DRONE_BOOST_SPEED = 32.0;
+const MAX_SCROLL_WALK_SPEED = 7.6;
+const SCROLL_WALK_DECAY = 4.2;
+const SCROLL_YAW_DECAY = 7.5;
+const MAX_DRONE_SCROLL_SPEED = 22.0;
+const DRONE_SCROLL_DECAY = 4.5;
+const DRAG_CLICK_THRESHOLD_PX = 6;
 
 function smoothstep(t: number): number {
   const c = Math.max(0, Math.min(1, t));
@@ -83,11 +93,26 @@ export class CameraController {
 
   // Input tracking
   private keys = new Set<string>();
+  private readonly moveControls: Record<MoveControlDirection, boolean> = {
+    forward: false,
+    backward: false,
+    turnLeft: false,
+    turnRight: false,
+  };
   private isDragging = false;
   private pointerDownPos = { x: 0, y: 0 };
   private lastPointerPos = { x: 0, y: 0 };
   private dragDistance = 0;
+  private dragResetTimer: number | null = null;
   private pointerLocked = false;
+
+  // Scroll-to-walk & click-on-ground locomotion state
+  private scrollForwardVel = 0;
+  private scrollYawVel = 0;
+  private droneScrollVel = 0;
+  private walkTarget: THREE.Vector3 | null = null;
+  private walkStuckTime = 0;
+  private walkElapsed = 0;
 
   // Launch cinematic spline
   private cinematicPosCurve: THREE.CatmullRomCurve3;
@@ -186,7 +211,131 @@ export class CameraController {
   }
 
   public wasRecentDrag(): boolean {
-    return this.dragDistance > 5;
+    return this.dragDistance >= DRAG_CLICK_THRESHOLD_PX;
+  }
+
+  public isDraggingNow(): boolean {
+    return this.isDragging && this.dragDistance >= DRAG_CLICK_THRESHOLD_PX;
+  }
+
+  public getWalkTarget(): THREE.Vector3 | null {
+    return this.walkTarget;
+  }
+
+  public cancelWalkTarget(): void {
+    this.walkTarget = null;
+    this.walkStuckTime = 0;
+    this.walkElapsed = 0;
+  }
+
+  public walkTo(x: number, z: number): boolean {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+
+    if (this.mode === 'cinematic') {
+      this.skipCinematic();
+    } else if (this.mode === 'seated') {
+      this.standUp();
+    } else if (this.mode !== 'first-person' && this.mode !== 'third-person') {
+      this.setMode(this.previousWalkMode);
+    }
+
+    this.transition.active = false;
+    this.scrollForwardVel = 0;
+
+    const pad = this.collision.playerRadius + 0.25;
+    const clampedX = THREE.MathUtils.clamp(x, CAMPUS_BOUNDS.minX + pad, CAMPUS_BOUNDS.maxX - pad);
+    const clampedZ = THREE.MathUtils.clamp(z, CAMPUS_BOUNDS.minZ + pad, CAMPUS_BOUNDS.maxZ - pad);
+    const groundY = this.collision.getGroundElevation(clampedX, clampedZ);
+
+    const dist = Math.hypot(clampedX - this.playerPosition.x, clampedZ - this.playerPosition.z);
+    if (dist < 0.22) {
+      this.cancelWalkTarget();
+      return true;
+    }
+
+    this.walkTarget = new THREE.Vector3(clampedX, groundY, clampedZ);
+    this.walkStuckTime = 0;
+    this.walkElapsed = 0;
+    return true;
+  }
+
+  public scrollWalk(delta: number, deltaX = 0): void {
+    if (!Number.isFinite(delta)) return;
+
+    if (this.mode === 'cinematic') {
+      this.skipCinematic();
+    } else if (this.mode === 'seated') {
+      this.standUp();
+    }
+
+    // Allow both step-unit values (e.g. 1..12) and pixel-unit wheel deltas (e.g. 120)
+    const scaledForward =
+      Math.abs(delta) > 0 && Math.abs(delta) <= 12 ? delta * 100 : delta;
+    const scaledYaw =
+      Math.abs(deltaX) > 0 && Math.abs(deltaX) <= 12 ? deltaX * 100 : deltaX;
+
+    this.applyWalkScrollImpulse(scaledForward, scaledYaw);
+  }
+
+  public setMoveControl(direction: MoveControlDirection, active: boolean): void {
+    this.moveControls[direction] = active;
+    if (active) {
+      this.cancelWalkTarget();
+      if (direction === 'forward' || direction === 'backward') {
+        this.scrollForwardVel = 0;
+      }
+      if (this.mode === 'cinematic') {
+        this.skipCinematic();
+      } else if (this.mode === 'seated') {
+        this.standUp();
+      }
+    }
+  }
+
+  public clearMoveControls(): void {
+    this.moveControls.forward = false;
+    this.moveControls.backward = false;
+    this.moveControls.turnLeft = false;
+    this.moveControls.turnRight = false;
+  }
+
+  private applyWalkScrollImpulse(forwardPx: number, yawPx: number): void {
+    const absX = Math.abs(yawPx);
+    const absY = Math.abs(forwardPx);
+
+    if (absX > absY * 1.15 && absX > 1.5) {
+      this.cancelWalkTarget();
+      this.scrollYawVel = THREE.MathUtils.clamp(
+        this.scrollYawVel - yawPx * 0.014,
+        -2.6,
+        2.6,
+      );
+      return;
+    }
+
+    if (absY <= 0.25) return;
+
+    this.cancelWalkTarget();
+    if (this.mode === 'drone') {
+      this.droneScrollVel = THREE.MathUtils.clamp(
+        this.droneScrollVel + forwardPx * 0.14,
+        -MAX_DRONE_SCROLL_SPEED,
+        MAX_DRONE_SCROLL_SPEED,
+      );
+    } else if (this.mode === 'first-person' || this.mode === 'third-person') {
+      this.scrollForwardVel = THREE.MathUtils.clamp(
+        this.scrollForwardVel + forwardPx * 0.068,
+        -MAX_SCROLL_WALK_SPEED,
+        MAX_SCROLL_WALK_SPEED,
+      );
+    }
+  }
+
+  private blurFocusedButton(): void {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active.tagName === 'BUTTON') {
+      active.blur();
+    }
   }
 
   public getActiveSeat(): SeatSpot | null {
@@ -238,6 +387,10 @@ export class CameraController {
 
     this.mode = nextMode;
     this.velocity.set(0, 0, 0);
+    this.scrollForwardVel = 0;
+    this.scrollYawVel = 0;
+    this.droneScrollVel = 0;
+    this.cancelWalkTarget();
     this.avatar.setVisible(nextMode === 'third-person' || nextMode === 'seated' || nextMode === 'orbit' || nextMode === 'drone');
 
     if (!silent) {
@@ -247,6 +400,7 @@ export class CameraController {
 
   public skipCinematic(): void {
     if (this.mode !== 'cinematic') return;
+    this.blurFocusedButton();
     const entrance = LOCATIONS.entrance;
     this.teleportTo(entrance.position, entrance.lookAt, 'first-person', true);
     this.callbacks.onCinematicComplete();
@@ -291,8 +445,14 @@ export class CameraController {
     if (instant) {
       this.transition.active = false;
       this.activeSeat = null;
+      this.cancelWalkTarget();
+      this.scrollForwardVel = 0;
+      this.scrollYawVel = 0;
+      this.droneScrollVel = 0;
       if (isAerial) {
         this.dronePosition.copy(endPos);
+        this.yaw = yaw;
+        this.pitch = pitch;
         this.camera.position.copy(endPos);
         this.camera.lookAt(endLook);
         this.orbitControls.target.copy(endLook);
@@ -315,6 +475,10 @@ export class CameraController {
     }
 
     this.activeSeat = null;
+    this.cancelWalkTarget();
+    this.scrollForwardVel = 0;
+    this.scrollYawVel = 0;
+    this.droneScrollVel = 0;
     this.orbitControls.enabled = false;
     this.transition = {
       active: true,
@@ -343,6 +507,9 @@ export class CameraController {
 
   public sitAt(seat: SeatSpot): void {
     this.transition.active = false;
+    this.cancelWalkTarget();
+    this.scrollForwardVel = 0;
+    this.scrollYawVel = 0;
     this.activeSeat = seat;
     this.seatLerp = 0;
 
@@ -375,6 +542,10 @@ export class CameraController {
 
   public startGuidedTour(startIndex = 0): void {
     this.transition.active = false;
+    this.cancelWalkTarget();
+    this.scrollForwardVel = 0;
+    this.scrollYawVel = 0;
+    this.droneScrollVel = 0;
     this.tourStopIndex = Math.max(0, Math.min(GUIDED_TOUR_STOPS.length - 1, startIndex));
     this.tourStopElapsed = 0;
     this.tourPaused = false;
@@ -497,6 +668,7 @@ export class CameraController {
       this.playerYaw = yaw + Math.PI;
       this.avatar.root.position.copy(this.playerPosition);
       this.avatar.root.rotation.y = this.playerYaw;
+      this.blurFocusedButton();
       this.setMode('first-person');
       this.callbacks.onCinematicComplete();
     }
@@ -505,18 +677,54 @@ export class CameraController {
   private updateWalkMode(dt: number): void {
     const blocked = this.callbacks.isInputBlocked();
 
+    if (blocked) {
+      this.cancelWalkTarget();
+      this.scrollForwardVel = 0;
+      this.scrollYawVel = 0;
+      this.clearMoveControls();
+    }
+
+    // Smooth horizontal two-finger trackpad yaw momentum
+    if (!blocked && Math.abs(this.scrollYawVel) > 0.005) {
+      this.yaw += this.scrollYawVel * dt;
+      this.scrollYawVel *= Math.exp(-SCROLL_YAW_DECAY * dt);
+    } else {
+      this.scrollYawVel = 0;
+    }
+
     let moveForward = 0;
     let moveRight = 0;
+    let turnInput = 0;
 
     if (!blocked) {
-      if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) moveForward += 1;
-      if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) moveForward -= 1;
-      if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) moveRight += 1;
-      if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) moveRight -= 1;
+      if (this.keys.has('KeyW') || this.keys.has('ArrowUp') || this.moveControls.forward) {
+        moveForward += 1;
+      }
+      if (this.keys.has('KeyS') || this.keys.has('ArrowDown') || this.moveControls.backward) {
+        moveForward -= 1;
+      }
+      if (this.keys.has('KeyD')) moveRight += 1;
+      if (this.keys.has('KeyA')) moveRight -= 1;
+
+      // ArrowLeft / ArrowRight & on-screen turn buttons steer gently for one-hand navigation
+      if (this.keys.has('ArrowLeft') || this.moveControls.turnLeft) turnInput += 1;
+      if (this.keys.has('ArrowRight') || this.moveControls.turnRight) turnInput -= 1;
+
+      if (turnInput !== 0) {
+        this.yaw += turnInput * ARROW_TURN_SPEED * dt;
+      }
 
       // Optional Q/E gentle yaw turn for keyboard-only navigation
       if (this.keys.has('KeyQ')) this.yaw += 1.65 * dt;
       if (this.keys.has('KeyE') && this.keys.has('AltLeft')) this.yaw -= 1.65 * dt;
+    }
+
+    const hasManualMove = moveForward !== 0 || moveRight !== 0;
+    if (hasManualMove || turnInput !== 0) {
+      this.cancelWalkTarget();
+    }
+    if (hasManualMove) {
+      this.scrollForwardVel = 0;
     }
 
     const sprinting = !blocked && (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'));
@@ -525,52 +733,120 @@ export class CameraController {
     this.tmpForward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     this.tmpRight.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
 
-    this.tmpVecA
-      .set(0, 0, 0)
-      .addScaledVector(this.tmpForward, moveForward)
-      .addScaledVector(this.tmpRight, moveRight);
+    let usingScrollMomentum = false;
 
-    if (this.tmpVecA.lengthSq() > 0.001) {
-      this.tmpVecA.normalize().multiplyScalar(maxSpeed);
+    if (hasManualMove) {
+      this.tmpVecA
+        .set(0, 0, 0)
+        .addScaledVector(this.tmpForward, moveForward)
+        .addScaledVector(this.tmpRight, moveRight);
+
+      if (this.tmpVecA.lengthSq() > 0.001) {
+        this.tmpVecA.normalize().multiplyScalar(maxSpeed);
+      }
+    } else if (this.walkTarget && !blocked) {
+      const dx = this.walkTarget.x - this.playerPosition.x;
+      const dz = this.walkTarget.z - this.playerPosition.z;
+      const dist = Math.hypot(dx, dz);
+      this.walkElapsed += dt;
+
+      if (dist < 0.18 || this.walkElapsed > 25) {
+        this.cancelWalkTarget();
+        this.tmpVecA.set(0, 0, 0);
+      } else {
+        // Gently orient look toward clicked destination while leaving short arrivals steady
+        if (dist > 0.6) {
+          const desiredYaw = Math.atan2(-dx, -dz);
+          let yawDiff = desiredYaw - this.yaw;
+          while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+          while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+          this.yaw += yawDiff * Math.min(1, dt * 3.0);
+        }
+
+        const easeSpeed =
+          dist < 1.2 ? Math.max(1.1, AUTO_WALK_SPEED * (dist / 1.2)) : AUTO_WALK_SPEED;
+        this.tmpVecA.set((dx / dist) * easeSpeed, 0, (dz / dist) * easeSpeed);
+      }
+    } else if (!blocked && Math.abs(this.scrollForwardVel) > 0.04) {
+      usingScrollMomentum = true;
+      this.tmpVecA.copy(this.tmpForward).multiplyScalar(this.scrollForwardVel);
+      this.scrollForwardVel *= Math.exp(-SCROLL_WALK_DECAY * dt);
+      if (Math.abs(this.scrollForwardVel) < 0.04) {
+        this.scrollForwardVel = 0;
+      }
+    } else {
+      this.tmpVecA.set(0, 0, 0);
     }
 
-    const accel = this.tmpVecA.lengthSq() > 0.01 ? 14 : 11;
+    const accel = usingScrollMomentum ? 18 : this.tmpVecA.lengthSq() > 0.01 ? 14 : 11;
     this.velocity.lerp(this.tmpVecA, Math.min(1, dt * accel));
 
-    const horizSpeed = Math.hypot(this.velocity.x, this.velocity.z);
-    if (horizSpeed > 0.02) {
+    const desiredSpeed = Math.hypot(this.velocity.x, this.velocity.z);
+    let actualSpeed = 0;
+
+    if (desiredSpeed > 0.02) {
+      const prevX = this.playerPosition.x;
+      const prevZ = this.playerPosition.z;
       this.tmpVecB.copy(this.playerPosition);
       this.tmpVecB.x += this.velocity.x * dt;
       this.tmpVecB.z += this.velocity.z * dt;
       const resolved = this.collision.resolveHorizontalMove(this.playerPosition, this.tmpVecB);
       this.playerPosition.copy(resolved);
 
-      // Smoothly face movement direction for 3rd-person avatar
-      const desiredAvatarYaw = Math.atan2(this.velocity.x, this.velocity.z);
-      let deltaAngle = desiredAvatarYaw - this.playerYaw;
-      while (deltaAngle > Math.PI) deltaAngle -= Math.PI * 2;
-      while (deltaAngle < -Math.PI) deltaAngle += Math.PI * 2;
-      this.playerYaw += deltaAngle * Math.min(1, dt * 11);
+      const movedX = resolved.x - prevX;
+      const movedZ = resolved.z - prevZ;
+      const movedDist = Math.hypot(movedX, movedZ);
+      actualSpeed = dt > 0.0001 ? movedDist / dt : 0;
 
-      // Head-bob & footstep cadence
-      const stepStride = sprinting ? 2.15 : 1.55;
-      this.stepAccum += horizSpeed * dt;
-      this.headBobPhase += horizSpeed * dt * 2.25;
-      if (this.stepAccum >= stepStride) {
-        this.stepAccum = 0;
-        const surface = getSurfaceTypeAt(this.playerPosition.x, this.playerPosition.z);
-        this.callbacks.onFootstep(surface, sprinting);
+      if (this.walkTarget) {
+        const expectedDist = desiredSpeed * dt;
+        if (expectedDist > 0.01 && movedDist < expectedDist * 0.35) {
+          this.walkStuckTime += dt;
+          if (this.walkStuckTime > 0.42) {
+            this.cancelWalkTarget();
+            this.velocity.set(0, 0, 0);
+          }
+        } else {
+          this.walkStuckTime = Math.max(0, this.walkStuckTime - dt * 2);
+        }
+      }
+
+      if (Math.abs(this.scrollForwardVel) > 0.2 && actualSpeed < desiredSpeed * 0.25) {
+        this.scrollForwardVel *= Math.exp(-14 * dt);
+      }
+
+      if (actualSpeed > 0.08) {
+        // Smoothly face movement direction for 3rd-person avatar
+        const desiredAvatarYaw = Math.atan2(movedX, movedZ);
+        let deltaAngle = desiredAvatarYaw - this.playerYaw;
+        while (deltaAngle > Math.PI) deltaAngle -= Math.PI * 2;
+        while (deltaAngle < -Math.PI) deltaAngle += Math.PI * 2;
+        this.playerYaw += deltaAngle * Math.min(1, dt * 11);
+
+        // Head-bob & footstep cadence
+        const stepStride = sprinting ? 2.15 : 1.55;
+        this.stepAccum += movedDist;
+        this.headBobPhase += movedDist * 2.25;
+        if (this.stepAccum >= stepStride) {
+          this.stepAccum = 0;
+          const surface = getSurfaceTypeAt(this.playerPosition.x, this.playerPosition.z);
+          this.callbacks.onFootstep(surface, sprinting);
+        }
       }
     } else {
-      this.headBobPhase = THREE.MathUtils.lerp(this.headBobPhase, Math.round(this.headBobPhase / Math.PI) * Math.PI, Math.min(1, dt * 6));
+      this.headBobPhase = THREE.MathUtils.lerp(
+        this.headBobPhase,
+        Math.round(this.headBobPhase / Math.PI) * Math.PI,
+        Math.min(1, dt * 6),
+      );
     }
 
     this.avatar.root.position.copy(this.playerPosition);
     this.avatar.root.rotation.y = this.playerYaw;
-    this.avatar.update(dt, horizSpeed, false);
+    this.avatar.update(dt, actualSpeed, false);
 
     if (this.mode === 'first-person') {
-      const bobY = horizSpeed > 0.2 ? Math.sin(this.headBobPhase * 2) * (sprinting ? 0.045 : 0.028) : 0;
+      const bobY = actualSpeed > 0.2 ? Math.sin(this.headBobPhase * 2) * (sprinting ? 0.045 : 0.028) : 0;
       this.camera.position.set(
         this.playerPosition.x,
         this.playerPosition.y + EYE_HEIGHT + bobY,
@@ -612,30 +888,80 @@ export class CameraController {
 
   private updateDroneMode(dt: number): void {
     const blocked = this.callbacks.isInputBlocked();
+
+    if (blocked) {
+      this.droneScrollVel = 0;
+      this.scrollYawVel = 0;
+      this.clearMoveControls();
+    } else {
+      if (Math.abs(this.scrollYawVel) > 0.005) {
+        this.yaw += this.scrollYawVel * dt;
+        this.scrollYawVel *= Math.exp(-SCROLL_YAW_DECAY * dt);
+      } else {
+        this.scrollYawVel = 0;
+      }
+
+      if (this.keys.has('ArrowLeft') || this.moveControls.turnLeft) {
+        this.yaw += ARROW_TURN_SPEED * dt;
+      }
+      if (this.keys.has('ArrowRight') || this.moveControls.turnRight) {
+        this.yaw -= ARROW_TURN_SPEED * dt;
+      }
+    }
+
     this.tmpEuler.set(this.pitch, this.yaw, 0, 'YXZ');
     this.camera.quaternion.setFromEuler(this.tmpEuler);
 
-    const move = this.tmpVecA.set(0, 0, 0);
-    if (!blocked) {
-      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
-      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
-      const up = new THREE.Vector3(0, 1, 0);
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    const up = new THREE.Vector3(0, 1, 0);
 
-      if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) move.add(forward);
-      if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) move.sub(forward);
-      if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) move.add(right);
-      if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) move.sub(right);
-      if (this.keys.has('Space') || this.keys.has('KeyE')) move.add(up);
-      if (this.keys.has('KeyQ') || this.keys.has('KeyC')) move.sub(up);
+    const move = this.tmpVecA.set(0, 0, 0);
+    let hasManualDroneMove = false;
+    if (!blocked) {
+      if (this.keys.has('KeyW') || this.keys.has('ArrowUp') || this.moveControls.forward) {
+        move.add(forward);
+        hasManualDroneMove = true;
+      }
+      if (this.keys.has('KeyS') || this.keys.has('ArrowDown') || this.moveControls.backward) {
+        move.sub(forward);
+        hasManualDroneMove = true;
+      }
+      if (this.keys.has('KeyD')) {
+        move.add(right);
+        hasManualDroneMove = true;
+      }
+      if (this.keys.has('KeyA')) {
+        move.sub(right);
+        hasManualDroneMove = true;
+      }
+      if (this.keys.has('Space') || this.keys.has('KeyE')) {
+        move.add(up);
+        hasManualDroneMove = true;
+      }
+      if (this.keys.has('KeyQ') || this.keys.has('KeyC')) {
+        move.sub(up);
+        hasManualDroneMove = true;
+      }
     }
 
     const boost = !blocked && (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'));
     const speed = boost ? DRONE_BOOST_SPEED : DRONE_SPEED;
-    if (move.lengthSq() > 0.001) {
-      move.normalize().multiplyScalar(speed);
+    if (hasManualDroneMove) {
+      this.droneScrollVel = 0;
+      if (move.lengthSq() > 0.001) {
+        move.normalize().multiplyScalar(speed);
+      }
+    } else if (!blocked && Math.abs(this.droneScrollVel) > 0.06) {
+      // Smooth scroll-to-glide along the 3D view ray
+      move.copy(forward).multiplyScalar(this.droneScrollVel);
+      this.droneScrollVel *= Math.exp(-DRONE_SCROLL_DECAY * dt);
+      if (Math.abs(this.droneScrollVel) < 0.06) {
+        this.droneScrollVel = 0;
+      }
     }
 
-    this.velocity.lerp(move, Math.min(1, dt * 7.5));
+    this.velocity.lerp(move, Math.min(1, dt * (hasManualDroneMove ? 7.5 : 12)));
     const nextPos = this.dronePosition.clone().addScaledVector(this.velocity, dt);
     this.dronePosition.copy(this.collision.resolveDroneMove(nextPos));
     this.camera.position.copy(this.dronePosition);
@@ -652,14 +978,20 @@ export class CameraController {
     }
 
     const blocked = this.callbacks.isInputBlocked();
-    // Stand up smoothly if user presses movement or Space
+    // Stand up smoothly if user presses movement keys, arrows, move pad, or Space
     if (
       !blocked &&
       (this.keys.has('KeyW') ||
         this.keys.has('KeyS') ||
         this.keys.has('KeyA') ||
         this.keys.has('KeyD') ||
-        this.keys.has('Space'))
+        this.keys.has('ArrowUp') ||
+        this.keys.has('ArrowDown') ||
+        this.keys.has('ArrowLeft') ||
+        this.keys.has('ArrowRight') ||
+        this.keys.has('Space') ||
+        this.moveControls.forward ||
+        this.moveControls.backward)
     ) {
       this.standUp();
       return;
@@ -779,14 +1111,44 @@ export class CameraController {
         e.code === 'Space' ||
         e.code === 'Escape' ||
         e.code === 'KeyW' ||
-        e.code === 'ArrowUp'
+        e.code === 'KeyS' ||
+        e.code === 'KeyA' ||
+        e.code === 'KeyD' ||
+        e.code === 'ArrowUp' ||
+        e.code === 'ArrowDown' ||
+        e.code === 'ArrowLeft' ||
+        e.code === 'ArrowRight'
       ) {
+        if (e.code.startsWith('Arrow') || e.code === 'Space') {
+          e.preventDefault();
+        }
         this.skipCinematic();
       }
       return;
     }
 
     if (this.callbacks.isInputBlocked()) return;
+
+    // Prevent browser page scroll or focused HUD button re-triggering on arrow/space navigation
+    if (
+      e.code === 'ArrowUp' ||
+      e.code === 'ArrowDown' ||
+      e.code === 'ArrowLeft' ||
+      e.code === 'ArrowRight'
+    ) {
+      e.preventDefault();
+      this.blurFocusedButton();
+    } else if (
+      e.code === 'KeyW' ||
+      e.code === 'KeyA' ||
+      e.code === 'KeyS' ||
+      e.code === 'KeyD'
+    ) {
+      this.blurFocusedButton();
+    } else if (e.code === 'Space' && (this.mode === 'drone' || this.mode === 'seated')) {
+      e.preventDefault();
+      this.blurFocusedButton();
+    }
 
     if (e.code === 'KeyE' && this.mode !== 'drone') {
       this.callbacks.onInteractKey();
@@ -813,14 +1175,25 @@ export class CameraController {
 
   private onBlur = (): void => {
     this.keys.clear();
+    this.clearMoveControls();
     this.isDragging = false;
+    this.scrollForwardVel = 0;
+    this.scrollYawVel = 0;
+    this.droneScrollVel = 0;
   };
 
   private onPointerDown = (e: PointerEvent): void => {
-    if (e.button !== 0 || this.callbacks.isInputBlocked()) return;
-    if (this.mode === 'orbit' || this.mode === 'cinematic' || this.mode === 'guided-tour') return;
-    this.isDragging = true;
+    if (e.button !== 0) return;
+    if (this.dragResetTimer !== null) {
+      window.clearTimeout(this.dragResetTimer);
+      this.dragResetTimer = null;
+    }
     this.dragDistance = 0;
+
+    if (this.callbacks.isInputBlocked()) return;
+    if (this.mode === 'orbit' || this.mode === 'cinematic' || this.mode === 'guided-tour') return;
+    this.blurFocusedButton();
+    this.isDragging = true;
     this.pointerDownPos = { x: e.clientX, y: e.clientY };
     this.lastPointerPos = { x: e.clientX, y: e.clientY };
   };
@@ -846,7 +1219,12 @@ export class CameraController {
     this.lastPointerPos = { x: e.clientX, y: e.clientY };
     this.dragDistance += Math.hypot(dx, dy);
 
-    const sensitivity = 0.0036;
+    if (this.dragDistance >= DRAG_CLICK_THRESHOLD_PX) {
+      this.cancelWalkTarget();
+      this.domElement.style.cursor = 'grabbing';
+    }
+
+    const sensitivity = 0.0038;
     this.yaw -= dx * sensitivity;
     this.pitch = THREE.MathUtils.clamp(
       this.pitch - dy * sensitivity,
@@ -856,20 +1234,81 @@ export class CameraController {
   };
 
   private onPointerUp = (): void => {
+    const wasDragging = this.isDragging;
     this.isDragging = false;
-    // Reset pointerDownPos cleanly after click handlers finish on the same tick
     void this.pointerDownPos;
+    if (wasDragging) {
+      this.domElement.style.cursor = 'grab';
+      // Keep dragDistance readable by the synchronous click event, then reset cleanly
+      this.dragResetTimer = window.setTimeout(() => {
+        this.dragResetTimer = null;
+        if (!this.isDragging) {
+          this.dragDistance = 0;
+        }
+      }, 0);
+    }
   };
 
   private onWheel = (e: WheelEvent): void => {
     if (this.callbacks.isInputBlocked()) return;
-    if (this.mode === 'third-person') {
+
+    // Never hijack scrolling inside HUD popovers, modals, or scrollable interactive UI
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      target !== this.domElement &&
+      Boolean(target.closest('.pointer-events-auto, [data-hud-interactive="true"], [role="dialog"]'))
+    ) {
+      return;
+    }
+    if (e.isTrusted && (e.clientX !== 0 || e.clientY !== 0)) {
+      const elAtPoint = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+      if (
+        elAtPoint &&
+        elAtPoint !== this.domElement &&
+        Boolean(elAtPoint.closest('.pointer-events-auto, [data-hud-interactive="true"], [role="dialog"]'))
+      ) {
+        return;
+      }
+    }
+
+    // Orbit mode uses Three.js OrbitControls wheel zoom natively
+    if (this.mode === 'orbit' || this.mode === 'guided-tour' || this.mode === 'cinematic') {
+      return;
+    }
+
+    // Normalize line/page wheel modes to pixel units
+    const scale = e.deltaMode === 1 ? 28 : e.deltaMode === 2 ? 320 : 1;
+    const dx = e.deltaX * scale;
+    const dy = e.deltaY * scale;
+
+    // Optional trackpad pinch (ctrlKey) adjusts 3rd-person follow distance without interfering with walk
+    if (this.mode === 'third-person' && e.ctrlKey) {
+      e.preventDefault();
       this.thirdPersonDist = THREE.MathUtils.clamp(
-        this.thirdPersonDist + e.deltaY * 0.004,
+        this.thirdPersonDist + dy * 0.012,
         2.5,
         8.5,
       );
+      return;
     }
+
+    // Seated mode: scrolling forward smoothly stands up and begins walking so visitor never feels stuck
+    if (this.mode === 'seated') {
+      if (Math.abs(dy) > 4) {
+        e.preventDefault();
+        this.standUp();
+        if (dy < 0) {
+          this.applyWalkScrollImpulse(-dy, 0);
+        }
+      }
+      return;
+    }
+
+    // First-person, Third-person, and Drone modes: prevent browser bounce / back-swipe and walk smoothly
+    e.preventDefault();
+    // Scrolling up (deltaY < 0) walks forward (+); scrolling down (deltaY > 0) walks backward (-)
+    this.applyWalkScrollImpulse(-dy, dx);
   };
 
   private onPointerLockChange = (): void => {
@@ -884,17 +1323,23 @@ export class CameraController {
     this.domElement.addEventListener('pointerdown', this.onPointerDown);
     window.addEventListener('pointermove', this.onPointerMove);
     window.addEventListener('pointerup', this.onPointerUp);
-    this.domElement.addEventListener('wheel', this.onWheel, { passive: true });
+    window.addEventListener('pointercancel', this.onPointerUp);
+    this.domElement.addEventListener('wheel', this.onWheel, { passive: false });
     document.addEventListener('pointerlockchange', this.onPointerLockChange);
   }
 
   public dispose(): void {
+    if (this.dragResetTimer !== null) {
+      window.clearTimeout(this.dragResetTimer);
+      this.dragResetTimer = null;
+    }
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
     this.domElement.removeEventListener('pointerdown', this.onPointerDown);
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('pointercancel', this.onPointerUp);
     this.domElement.removeEventListener('wheel', this.onWheel);
     document.removeEventListener('pointerlockchange', this.onPointerLockChange);
     this.orbitControls.dispose();

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Eye } from 'lucide-react';
 import type { WorldControllerHandle } from '../../types/world';
 import { useWorldStore } from '../../state/useWorldStore';
@@ -31,6 +31,28 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({ world }) => {
   const [minimapCollapsed, setMinimapCollapsed] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < 768,
   );
+  const [walkHintVisible, setWalkHintVisible] = useState(false);
+  const walkHintShownRef = useRef(false);
+
+  // Show a crisp one-time walking onboarding hint when first entering the plaza
+  useEffect(() => {
+    if (
+      !walkHintShownRef.current &&
+      cameraMode !== 'cinematic' &&
+      cameraMode !== 'guided-tour'
+    ) {
+      walkHintShownRef.current = true;
+      setWalkHintVisible(true);
+    }
+  }, [cameraMode]);
+
+  useEffect(() => {
+    if (!walkHintVisible) return;
+    const timer = window.setTimeout(() => {
+      setWalkHintVisible(false);
+    }, 8500);
+    return () => window.clearTimeout(timer);
+  }, [walkHintVisible]);
 
   // Close open HUD popover when clicking directly on the 3D canvas
   useEffect(() => {
@@ -132,6 +154,8 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({ world }) => {
             world={world}
             activePopover={activePopover}
             onTogglePopover={setActivePopover}
+            showWalkHint={walkHintVisible && !activeModal && activePopover === null}
+            onDismissWalkHint={() => setWalkHintVisible(false)}
           />
         </div>
       )}
