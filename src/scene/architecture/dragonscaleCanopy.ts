@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import type { Collider, SceneModuleContext, TimeOfDay } from '../../types/world';
 import {
   CONCOURSE_CEILING_Y,
+  INTERIOR_FLOOR_Y,
   STRUCTURAL_COLUMNS,
+  getGroundHeight,
 } from '../siteLayout';
 import {
   SMILE_SKYLIGHTS,
@@ -31,6 +33,12 @@ interface IndexedGeometryBuilder {
   indices: number[];
 }
 
+interface TubeSegment {
+  start: THREE.Vector3;
+  end: THREE.Vector3;
+  radius: number;
+}
+
 function createGeoBuilder(): IndexedGeometryBuilder {
   return { positions: [], normals: [], uvs: [], indices: [] };
 }
@@ -53,6 +61,110 @@ function finalizeBuilder(b: IndexedGeometryBuilder, computeNormals = false): THR
 }
 
 /**
+ * Generates procedural bright off-white corrugated acoustic steel decking textures
+ * matching Gradient Canopy's real crisp white canopy underside soffit.
+ */
+function createAcousticDeckTextures(): {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const size = 512;
+
+  const diffCanvas = document.createElement('canvas');
+  diffCanvas.width = size;
+  diffCanvas.height = size;
+  const dCtx = diffCanvas.getContext('2d');
+
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rCtx = roughCanvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d');
+
+  if (dCtx && rCtx && bCtx) {
+    // Crisp bright architectural off-white base (#eceef1)
+    dCtx.fillStyle = '#eceef1';
+    dCtx.fillRect(0, 0, size, size);
+    rCtx.fillStyle = '#9c9c9c';
+    rCtx.fillRect(0, 0, size, size);
+    bCtx.fillStyle = '#808080';
+    bCtx.fillRect(0, 0, size, size);
+
+    // Acoustic corrugated fluted deck ribs (16 flutes per tile)
+    const fluteCount = 16;
+    const fluteW = size / fluteCount;
+    for (let i = 0; i < fluteCount; i++) {
+      const x = i * fluteW;
+
+      // Soft shadowed trough between ribs
+      const grad = dCtx.createLinearGradient(x, 0, x + fluteW, 0);
+      grad.addColorStop(0.0, '#f1f3f6');
+      grad.addColorStop(0.32, '#eaedf1');
+      grad.addColorStop(0.5, '#d5dae1');
+      grad.addColorStop(0.68, '#e3e7ec');
+      grad.addColorStop(1.0, '#f1f3f6');
+      dCtx.fillStyle = grad;
+      dCtx.fillRect(x, 0, fluteW, size);
+
+      // Subtle micro-perforation acoustic dots along flute crests
+      dCtx.fillStyle = 'rgba(135, 145, 158, 0.14)';
+      for (let py = 6; py < size; py += 12) {
+        dCtx.fillRect(x + fluteW * 0.16, py, 2, 2);
+        dCtx.fillRect(x + fluteW * 0.78, py, 2, 2);
+      }
+
+      // Roughness subtle contrast between rib crest and groove
+      rCtx.fillStyle = '#8e8e8e';
+      rCtx.fillRect(x, 0, fluteW * 0.35, size);
+      rCtx.fillStyle = '#b6b6b6';
+      rCtx.fillRect(x + fluteW * 0.42, 0, fluteW * 0.18, size);
+
+      // Corrugation height profile in bump map
+      const bGrad = bCtx.createLinearGradient(x, 0, x + fluteW, 0);
+      bGrad.addColorStop(0.0, '#d8d8d8');
+      bGrad.addColorStop(0.34, '#c8c8c8');
+      bGrad.addColorStop(0.5, '#464646');
+      bGrad.addColorStop(0.66, '#c8c8c8');
+      bGrad.addColorStop(1.0, '#d8d8d8');
+      bCtx.fillStyle = bGrad;
+      bCtx.fillRect(x, 0, fluteW, size);
+    }
+
+    // Crisp transverse panel joint lines (every 128px)
+    for (let y = 0; y < size; y += 128) {
+      dCtx.fillStyle = 'rgba(130, 138, 148, 0.24)';
+      dCtx.fillRect(0, y, size, 2);
+      bCtx.fillStyle = '#383838';
+      bCtx.fillRect(0, y, size, 2);
+    }
+  }
+
+  const configure = (canvas: HTMLCanvasElement, isColor: boolean): THREE.CanvasTexture => {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(28, 18);
+    tex.anisotropy = 4;
+    if (isColor) {
+      tex.colorSpace = THREE.SRGBColorSpace;
+    }
+    tex.needsUpdate = true;
+    return tex;
+  };
+
+  return {
+    map: configure(diffCanvas, true),
+    roughnessMap: configure(roughCanvas, false),
+    bumpMap: configure(bumpCanvas, false),
+  };
+}
+
+/**
  * Appends a swept rectangular architectural steel beam following a 3D polyline
  * into an IndexedGeometryBuilder so dozens of ribs render in a single draw call.
  */
@@ -70,7 +182,6 @@ function appendPolylineBeam(
   const side = new THREE.Vector3();
   const localUp = new THREE.Vector3();
 
-  // 4 rectangular profile corners per station
   const ringStarts: number[] = [];
   for (let i = 0; i < points.length; i++) {
     if (i === 0) {
@@ -123,7 +234,7 @@ function appendPolylineBeam(
 }
 
 /**
- * Appends a straight box aligned between two 3D points (used for spider struts & mullions).
+ * Appends a straight rectangular beam aligned between two 3D points.
  */
 function appendStrutBetween(
   b: IndexedGeometryBuilder,
@@ -136,16 +247,69 @@ function appendStrutBetween(
 }
 
 /**
+ * Appends a smooth cylindrical/tapered structural steel tube between two 3D points
+ * directly into a batched IndexedGeometryBuilder (used for angled V-column legs & braces).
+ */
+function appendTaperedTube(
+  b: IndexedGeometryBuilder,
+  start: THREE.Vector3,
+  end: THREE.Vector3,
+  radiusStart: number,
+  radiusEnd: number,
+  radialSegments = 12,
+): void {
+  const dir = new THREE.Vector3().subVectors(end, start);
+  const len = dir.length();
+  if (len < 1e-4) return;
+  dir.divideScalar(len);
+
+  const ref = Math.abs(dir.y) > 0.92 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+  const uAxis = new THREE.Vector3().crossVectors(dir, ref).normalize();
+  const vAxis = new THREE.Vector3().crossVectors(dir, uAxis).normalize();
+
+  const ring0 = b.positions.length / 3;
+  for (let i = 0; i <= radialSegments; i++) {
+    const angle = (i / radialSegments) * Math.PI * 2;
+    const ca = Math.cos(angle);
+    const sa = Math.sin(angle);
+    const nx = uAxis.x * ca + vAxis.x * sa;
+    const ny = uAxis.y * ca + vAxis.y * sa;
+    const nz = uAxis.z * ca + vAxis.z * sa;
+
+    b.positions.push(
+      start.x + nx * radiusStart,
+      start.y + ny * radiusStart,
+      start.z + nz * radiusStart,
+    );
+    b.uvs.push(i / radialSegments, 0);
+
+    b.positions.push(
+      end.x + nx * radiusEnd,
+      end.y + ny * radiusEnd,
+      end.z + nz * radiusEnd,
+    );
+    b.uvs.push(i / radialSegments, 1);
+  }
+
+  for (let i = 0; i < radialSegments; i++) {
+    const a0 = ring0 + i * 2;
+    const a1 = a0 + 1;
+    const b0 = ring0 + (i + 1) * 2;
+    const b1 = b0 + 1;
+    b.indices.push(a0, a1, b1, a0, b1, b0);
+  }
+}
+
+/**
  * Creates a crisp beveled rhomboidal/hex-clipped photovoltaic "dragonscale" shingle geometry.
  */
 function createDragonscaleTileGeometry(): THREE.BufferGeometry {
   const b = createGeoBuilder();
-  const w = 1.02; // half-width (total ~2.04m)
-  const h = 0.88; // half-length along slope (total ~1.76m)
+  const w = 1.02;
+  const h = 0.88;
   const thick = 0.055;
   const bevel = 0.14;
 
-  // Top face: subtle beveled diamond-trapezoid shingle catching sunlight
   const topPts: Array<[number, number, number]> = [
     [-w + bevel, thick, -h],
     [w - bevel, thick, -h],
@@ -155,7 +319,6 @@ function createDragonscaleTileGeometry(): THREE.BufferGeometry {
     [-w, thick * 1.15, 0],
   ];
 
-  // Bottom lip skirt giving authentic layered shadow overhang
   const botPts: Array<[number, number, number]> = [
     [-w + bevel, 0, -h],
     [w - bevel, 0, -h],
@@ -165,7 +328,6 @@ function createDragonscaleTileGeometry(): THREE.BufferGeometry {
     [-w, 0, 0],
   ];
 
-  // Top polygon vertices (0..5) + center vertex (6) for smooth facet lighting
   for (let i = 0; i < 6; i++) {
     const p = topPts[i];
     b.positions.push(p[0], p[1], p[2]);
@@ -179,7 +341,6 @@ function createDragonscaleTileGeometry(): THREE.BufferGeometry {
     b.indices.push(6, next, i);
   }
 
-  // Front/side beveled thickness rim (vertices 7..18)
   const rimStart = 7;
   for (let i = 0; i < 6; i++) {
     const tp = topPts[i];
@@ -202,8 +363,8 @@ function createDragonscaleTileGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Builds the doubly-curved upper BIPV roof shell, lower warm mass-timber soffit shell,
- * chamfered anodized aluminum perimeter fascia, and continuous recessed eave LED cove.
+ * Builds the doubly-curved upper BIPV roof shell, bright off-white acoustic decking soffit shell,
+ * sweeping brushed-silver metallic knife-edge fascia, and recessed perimeter eave LED cove.
  */
 function buildCanopyShellGeometries(): {
   topGeo: THREE.BufferGeometry;
@@ -255,7 +416,7 @@ function buildCanopyShellGeometries(): {
     }
   }
 
-  // Extract continuous perimeter loop counter-clockwise around the canopy edge
+  // Continuous perimeter loop counter-clockwise around the canopy eave
   const perimTop: THREE.Vector3[] = [];
   const perimBot: THREE.Vector3[] = [];
   const perimInboardLed: THREE.Vector3[] = [];
@@ -267,58 +428,55 @@ function buildCanopyShellGeometries(): {
     perimTop.push(tp);
     perimBot.push(bp);
 
-    // Pull inward slightly toward center for recessed warm architectural eave LED cove
     const dx = -1 - bp.x;
     const dz = -23.5 - bp.z;
     const len = Math.hypot(dx, dz) || 1;
-    const lx = bp.x + (dx / len) * 0.65;
-    const lz = bp.z + (dz / len) * 0.65;
+    const lx = bp.x + (dx / len) * 0.72;
+    const lz = bp.z + (dz / len) * 0.72;
     perimInboardLed.push(new THREE.Vector3(lx, evaluateCanopyBottomY(lx, lz) - 0.04, lz));
   };
 
-  // South edge (iz = segZ, ix: 0 -> segX)
   for (let ix = 0; ix <= segX; ix++) pushEdge(ix, segZ);
-  // East edge (ix = segX, iz: segZ-1 -> 0)
   for (let iz = segZ - 1; iz >= 0; iz--) pushEdge(segX, iz);
-  // North edge (iz = 0, ix: segX-1 -> 0)
   for (let ix = segX - 1; ix >= 0; ix--) pushEdge(ix, 0);
-  // West edge (ix = 0, iz: 1 -> segZ)
   for (let iz = 1; iz <= segZ; iz++) pushEdge(0, iz);
 
-  // Build sleek knife-edge chamfered anodized aluminum fascia ribbon
+  // Sweeping curved brushed-silver metallic aerodynamic fascia band (matching Photo 4!)
   const fasciaB = createGeoBuilder();
   const nPerim = perimTop.length;
   for (let i = 0; i < nPerim; i++) {
     const tp = perimTop[i];
     const bp = perimBot[i];
-    // Push center knife-edge slightly outward for crisp architectural bevel profile
     const ox = tp.x + 1;
     const oz = tp.z + 23.5;
     const oLen = Math.hypot(ox, oz) || 1;
     const nx = ox / oLen;
     const nz = oz / oLen;
-    const midY = (tp.y + bp.y) * 0.5 + 0.04;
-    const mid = new THREE.Vector3(tp.x + nx * 0.24, midY, tp.z + nz * 0.24);
-    const lip = new THREE.Vector3(tp.x + nx * 0.08, tp.y + 0.07, tp.z + nz * 0.08);
+
+    // Sculpted 5-station aerodynamic curved knife-edge profile (~0.88m vertical fascia sweep)
+    const upperCrown = new THREE.Vector3(tp.x + nx * 0.14, tp.y + 0.18, tp.z + nz * 0.14);
+    const outerUpper = new THREE.Vector3(tp.x + nx * 0.36, tp.y - 0.10, tp.z + nz * 0.36);
+    const outerLower = new THREE.Vector3(tp.x + nx * 0.30, bp.y - 0.14, tp.z + nz * 0.30);
+    const lowerDrip = new THREE.Vector3(bp.x - nx * 0.08, bp.y - 0.04, bp.z - nz * 0.08);
 
     const u = i / (nPerim - 1);
     fasciaB.positions.push(
       tp.x, tp.y, tp.z,
-      lip.x, lip.y, lip.z,
-      mid.x, mid.y, mid.z,
-      bp.x, bp.y, bp.z,
+      upperCrown.x, upperCrown.y, upperCrown.z,
+      outerUpper.x, outerUpper.y, outerUpper.z,
+      outerLower.x, outerLower.y, outerLower.z,
+      lowerDrip.x, lowerDrip.y, lowerDrip.z,
     );
-    fasciaB.uvs.push(u, 0, u, 0.33, u, 0.66, u, 1);
+    fasciaB.uvs.push(u, 0, u, 0.25, u, 0.5, u, 0.78, u, 1);
   }
   for (let i = 0; i < nPerim - 1; i++) {
-    const r0 = i * 4;
-    const r1 = (i + 1) * 4;
-    for (let k = 0; k < 3; k++) {
+    const r0 = i * 5;
+    const r1 = (i + 1) * 5;
+    for (let k = 0; k < 4; k++) {
       fasciaB.indices.push(r0 + k, r0 + k + 1, r1 + k + 1, r0 + k, r1 + k + 1, r1 + k);
     }
   }
 
-  // Build continuous recessed perimeter LED cove ribbon along the soffit eave
   const ledB = createGeoBuilder();
   appendPolylineBeam(ledB, perimInboardLed, 0.14, 0.05);
 
@@ -331,9 +489,9 @@ function buildCanopyShellGeometries(): {
 }
 
 /**
- * Builds all 36 sculpted crescent "smile" clerestory skylights merged cleanly into
+ * Builds all 37 sculpted crescent "smile" clerestory skylights merged cleanly into
  * 4 batched geometries: silver eyebrow cowls, crescent clerestory glazing arcs,
- * dark-bronze vertical mullions/frames, and underside glowing soffit diffusers.
+ * dark-bronze vertical mullions/frames, and underside daylight soffit diffusers.
  */
 function buildSmileSkylightGeometries(): {
   cowlGeo: THREE.BufferGeometry;
@@ -352,7 +510,6 @@ function buildSmileSkylightGeometries(): {
   for (const spec of SMILE_SKYLIGHTS) {
     const cosY = Math.cos(spec.facingYaw);
     const sinY = Math.sin(spec.facingYaw);
-    // Span runs perpendicular to facing direction; forward runs along facing direction
     const dirSpanX = cosY;
     const dirSpanZ = -sinY;
     const dirFwdX = sinY;
@@ -360,17 +517,15 @@ function buildSmileSkylightGeometries(): {
 
     const halfW = spec.width * 0.5;
 
-    // 1. Sculpted silver eyebrow cowl sweeping smoothly from lifted crescent lip back into roof
     const cowlBase = cowlB.positions.length / 3;
     for (let iv = 0; iv <= vSegs; iv++) {
-      const v = iv / vSegs; // 0 = lifted front brow, 1 = merges smoothly into roof
+      const v = iv / vSegs;
       const backDist = -v * spec.depth;
       const vFalloff = Math.pow(1 - v, 1.32);
 
       for (let iu = 0; iu <= uSegs; iu++) {
-        const u = (iu / uSegs) * 2 - 1; // -1..1 across smile span
+        const u = (iu / uSegs) * 2 - 1;
         const spanOffset = u * halfW;
-        // Subtle smile plan curvature so the front lip curves gracefully like a smile
         const planArc = Math.cos(u * Math.PI * 0.5) * 0.36 * (1 - v);
 
         const wx = spec.x + dirSpanX * spanOffset + dirFwdX * (backDist + planArc);
@@ -396,7 +551,6 @@ function buildSmileSkylightGeometries(): {
       }
     }
 
-    // 2. Curved crescent clerestory glazing sheet filling the open smile mouth
     const glassBase = glassB.positions.length / 3;
     const browPts: THREE.Vector3[] = [];
     const sillPts: THREE.Vector3[] = [];
@@ -422,7 +576,6 @@ function buildSmileSkylightGeometries(): {
       browPts.push(new THREE.Vector3(wx, topY + 0.02, wz));
       sillPts.push(new THREE.Vector3(wx, roofY + 0.02, wz));
 
-      // Underside timber soffit daylight crescent well
       const sx1 = spec.x + dirSpanX * (spanOffset * 0.88) + dirFwdX * (planArc * 0.5);
       const sz1 = spec.z + dirSpanZ * (spanOffset * 0.88) + dirFwdZ * (planArc * 0.5);
       const wellDepth = 0.25 + smileProfile * 1.15;
@@ -440,7 +593,6 @@ function buildSmileSkylightGeometries(): {
       glassB.indices.push(a0, b0, b1, a0, b1, a1);
     }
 
-    // 3. Dark bronze brow arch trim, sill flashing, and 5 vertical window mullions
     appendPolylineBeam(mullionB, browPts, 0.11, 0.11);
     appendPolylineBeam(mullionB, sillPts, 0.12, 0.09);
 
@@ -451,7 +603,6 @@ function buildSmileSkylightGeometries(): {
       }
     }
 
-    // 4. Underside soffit glowing crescent diffuser strip (visible from plaza & interiors)
     const sgBase = soffitGlowB.positions.length / 3;
     for (let iu = 0; iu <= uSegs; iu++) {
       const pa = soffitArchA[iu];
@@ -466,7 +617,6 @@ function buildSmileSkylightGeometries(): {
       const a1 = a0 + 1;
       const b0 = sgBase + (iu + 1) * 2;
       const b1 = b0 + 1;
-      // Face downward toward ground
       soffitGlowB.indices.push(a0, a1, b1, a0, b1, b0);
     }
   }
@@ -480,76 +630,152 @@ function buildSmileSkylightGeometries(): {
 }
 
 /**
- * Builds the sweeping curved structural steel diagrid & arch ribs hugging the underside
- * of the mass-timber canopy soffit.
+ * Generates the exposed WHITE 3D structural steel space-frame truss grid (upper chord purlins,
+ * staggered lower chord tubular grid, diagonal tetrahedral web chords, and spherical truss nodes)
+ * hugging the bright off-white acoustic canopy underside — matching Photos 4, 8, 9, and 10!
  */
-function buildUndersideDiagridGeometry(): THREE.BufferGeometry {
-  const b = createGeoBuilder();
+function buildWhiteSpaceFrameData(): {
+  tubes: TubeSegment[];
+  nodes: THREE.Vector3[];
+} {
+  const tubes: TubeSegment[] = [];
+  const nodes: THREE.Vector3[] = [];
 
-  // Primary North-South curved structural steel arch ribs
-  const ribXs = [-50, -35, -21, -6, 8, 22, 35, 48];
-  for (const x of ribXs) {
-    const pts: THREE.Vector3[] = [];
-    for (let z = -58; z <= 12.2; z += 2.2) {
-      if (evaluateCanopyRho(x, z) <= 0.965) {
-        pts.push(new THREE.Vector3(x, evaluateCanopyBottomY(x, z) - 0.16, z));
+  const minX = -59.0;
+  const maxX = 57.0;
+  const minZ = -56.0;
+  const maxZ = 11.4;
+  const stepX = 4.64; // 25 cols
+  const stepZ = 4.49; // 15 rows
+
+  const nx = Math.round((maxX - minX) / stepX);
+  const nz = Math.round((maxZ - minZ) / stepZ);
+
+  const topNodes: Array<THREE.Vector3 | null> = new Array((nx + 1) * (nz + 1)).fill(null);
+  const botNodes: Array<THREE.Vector3 | null> = new Array(nx * nz).fill(null);
+
+  const topIdx = (ix: number, iz: number) => iz * (nx + 1) + ix;
+  const botIdx = (ix: number, iz: number) => iz * nx + ix;
+
+  // 1. Evaluate upper chord nodes hugging the off-white acoustic decking
+  for (let iz = 0; iz <= nz; iz++) {
+    const z = minZ + (iz / nz) * (maxZ - minZ);
+    for (let ix = 0; ix <= nx; ix++) {
+      const x = minX + (ix / nx) * (maxX - minX);
+      const rho = evaluateCanopyRho(x, z);
+      if (rho <= 0.968) {
+        topNodes[topIdx(ix, iz)] = new THREE.Vector3(x, evaluateCanopyBottomY(x, z) - 0.09, z);
       }
     }
-    appendPolylineBeam(b, pts, 0.28, 0.34);
   }
 
-  // Primary East-West curved structural steel purlin arches
-  const ribZs = [10.5, -1.5, -14, -26, -38, -50];
-  for (const z of ribZs) {
+  // 2. Evaluate staggered lower chord nodes (space-frame depth ~0.95m tapering to ~0.34m at eave)
+  for (let iz = 0; iz < nz; iz++) {
+    const z = minZ + ((iz + 0.5) / nz) * (maxZ - minZ);
+    for (let ix = 0; ix < nx; ix++) {
+      const x = minX + ((ix + 0.5) / nx) * (maxX - minX);
+      const rho = evaluateCanopyRho(x, z);
+      if (rho <= 0.948) {
+        const edgeFade = Math.max(0, Math.min(1, (rho - 0.72) / 0.24));
+        const depth = 0.94 * (1 - edgeFade) + 0.34 * edgeFade;
+        const p = new THREE.Vector3(x, evaluateCanopyBottomY(x, z) - depth, z);
+        botNodes[botIdx(ix, iz)] = p;
+        nodes.push(p);
+      }
+    }
+  }
+
+  // 3. Upper chord tubular purlins (X & Z runs)
+  for (let iz = 0; iz <= nz; iz++) {
+    for (let ix = 0; ix <= nx; ix++) {
+      const a = topNodes[topIdx(ix, iz)];
+      if (!a) continue;
+      if (ix < nx) {
+        const bx = topNodes[topIdx(ix + 1, iz)];
+        if (bx) tubes.push({ start: a, end: bx, radius: 0.058 });
+      }
+      if (iz < nz) {
+        const bz = topNodes[topIdx(ix, iz + 1)];
+        if (bz) tubes.push({ start: a, end: bz, radius: 0.058 });
+      }
+    }
+  }
+
+  // 4. Lower chord grid + 4 diagonal web struts per pyramid cell
+  for (let iz = 0; iz < nz; iz++) {
+    for (let ix = 0; ix < nx; ix++) {
+      const bNode = botNodes[botIdx(ix, iz)];
+      if (!bNode) continue;
+
+      if (ix + 1 < nx) {
+        const bRight = botNodes[botIdx(ix + 1, iz)];
+        if (bRight) tubes.push({ start: bNode, end: bRight, radius: 0.052 });
+      }
+      if (iz + 1 < nz) {
+        const bFwd = botNodes[botIdx(ix, iz + 1)];
+        if (bFwd) tubes.push({ start: bNode, end: bFwd, radius: 0.052 });
+      }
+
+      // 4 diagonal web struts connecting this lower chord node to its 4 surrounding top chord nodes
+      const corners: Array<THREE.Vector3 | null> = [
+        topNodes[topIdx(ix, iz)],
+        topNodes[topIdx(ix + 1, iz)],
+        topNodes[topIdx(ix, iz + 1)],
+        topNodes[topIdx(ix + 1, iz + 1)],
+      ];
+      for (const topCorner of corners) {
+        if (topCorner) {
+          tubes.push({ start: bNode, end: topCorner, radius: 0.038 });
+        }
+      }
+    }
+  }
+
+  return { tubes, nodes };
+}
+
+/**
+ * Builds primary sweeping curved white structural steel arch girders lining the major
+ * column bays under the white space-frame soffit (1 single batched draw call).
+ */
+function buildUndersideMainGirders(): THREE.BufferGeometry {
+  const b = createGeoBuilder();
+
+  // Primary North-South curved white steel structural girders aligned to mast lines
+  const ribXs = [-53.4, -36, -21, -6, 8, 22, 36, 48];
+  for (const x of ribXs) {
     const pts: THREE.Vector3[] = [];
-    for (let x = -59; x <= 57; x += 2.6) {
-      if (evaluateCanopyRho(x, z) <= 0.965) {
-        pts.push(new THREE.Vector3(x, evaluateCanopyBottomY(x, z) - 0.14, z));
+    for (let z = -57; z <= 11.8; z += 2.2) {
+      if (evaluateCanopyRho(x, z) <= 0.962) {
+        pts.push(new THREE.Vector3(x, evaluateCanopyBottomY(x, z) - 0.22, z));
       }
     }
     appendPolylineBeam(b, pts, 0.24, 0.30);
   }
 
-  // Diagonal architectural diagrid ribs across the dramatic overhanging south & central vault
-  const diagStarts: Array<[number, number, number, number]> = [
-    [-50, 10.5, -21, -14],
-    [-21, 10.5, -50, -14],
-    [-21, 10.5, 8, -14],
-    [8, 10.5, -21, -14],
-    [8, 10.5, 35, -14],
-    [35, 10.5, 8, -14],
-    [22, 10.5, 48, -14],
-    [-35, -14, -6, -38],
-    [-6, -14, -35, -38],
-    [-6, -14, 22, -38],
-    [22, -14, -6, -38],
-    [22, -14, 48, -38],
-  ];
-
-  for (const [x0, z0, x1, z1] of diagStarts) {
-    const steps = 14;
+  // Primary East-West curved white steel transfer beams (especially visible across South overhang)
+  const ribZs = [10.6, 4.0, -5.5, -14.0, -26.0, -38.0, -50.0];
+  for (const z of ribZs) {
     const pts: THREE.Vector3[] = [];
-    for (let i = 0; i <= steps; i++) {
-      const f = i / steps;
-      const x = x0 + (x1 - x0) * f;
-      const z = z0 + (z1 - z0) * f;
-      if (evaluateCanopyRho(x, z) <= 0.96) {
-        pts.push(new THREE.Vector3(x, evaluateCanopyBottomY(x, z) - 0.13, z));
+    for (let x = -59; x <= 57; x += 2.6) {
+      if (evaluateCanopyRho(x, z) <= 0.962) {
+        pts.push(new THREE.Vector3(x, evaluateCanopyBottomY(x, z) - 0.20, z));
       }
     }
-    appendPolylineBeam(b, pts, 0.18, 0.22);
+    appendPolylineBeam(b, pts, 0.22, 0.28);
   }
 
   return finalizeBuilder(b, true);
 }
 
 /**
- * Builds the entire BIG + Heatherwick Gradient Canopy roof assembly:
- * - Doubly-curved upper BIPV shell + ~2,200 instanced 3D silver dragonscale shingles
- * - Sculpted warm FSC mass-timber underside soffit + anodized aluminum knife-edge fascia
- * - 36 sculpted crescent "smile" clerestory skylights with glowing dusk response
- * - Curved structural steel diagrid ribs + tapered steel perimeter masts & cruciform capitals
- * - Recessed overhang soffit downlights + warm dynamic evening uplight washes
+ * Builds the entire BIG + Heatherwick Gradient Canopy roof assembly (v3 Photo-Accurate):
+ * - Doubly-curved silver metallic dragonscale BIPV upper skin + ~2,200 instanced 3D shingles
+ * - 37 sculpted crescent "smile" clerestory skylights
+ * - Bright off-white corrugated acoustic canopy decking soffit + exposed WHITE 3D space-frame truss grid
+ * - Sweeping curved brushed-silver metallic aerodynamic knife-edge fascia
+ * - Dramatic angled V-shaped WHITE structural steel perimeter columns anchored cleanly to terrace/ground
+ * - Recessed overhang soffit downlights + smooth 5-mode TimeOfDay atmospheric lighting
  */
 export function buildDragonscaleCanopy(ctx: SceneModuleContext): DragonscaleCanopyResult {
   const group = new THREE.Group();
@@ -557,7 +783,7 @@ export function buildDragonscaleCanopy(ctx: SceneModuleContext): DragonscaleCano
   const disposables: Array<{ dispose: () => void }> = [];
   const colliders: Collider[] = [];
 
-  // 1. Textures (clone cached PBR textures so custom UV repeats don't mutate shared textures)
+  // 1. Textures
   const roofTexSrc = ctx.textures.getDragonscaleRoof();
   const roofMap = roofTexSrc.map.clone();
   const roofRough = roofTexSrc.roughnessMap.clone();
@@ -570,54 +796,58 @@ export function buildDragonscaleCanopy(ctx: SceneModuleContext): DragonscaleCano
 
   const timberTexSrc = ctx.textures.getMassTimberSlats();
   const timberMap = timberTexSrc.map.clone();
-  const timberRough = timberTexSrc.roughnessMap.clone();
-  const timberBump = timberTexSrc.bumpMap.clone();
-  for (const t of [timberMap, timberRough, timberBump]) {
-    t.repeat.set(24, 15);
-    t.needsUpdate = true;
-    disposables.push(t);
-  }
+  timberMap.repeat.set(4, 4);
+  timberMap.needsUpdate = true;
+  disposables.push(timberMap);
 
-  // 2. Canopy upper skin, timber soffit, knife-edge fascia, and eave LED cove
+  const acousticDeckTex = createAcousticDeckTextures();
+  disposables.push(acousticDeckTex.map, acousticDeckTex.roughnessMap, acousticDeckTex.bumpMap);
+
+  // 2. Canopy upper BIPV skin, bright off-white acoustic soffit, brushed-silver fascia & eave LED
   const { topGeo, bottomGeo, fasciaGeo, eaveLedGeo } = buildCanopyShellGeometries();
   disposables.push(topGeo, bottomGeo, fasciaGeo, eaveLedGeo);
 
   const upperSkinMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#c9d4e0'),
+    color: new THREE.Color('#ccd6e2'),
     map: roofMap,
     roughnessMap: roofRough,
     bumpMap: roofBump,
     bumpScale: 0.08,
-    metalness: 0.74,
-    roughness: 0.28,
+    metalness: 0.76,
+    roughness: 0.27,
     envMapIntensity: 1.55,
   });
-  const soffitTimberMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#e8c398'),
-    map: timberMap,
-    roughnessMap: timberRough,
-    bumpMap: timberBump,
-    bumpScale: 0.055,
-    metalness: 0.05,
-    roughness: 0.68,
-    emissive: new THREE.Color('#ff9d44'),
-    emissiveIntensity: 0.0,
-    envMapIntensity: 0.75,
+
+  // Bright off-white corrugated acoustic canopy decking (Photos 4, 8, 9, 10)
+  const soffitWhiteDeckMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#eef0f3'),
+    map: acousticDeckTex.map,
+    roughnessMap: acousticDeckTex.roughnessMap,
+    bumpMap: acousticDeckTex.bumpMap,
+    bumpScale: 0.06,
+    metalness: 0.08,
+    roughness: 0.62,
+    emissive: new THREE.Color('#e6edf5'),
+    emissiveIntensity: 0.14,
+    envMapIntensity: 0.92,
   });
+
+  // Sweeping brushed-silver metallic aerodynamic knife-edge fascia (Photo 4)
   const fasciaMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#cfd5dc'),
-    metalness: 0.84,
-    roughness: 0.24,
-    envMapIntensity: 1.4,
+    color: new THREE.Color('#ccd1d7'),
+    metalness: 0.86,
+    roughness: 0.23,
+    envMapIntensity: 1.55,
   });
+
   const eaveLedMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#fff1d6'),
-    emissive: new THREE.Color('#ffbd6b'),
+    color: new THREE.Color('#fff5e4'),
+    emissive: new THREE.Color('#ffc47a'),
     emissiveIntensity: 0.1,
     roughness: 0.3,
     metalness: 0.1,
   });
-  disposables.push(upperSkinMat, soffitTimberMat, fasciaMat, eaveLedMat);
+  disposables.push(upperSkinMat, soffitWhiteDeckMat, fasciaMat, eaveLedMat);
 
   const upperSkinMesh = new THREE.Mesh(topGeo, upperSkinMat);
   upperSkinMesh.name = 'canopy-bipv-skin';
@@ -625,13 +855,13 @@ export function buildDragonscaleCanopy(ctx: SceneModuleContext): DragonscaleCano
   upperSkinMesh.receiveShadow = true;
   group.add(upperSkinMesh);
 
-  const soffitMesh = new THREE.Mesh(bottomGeo, soffitTimberMat);
-  soffitMesh.name = 'canopy-timber-soffit';
+  const soffitMesh = new THREE.Mesh(bottomGeo, soffitWhiteDeckMat);
+  soffitMesh.name = 'canopy-white-acoustic-soffit';
   soffitMesh.receiveShadow = true;
   group.add(soffitMesh);
 
   const fasciaMesh = new THREE.Mesh(fasciaGeo, fasciaMat);
-  fasciaMesh.name = 'canopy-fascia';
+  fasciaMesh.name = 'canopy-silver-fascia';
   fasciaMesh.castShadow = true;
   fasciaMesh.receiveShadow = true;
   group.add(fasciaMesh);
@@ -671,7 +901,7 @@ export function buildDragonscaleCanopy(ctx: SceneModuleContext): DragonscaleCano
 
   const tileInstanced = new THREE.InstancedMesh(tileGeo, dragonscaleMat, tilePlacements.length);
   tileInstanced.name = 'dragonscale-solar-tiles';
-  tileInstanced.castShadow = false; // Upper skin already casts crisp canopy shadow
+  tileInstanced.castShadow = false;
   tileInstanced.receiveShadow = true;
 
   const dummyMat = new THREE.Matrix4();
@@ -687,11 +917,9 @@ export function buildDragonscaleCanopy(ctx: SceneModuleContext): DragonscaleCano
   for (let i = 0; i < tilePlacements.length; i++) {
     const p = tilePlacements[i];
     const { y } = evaluateCanopyFrame(p.x, p.z, nVec, txVec, tzVec);
-    // Re-orthogonalize tangent basis so instanced matrix has zero shear
     orthoZ.crossVectors(txVec, nVec).normalize();
 
     rotMat.makeBasis(txVec, nVec, orthoZ);
-    // Shingle louver tilt: slightly lifts lower edge outward so sun catches overlapping dragonscale facets
     const slopeSign = p.z > -23.5 ? 0.125 : -0.125;
     pitchMat.makeRotationX(slopeSign);
     rotMat.multiply(pitchMat);
@@ -701,7 +929,6 @@ export function buildDragonscaleCanopy(ctx: SceneModuleContext): DragonscaleCano
     dummyMat.setPosition(posVec);
     tileInstanced.setMatrixAt(i, dummyMat);
 
-    // Subtle prismatic silver-titanium-slate metallic variation mimicking real BIPV cells
     const hash = Math.sin(p.row * 12.9898 + p.col * 78.233) * 43758.5453;
     const frac = hash - Math.floor(hash);
     const lightness = 0.72 + frac * 0.14;
@@ -713,7 +940,7 @@ export function buildDragonscaleCanopy(ctx: SceneModuleContext): DragonscaleCano
   if (tileInstanced.instanceColor) tileInstanced.instanceColor.needsUpdate = true;
   group.add(tileInstanced);
 
-  // 4. 36 Sculpted Clerestory "Smile" Skylights
+  // 4. 37 Sculpted Clerestory "Smile" Skylights
   const { cowlGeo, glassGeo, mullionGeo, soffitGlowGeo } = buildSmileSkylightGeometries();
   disposables.push(cowlGeo, glassGeo, mullionGeo, soffitGlowGeo);
 
@@ -743,9 +970,9 @@ export function buildDragonscaleCanopy(ctx: SceneModuleContext): DragonscaleCano
     roughness: 0.34,
   });
   const soffitSkylightMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#eef5fb'),
-    emissive: new THREE.Color('#ffe0ad'),
-    emissiveIntensity: 0.38,
+    color: new THREE.Color('#f4f8fc'),
+    emissive: new THREE.Color('#dceeff'),
+    emissiveIntensity: 0.36,
     roughness: 0.25,
     metalness: 0.05,
     side: THREE.DoubleSide,
@@ -770,42 +997,105 @@ export function buildDragonscaleCanopy(ctx: SceneModuleContext): DragonscaleCano
   soffitGlowMesh.name = 'smile-skylight-soffit-wells';
   group.add(soffitGlowMesh);
 
-  // 5. Sweeping Curved Structural Steel Diagrid Ribs under the Timber Soffit
-  const diagridGeo = buildUndersideDiagridGeometry();
-  const steelMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#d6d3cb'),
-    metalness: 0.68,
-    roughness: 0.32,
-    envMapIntensity: 1.15,
+  // 5. Exposed WHITE Structural Steel Space-Frame Truss Grid & Primary White Girders
+  //    (Photos 4, 8, 9, 10 — rendered in just 3 draw calls total!)
+  const whiteSteelMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#f1f3f6'),
+    metalness: 0.24,
+    roughness: 0.38,
+    emissive: new THREE.Color('#e8edf5'),
+    emissiveIntensity: 0.08,
+    envMapIntensity: 1.0,
   });
-  disposables.push(diagridGeo, steelMat);
-
-  const diagridMesh = new THREE.Mesh(diagridGeo, steelMat);
-  diagridMesh.name = 'canopy-steel-diagrid';
-  diagridMesh.receiveShadow = true;
-  group.add(diagridMesh);
-
-  // 6. Tapered Steel Canopy Masts, Cruciform Spider Capitals & Interior Columns
+  const whiteColumnSteelMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#f2f4f7'),
+    metalness: 0.22,
+    roughness: 0.34,
+    envMapIntensity: 1.05,
+  });
+  const concretePedestalMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#cfd3d7'),
+    roughness: 0.82,
+    metalness: 0.04,
+  });
   const darkBronzeMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#2e2b27'),
-    metalness: 0.78,
-    roughness: 0.32,
+    color: new THREE.Color('#2d2e30'),
+    metalness: 0.76,
+    roughness: 0.34,
   });
   const oakColumnMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#c89c6a'),
+    color: new THREE.Color('#d0a878'),
     map: timberMap,
-    roughness: 0.64,
+    roughness: 0.62,
     metalness: 0.04,
   });
   const mastUplightMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#fff4df'),
-    emissive: new THREE.Color('#ffb860'),
-    emissiveIntensity: 0.12,
+    color: new THREE.Color('#fff5e4'),
+    emissive: new THREE.Color('#ffbe6a'),
+    emissiveIntensity: 0.1,
     roughness: 0.2,
   });
-  disposables.push(darkBronzeMat, oakColumnMat, mastUplightMat);
+  disposables.push(
+    whiteSteelMat,
+    whiteColumnSteelMat,
+    concretePedestalMat,
+    darkBronzeMat,
+    oakColumnMat,
+    mastUplightMat,
+  );
 
-  // Extra north perimeter masts (outside NORTH_OFFICE_WING minZ = -54) for full 360° structural realism
+  // 5A. Primary sweeping white steel girders
+  const mainGirdersGeo = buildUndersideMainGirders();
+  disposables.push(mainGirdersGeo);
+  const mainGirdersMesh = new THREE.Mesh(mainGirdersGeo, whiteSteelMat);
+  mainGirdersMesh.name = 'canopy-white-main-girders';
+  mainGirdersMesh.receiveShadow = true;
+  group.add(mainGirdersMesh);
+
+  // 5B. Instanced white space-frame tubular chords & diagonal web struts (1 draw call)
+  const { tubes, nodes } = buildWhiteSpaceFrameData();
+  const unitTubeGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
+  const nodeSphereGeo = new THREE.IcosahedronGeometry(0.11, 0);
+  disposables.push(unitTubeGeo, nodeSphereGeo);
+
+  const spaceFrameTubes = new THREE.InstancedMesh(unitTubeGeo, whiteSteelMat, Math.max(1, tubes.length));
+  spaceFrameTubes.name = 'canopy-white-space-frame-trusses';
+  spaceFrameTubes.castShadow = false;
+  spaceFrameTubes.receiveShadow = false;
+
+  const yUp = new THREE.Vector3(0, 1, 0);
+  const dirVec = new THREE.Vector3();
+  const midVec = new THREE.Vector3();
+  const sclVec = new THREE.Vector3();
+  const qRot = new THREE.Quaternion();
+  const mInst = new THREE.Matrix4();
+
+  for (let i = 0; i < tubes.length; i++) {
+    const seg = tubes[i];
+    dirVec.subVectors(seg.end, seg.start);
+    const len = dirVec.length();
+    if (len < 1e-4) continue;
+    midVec.addVectors(seg.start, seg.end).multiplyScalar(0.5);
+    dirVec.divideScalar(len);
+    qRot.setFromUnitVectors(yUp, dirVec);
+    sclVec.set(seg.radius, len, seg.radius);
+    mInst.compose(midVec, qRot, sclVec);
+    spaceFrameTubes.setMatrixAt(i, mInst);
+  }
+  spaceFrameTubes.instanceMatrix.needsUpdate = true;
+  group.add(spaceFrameTubes);
+
+  const spaceFrameNodes = new THREE.InstancedMesh(nodeSphereGeo, whiteSteelMat, Math.max(1, nodes.length));
+  spaceFrameNodes.name = 'canopy-white-space-frame-nodes';
+  for (let i = 0; i < nodes.length; i++) {
+    mInst.makeTranslation(nodes[i].x, nodes[i].y, nodes[i].z);
+    spaceFrameNodes.setMatrixAt(i, mInst);
+  }
+  spaceFrameNodes.instanceMatrix.needsUpdate = true;
+  group.add(spaceFrameNodes);
+
+  // 6. Dramatic Angled V-Shaped WHITE Structural Steel Perimeter Columns (Photos 9 & 10!)
+  //    + Interior Concourse Columns (anchored cleanly to TERRACE_Y / ground level!)
   const northExtraMasts = [
     { id: 'mast-n1', x: -44, z: -56, radius: 0.52 },
     { id: 'mast-n2', x: -15, z: -56, radius: 0.52 },
@@ -820,7 +1110,7 @@ export function buildDragonscaleCanopy(ctx: SceneModuleContext): DragonscaleCano
       z: nm.z,
       radius: nm.radius,
       minY: 0,
-      maxY: 14,
+      maxY: 16,
       tag: 'structural-column',
     });
   }
@@ -831,158 +1121,179 @@ export function buildDragonscaleCanopy(ctx: SceneModuleContext): DragonscaleCano
   ];
   const interiorCols = STRUCTURAL_COLUMNS.filter((c) => c.id.startsWith('col-'));
 
-  const strutsBuilder = createGeoBuilder();
-  const basePlinthGeo = new THREE.CylinderGeometry(0.42, 0.50, 0.55, 20);
-  const collarRingGeo = new THREE.TorusGeometry(0.41, 0.045, 10, 24);
+  const vStrutsBuilder = createGeoBuilder();
+  const baseConcreteGeo = new THREE.CylinderGeometry(0.47, 0.54, 0.44, 20);
+  const pinCollarGeo = new THREE.CylinderGeometry(0.42, 0.46, 0.48, 20);
+  const collarRingGeo = new THREE.TorusGeometry(0.45, 0.045, 10, 24);
   collarRingGeo.rotateX(Math.PI * 0.5);
-  const capHubGeo = new THREE.CylinderGeometry(0.48, 0.34, 0.65, 20);
-  disposables.push(basePlinthGeo, collarRingGeo, capHubGeo);
+  disposables.push(baseConcreteGeo, pinCollarGeo, collarRingGeo);
 
   const mastGroup = new THREE.Group();
-  mastGroup.name = 'structural-canopy-masts';
+  mastGroup.name = 'structural-white-v-columns';
 
-  for (const m of allPerimeterMasts) {
-    const canopyY = evaluateCanopyBottomY(m.x, m.z);
-    const hubY = Math.max(8.5, canopyY - 3.4);
+  const baseConcreteInst = new THREE.InstancedMesh(
+    baseConcreteGeo,
+    concretePedestalMat,
+    allPerimeterMasts.length,
+  );
+  baseConcreteInst.name = 'v-column-concrete-bases';
+  baseConcreteInst.castShadow = true;
+  baseConcreteInst.receiveShadow = true;
 
-    // Base plinth
-    const plinth = new THREE.Mesh(basePlinthGeo, darkBronzeMat);
-    plinth.position.set(m.x, 0.275, m.z);
-    plinth.castShadow = true;
-    plinth.receiveShadow = true;
-    mastGroup.add(plinth);
+  const pinCollarInst = new THREE.InstancedMesh(
+    pinCollarGeo,
+    whiteColumnSteelMat,
+    allPerimeterMasts.length,
+  );
+  pinCollarInst.name = 'v-column-steel-collars';
+  pinCollarInst.castShadow = true;
+  pinCollarInst.receiveShadow = true;
 
-    // Tapered sculptural steel mast (slightly bowed architectural entasis profile)
-    const lathePts = [
-      new THREE.Vector2(0.40, 0.5),
-      new THREE.Vector2(0.44, hubY * 0.35),
-      new THREE.Vector2(0.39, hubY * 0.72),
-      new THREE.Vector2(0.32, hubY),
-    ];
-    const shaftGeo = new THREE.LatheGeometry(lathePts, 20);
-    disposables.push(shaftGeo);
-    const shaft = new THREE.Mesh(shaftGeo, steelMat);
-    shaft.position.set(m.x, 0, m.z);
-    shaft.castShadow = true;
-    shaft.receiveShadow = true;
-    mastGroup.add(shaft);
+  const uplightRingInst = new THREE.InstancedMesh(
+    collarRingGeo,
+    mastUplightMat,
+    allPerimeterMasts.length,
+  );
+  uplightRingInst.name = 'v-column-uplight-rings';
 
-    // Capital collar hub
-    const hub = new THREE.Mesh(capHubGeo, darkBronzeMat);
-    hub.position.set(m.x, hubY, m.z);
-    mastGroup.add(hub);
+  const clampInsideCanopy = (tx: number, tz: number, maxRho = 0.945): [number, number] => {
+    const r = evaluateCanopyRho(tx, tz);
+    if (r <= maxRho) return [tx, tz];
+    const pull = maxRho / r;
+    return [-1 + (tx + 1) * pull, -23.5 + (tz + 23.5) * pull];
+  };
 
-    // Warm architectural ring uplights at pedestrian scale & capital hub
-    const uplightLow = new THREE.Mesh(collarRingGeo, mastUplightMat);
-    uplightLow.position.set(m.x, 3.2, m.z);
-    mastGroup.add(uplightLow);
+  allPerimeterMasts.forEach((m, idx) => {
+    const baseY = getGroundHeight(m.x, m.z);
 
-    const uplightHigh = new THREE.Mesh(collarRingGeo, mastUplightMat);
-    uplightHigh.position.set(m.x, hubY + 0.34, m.z);
-    uplightHigh.scale.setScalar(1.16);
-    mastGroup.add(uplightHigh);
+    // Sculpted circular concrete curb base + heavy white steel pin collar (Photo 10 left!)
+    mInst.makeTranslation(m.x, baseY + 0.22, m.z);
+    baseConcreteInst.setMatrixAt(idx, mInst);
 
-    // 4 sculptural cruciform diagonal tree struts flaring cleanly into canopy soffit
-    // Pull any perimeter-side arm tip gently inboard so 100% of struts land cleanly inside the fascia
-    const hubCenter = new THREE.Vector3(m.x, hubY + 0.15, m.z);
-    const armDirs: Array<[number, number]> = [
-      [2.1, 2.1],
-      [-2.1, 2.1],
-      [2.1, -2.1],
-      [-2.1, -2.1],
-    ];
-    for (const [dx, dz] of armDirs) {
-      let tx = m.x + dx;
-      let tz = m.z + dz;
-      const armRho = evaluateCanopyRho(tx, tz);
-      if (armRho > 0.945) {
-        const pull = 0.945 / armRho;
-        tx = -1 + (tx + 1) * pull;
-        tz = -23.5 + (tz + 23.5) * pull;
-      }
-      const targetY = evaluateCanopyBottomY(tx, tz) - 0.08;
-      appendStrutBetween(
-        strutsBuilder,
-        hubCenter,
-        new THREE.Vector3(tx, targetY, tz),
-        0.19,
-        0.19,
-      );
+    mInst.makeTranslation(m.x, baseY + 0.64, m.z);
+    pinCollarInst.setMatrixAt(idx, mInst);
+
+    mInst.makeTranslation(m.x, baseY + 0.90, m.z);
+    uplightRingInst.setMatrixAt(idx, mInst);
+
+    const pinOrigin = new THREE.Vector3(m.x, baseY + 0.68, m.z);
+
+    // Determine perimeter edge tangent & inward direction so V-legs splay parallel to the eave
+    const isEastWestSide = m.id.startsWith('mast-w') || m.id.startsWith('mast-e');
+    const isSouth = m.id.startsWith('mast-s');
+    const isWest = m.id.startsWith('mast-w');
+
+    const splaySpan = 3.15;
+    const inwardPull = 1.25;
+    const backBracePull = 3.2;
+
+    let arm1Raw: [number, number];
+    let arm2Raw: [number, number];
+    let braceRaw: [number, number];
+
+    if (!isEastWestSide) {
+      const inZ = isSouth ? -1 : 1;
+      arm1Raw = [m.x - splaySpan, m.z + inZ * inwardPull];
+      arm2Raw = [m.x + splaySpan, m.z + inZ * inwardPull];
+      braceRaw = [m.x, m.z + inZ * backBracePull];
+    } else {
+      const inX = isWest ? 1 : -1;
+      arm1Raw = [m.x + inX * inwardPull, m.z - splaySpan];
+      arm2Raw = [m.x + inX * inwardPull, m.z + splaySpan];
+      braceRaw = [m.x + inX * backBracePull, m.z];
     }
-  }
 
-  // Interior concourse sculptural fluted oak-and-steel columns (col-i1..i3)
-  const intBaseGeo = new THREE.CylinderGeometry(0.34, 0.35, 0.22, 20);
-  const intOakGeo = new THREE.CylinderGeometry(0.33, 0.33, CONCOURSE_CEILING_Y - 0.24, 24);
+    const [a1x, a1z] = clampInsideCanopy(arm1Raw[0], arm1Raw[1]);
+    const [a2x, a2z] = clampInsideCanopy(arm2Raw[0], arm2Raw[1]);
+    const [bx, bz] = clampInsideCanopy(braceRaw[0], braceRaw[1], 0.92);
+
+    const top1 = new THREE.Vector3(a1x, evaluateCanopyBottomY(a1x, a1z) - 0.14, a1z);
+    const top2 = new THREE.Vector3(a2x, evaluateCanopyBottomY(a2x, a2z) - 0.14, a2z);
+    const topBrace = new THREE.Vector3(bx, evaluateCanopyBottomY(bx, bz) - 0.16, bz);
+
+    // Twin dramatic angled V-shaped white structural steel column legs (Photos 9 & 10!)
+    appendTaperedTube(vStrutsBuilder, pinOrigin, top1, 0.25, 0.19, 12);
+    appendTaperedTube(vStrutsBuilder, pinOrigin, top2, 0.25, 0.19, 12);
+
+    // Third slender inboard raking diagonal strut tying the V-column into the space-frame (Photo 9)
+    appendTaperedTube(vStrutsBuilder, pinOrigin, topBrace, 0.17, 0.14, 10);
+
+    // Upper white tubular tie-bars bracing the V-fork ~2.6m below the canopy soffit
+    const tie1 = new THREE.Vector3().lerpVectors(pinOrigin, top1, 0.78);
+    const tie2 = new THREE.Vector3().lerpVectors(pinOrigin, top2, 0.78);
+    const tieB = new THREE.Vector3().lerpVectors(pinOrigin, topBrace, 0.78);
+    appendTaperedTube(vStrutsBuilder, tie1, tie2, 0.085, 0.085, 8);
+    appendTaperedTube(vStrutsBuilder, tie1, tieB, 0.075, 0.075, 8);
+    appendTaperedTube(vStrutsBuilder, tie2, tieB, 0.075, 0.075, 8);
+  });
+
+  baseConcreteInst.instanceMatrix.needsUpdate = true;
+  pinCollarInst.instanceMatrix.needsUpdate = true;
+  uplightRingInst.instanceMatrix.needsUpdate = true;
+  mastGroup.add(baseConcreteInst, pinCollarInst, uplightRingInst);
+
+  // Interior structural columns along Z = -14 (anchored cleanly at INTERIOR_FLOOR_Y = 0.98)
+  const intHeight = CONCOURSE_CEILING_Y - INTERIOR_FLOOR_Y - 0.22;
+  const intBaseGeo = new THREE.CylinderGeometry(0.34, 0.35, 0.22, 16);
+  const intOakGeo = new THREE.CylinderGeometry(0.32, 0.32, intHeight, 20);
   disposables.push(intBaseGeo, intOakGeo);
 
   for (const col of interiorCols) {
     const base = new THREE.Mesh(intBaseGeo, darkBronzeMat);
-    base.position.set(col.x, 0.13, col.z);
+    base.position.set(col.x, INTERIOR_FLOOR_Y + 0.11, col.z);
     mastGroup.add(base);
 
     const oakWrap = new THREE.Mesh(intOakGeo, oakColumnMat);
-    oakWrap.position.set(col.x, 0.22 + (CONCOURSE_CEILING_Y - 0.24) * 0.5, col.z);
+    oakWrap.position.set(col.x, INTERIOR_FLOOR_Y + 0.22 + intHeight * 0.5, col.z);
     oakWrap.castShadow = true;
     oakWrap.receiveShadow = true;
     mastGroup.add(oakWrap);
 
-    // Upper steel structural mast extending from concourse roof slab up to canopy soffit
+    // Upper white structural steel mast & 4-way diagonal braces from Concourse roof to canopy soffit
     const topY = evaluateCanopyBottomY(col.x, col.z);
-    const extH = Math.max(1.0, topY - CONCOURSE_CEILING_Y);
-    const extGeo = new THREE.CylinderGeometry(0.28, 0.32, extH, 16);
-    disposables.push(extGeo);
-    const extMesh = new THREE.Mesh(extGeo, steelMat);
-    extMesh.position.set(col.x, CONCOURSE_CEILING_Y + extH * 0.5, col.z);
-    mastGroup.add(extMesh);
+    const extStart = new THREE.Vector3(col.x, CONCOURSE_CEILING_Y, col.z);
+    const extHub = new THREE.Vector3(col.x, Math.max(CONCOURSE_CEILING_Y + 1.0, topY - 2.6), col.z);
+    appendTaperedTube(vStrutsBuilder, extStart, extHub, 0.26, 0.23, 10);
 
-    // Subtle 4-way interior steel struts bracing the high canopy
-    const intHub = new THREE.Vector3(col.x, topY - 2.6, col.z);
     for (const [dx, dz] of [
-      [2.1, 1.8],
-      [-2.1, 1.8],
-      [2.1, -1.8],
-      [-2.1, -1.8],
+      [2.2, 1.9],
+      [-2.2, 1.9],
+      [2.2, -1.9],
+      [-2.2, -1.9],
     ] as Array<[number, number]>) {
-      appendStrutBetween(
-        strutsBuilder,
-        intHub,
-        new THREE.Vector3(
-          col.x + dx,
-          evaluateCanopyBottomY(col.x + dx, col.z + dz) - 0.1,
-          col.z + dz,
-        ),
-        0.16,
-        0.16,
+      const target = new THREE.Vector3(
+        col.x + dx,
+        evaluateCanopyBottomY(col.x + dx, col.z + dz) - 0.14,
+        col.z + dz,
       );
+      appendTaperedTube(vStrutsBuilder, extHub, target, 0.12, 0.10, 8);
     }
   }
 
-  const strutsGeo = finalizeBuilder(strutsBuilder, true);
-  disposables.push(strutsGeo);
-  const strutsMesh = new THREE.Mesh(strutsGeo, steelMat);
-  strutsMesh.name = 'canopy-spider-struts';
-  strutsMesh.castShadow = true;
-  mastGroup.add(strutsMesh);
+  const vStrutsGeo = finalizeBuilder(vStrutsBuilder, true);
+  disposables.push(vStrutsGeo);
+  const vStrutsMesh = new THREE.Mesh(vStrutsGeo, whiteColumnSteelMat);
+  vStrutsMesh.name = 'canopy-white-v-column-struts';
+  vStrutsMesh.castShadow = true;
+  vStrutsMesh.receiveShadow = true;
+  mastGroup.add(vStrutsMesh);
   group.add(mastGroup);
 
-  // 7. Instanced Recessed Overhang Soffit Downlights + Strategic Warm Fill PointLights
+  // 7. Instanced Recessed Overhang Soffit Downlights + 6 Warm Evening Fill PointLights
   const downlightPositions: Array<[number, number]> = [];
-  // Two rhythmic rows beneath the grand south public overhang (Z = 6.2 & Z = 10.2)
   for (let x = -50; x <= 48; x += 4.5) {
     if (evaluateCanopyRho(x, 6.2) < 0.94) downlightPositions.push([x, 6.2]);
     if (evaluateCanopyRho(x, 10.2) < 0.96) downlightPositions.push([x, 10.2]);
   }
-  // West & East overhanging arrival walkways
   for (let z = -36; z <= 4; z += 5.5) {
     if (evaluateCanopyRho(-52.5, z) < 0.95) downlightPositions.push([-52.5, z]);
     if (evaluateCanopyRho(47.5, z) < 0.95) downlightPositions.push([47.5, z]);
   }
 
-  const dlGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.05, 14);
+  const dlGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.05, 12);
   const dlMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#fff5e0'),
-    emissive: new THREE.Color('#ffc470'),
+    color: new THREE.Color('#fff7e8'),
+    emissive: new THREE.Color('#ffc97c'),
     emissiveIntensity: 0.08,
     roughness: 0.25,
   });
@@ -993,25 +1304,24 @@ export function buildDragonscaleCanopy(ctx: SceneModuleContext): DragonscaleCano
   const dlMat4 = new THREE.Matrix4();
   for (let i = 0; i < downlightPositions.length; i++) {
     const [dx, dz] = downlightPositions[i];
-    const dy = evaluateCanopyBottomY(dx, dz) - 0.03;
+    const dy = evaluateCanopyBottomY(dx, dz) - 0.05;
     dlMat4.makeTranslation(dx, dy, dz);
     dlInst.setMatrixAt(i, dlMat4);
   }
   dlInst.instanceMatrix.needsUpdate = true;
   group.add(dlInst);
 
-  // 6 non-shadow-casting warm architectural overhang lights for rich golden-hour/sunset/night atmosphere
   const overhangLightCoords: Array<[number, number, number]> = [
-    [-34, 10.2, 8.2], // Above Google Store South Arrival
-    [-13, 10.8, 8.2], // Above Visitor Entrance & Pop-Up Promenade
-    [7, 10.8, 8.6], // Above Café @ Mountain View & Outdoor Patio
-    [31, 10.2, 8.2], // Above The Huddle South Terrace
-    [-52, 9.6, -6.0], // West Arrival Court (Shoreline entrance)
-    [47, 9.6, -6.0], // East Native Oak Terrace
+    [-34, 12.2, 8.2], // Above Google Store & Pinwheel Promenade
+    [-13, 12.6, 8.2], // Above Pop-Up Promenade
+    [7, 12.6, 8.6], // Above Café @ Mountain View & Dark-Wood Deck
+    [31, 12.2, 8.2], // Above The Huddle South Terrace
+    [-52, 11.4, -6.0], // West Arrival Court (ADA Ramp & Shoreline entrance)
+    [47, 11.4, -6.0], // East Native Oak Terrace
   ];
   const overhangLights: THREE.PointLight[] = [];
   for (const [lx, ly, lz] of overhangLightCoords) {
-    const pl = new THREE.PointLight('#ffbd72', 0, 32, 1.55);
+    const pl = new THREE.PointLight('#ffbf78', 0, 34, 1.5);
     pl.position.set(lx, ly, lz);
     pl.castShadow = false;
     group.add(pl);
@@ -1022,70 +1332,77 @@ export function buildDragonscaleCanopy(ctx: SceneModuleContext): DragonscaleCano
   const targetValues = {
     warmGlow: 0.0,
     roofSheen: 1.75,
-    soffitBounce: 0.0,
+    soffitBounce: 0.14,
     smileEmissive: 0.12,
     lightIntensity: 0.0,
   };
   const currentValues = { ...targetValues };
   const targetRoofTint = new THREE.Color('#dce5f0');
   const currentRoofTint = new THREE.Color('#dce5f0');
-  const targetSmileTint = new THREE.Color('#ffbe66');
-  const currentSmileTint = new THREE.Color('#ffbe66');
+  const targetSoffitEmissive = new THREE.Color('#e8eff7');
+  const currentSoffitEmissive = new THREE.Color('#e8eff7');
+  const targetSmileTint = new THREE.Color('#eef6ff');
+  const currentSmileTint = new THREE.Color('#eef6ff');
 
   function setTargetsForTime(time: TimeOfDay): void {
     switch (time) {
       case 'morning':
-        targetValues.warmGlow = 0.14;
+        targetValues.warmGlow = 0.12;
         targetValues.roofSheen = 1.65;
-        targetValues.soffitBounce = 0.02;
-        targetValues.smileEmissive = 0.18;
-        targetValues.lightIntensity = 1.8;
-        targetRoofTint.set('#e0e8f2');
-        targetSmileTint.set('#ffe4be');
+        targetValues.soffitBounce = 0.15;
+        targetValues.smileEmissive = 0.22;
+        targetValues.lightIntensity = 2.0;
+        targetRoofTint.set('#e2eaf4');
+        targetSoffitEmissive.set('#edf3fa');
+        targetSmileTint.set('#fff0d8');
         break;
       case 'afternoon':
-        targetValues.warmGlow = 0.05;
+        targetValues.warmGlow = 0.04;
         targetValues.roofSheen = 2.05;
-        targetValues.soffitBounce = 0.0;
-        targetValues.smileEmissive = 0.12;
+        targetValues.soffitBounce = 0.16;
+        targetValues.smileEmissive = 0.18;
         targetValues.lightIntensity = 0.0;
-        targetRoofTint.set('#e4ecf5');
-        targetSmileTint.set('#eef6ff');
+        targetRoofTint.set('#e6eef7');
+        targetSoffitEmissive.set('#edf4fc');
+        targetSmileTint.set('#e6f2ff');
         break;
       case 'golden-hour':
         targetValues.warmGlow = 0.56;
         targetValues.roofSheen = 1.95;
-        targetValues.soffitBounce = 0.11;
+        targetValues.soffitBounce = 0.18;
         targetValues.smileEmissive = 0.65;
-        targetValues.lightIntensity = 16;
+        targetValues.lightIntensity = 18;
         targetRoofTint.set('#f0dfc8');
+        targetSoffitEmissive.set('#ffd9ae');
         targetSmileTint.set('#ffbb66');
         break;
       case 'sunset':
         targetValues.warmGlow = 0.84;
         targetValues.roofSheen = 1.45;
-        targetValues.soffitBounce = 0.19;
+        targetValues.soffitBounce = 0.22;
         targetValues.smileEmissive = 1.05;
-        targetValues.lightIntensity = 28;
+        targetValues.lightIntensity = 30;
         targetRoofTint.set('#d5c0c8');
+        targetSoffitEmissive.set('#ffc184');
         targetSmileTint.set('#ffa64d');
         break;
       case 'night':
         targetValues.warmGlow = 1.0;
         targetValues.roofSheen = 0.95;
-        targetValues.soffitBounce = 0.28;
+        targetValues.soffitBounce = 0.24;
         targetValues.smileEmissive = 1.45;
-        targetValues.lightIntensity = 42;
+        targetValues.lightIntensity = 44;
         targetRoofTint.set('#8c9cb8');
+        targetSoffitEmissive.set('#ffbc75');
         targetSmileTint.set('#ffb45c');
         break;
     }
   }
 
-  // Initialize cleanly to current store TimeOfDay
   setTargetsForTime(ctx.getTimeOfDay());
   Object.assign(currentValues, targetValues);
   currentRoofTint.copy(targetRoofTint);
+  currentSoffitEmissive.copy(targetSoffitEmissive);
   currentSmileTint.copy(targetSmileTint);
 
   function updateLighting(timeOfDay: TimeOfDay, dt: number, elapsed: number): void {
@@ -1099,20 +1416,24 @@ export function buildDragonscaleCanopy(ctx: SceneModuleContext): DragonscaleCano
     currentValues.lightIntensity += (targetValues.lightIntensity - currentValues.lightIntensity) * alpha;
 
     currentRoofTint.lerp(targetRoofTint, alpha);
+    currentSoffitEmissive.lerp(targetSoffitEmissive, alpha);
     currentSmileTint.lerp(targetSmileTint, alpha);
 
-    // Subtle organic sun sheen shimmer across the silver dragonscale roof
     const shimmer = 1 + Math.sin(elapsed * 0.45) * 0.03;
     dragonscaleMat.envMapIntensity = currentValues.roofSheen * shimmer;
     dragonscaleMat.color.copy(currentRoofTint);
     upperSkinMat.envMapIntensity = currentValues.roofSheen * 0.82;
 
-    // Warm architectural uplight glow on mass-timber soffit, smile windows, eave LED cove & masts
-    soffitTimberMat.emissiveIntensity = currentValues.soffitBounce;
+    // Bright sky-bounce off-white soffit & white steel space-frame warming softly at dusk/night
+    soffitWhiteDeckMat.emissive.copy(currentSoffitEmissive);
+    soffitWhiteDeckMat.emissiveIntensity = currentValues.soffitBounce;
+    whiteSteelMat.emissive.copy(currentSoffitEmissive);
+    whiteSteelMat.emissiveIntensity = currentValues.soffitBounce * 0.55;
+
     smileGlassMat.emissive.copy(currentSmileTint);
     smileGlassMat.emissiveIntensity = currentValues.smileEmissive;
     soffitSkylightMat.emissive.copy(currentSmileTint);
-    soffitSkylightMat.emissiveIntensity = 0.25 + currentValues.smileEmissive * 0.85;
+    soffitSkylightMat.emissiveIntensity = 0.28 + currentValues.smileEmissive * 0.85;
 
     const fixtureGlow = 0.08 + currentValues.warmGlow * 2.1;
     dlMat.emissiveIntensity = fixtureGlow;
@@ -1124,7 +1445,6 @@ export function buildDragonscaleCanopy(ctx: SceneModuleContext): DragonscaleCano
     }
   }
 
-  // Apply initial material state immediately
   updateLighting(ctx.getTimeOfDay(), 1, 0);
 
   return {

@@ -7,12 +7,14 @@ import {
 
 /**
  * Mathematical surface definition for BIG + Heatherwick Studio's
- * Gradient Canopy sweeping catenary "dragonscale" solar roof.
+ * Gradient Canopy sweeping catenary "dragonscale" solar roof (v3 elevations).
  *
  * All roof components — upper BIPV shell, instanced 3D dragonscale shingles,
- * sculpted mass-timber underside soffit, steel diagrid ribs, 36 crescent "smile"
- * clerestory skylights, perimeter fascia, and tapered mast capitals — evaluate
- * this single surface contract so every element meets cleanly with zero gaps.
+ * crisp off-white acoustic canopy decking soffit, exposed white structural steel
+ * space-frame truss grid, 37 crescent "smile" clerestory skylights, curved
+ * brushed-silver fascia, 2-story glass office curtain wall top edge, and angled
+ * V-shaped white steel masts — evaluate this single surface contract so every
+ * element meets cleanly with zero gaps.
  */
 
 export const CANOPY_CENTER_X = (CANOPY_ROOF_BOUNDS.minX + CANOPY_ROOF_BOUNDS.maxX) * 0.5; // -1
@@ -113,8 +115,8 @@ export function evaluateCanopyRho(x: number, z: number): number {
 
 /**
  * Evaluates the outer upper skin height Y (meters) of Gradient Canopy at world (x, z).
- * Dips gracefully to ~CANOPY_EAVE_Y (12.4m) along the scalloped perimeter eaves
- * and soars smoothly up to CANOPY_PEAK_Y (26.5m) at the central cathedral crest.
+ * Dips gracefully to ~CANOPY_EAVE_Y (13.4m) along the scalloped perimeter eaves
+ * and soars smoothly up to CANOPY_PEAK_Y (27.5m) at the central cathedral crest.
  */
 export function evaluateCanopyTopY(x: number, z: number): number {
   const u = (x - CANOPY_CENTER_X) / CANOPY_HALF_W;
@@ -173,17 +175,17 @@ export function evaluateCanopyTopY(x: number, z: number): number {
 
 /**
  * Evaluates structural shell thickness (meters) at (x, z):
- * deep sculptural structural vault (~0.98m) over main spans tapering cleanly to
- * a refined architectural knife-edge fascia (~0.34m) at the perimeter eave.
+ * deep sculptural structural vault (~1.05m) over main spans tapering cleanly to
+ * a sleek curved brushed-silver metallic fascia (~0.56m) at the perimeter eave.
  */
 export function evaluateCanopyThickness(x: number, z: number): number {
   const rho = Math.min(1, evaluateCanopyRho(x, z));
   const edgeTaper = smoothstep(0.68, 1.0, rho);
-  return 0.98 * (1 - edgeTaper) + 0.34 * edgeTaper;
+  return 1.05 * (1 - edgeTaper) + 0.56 * edgeTaper;
 }
 
 /**
- * Evaluates the sculpted warm mass-timber underside soffit Y (meters) at world (x, z).
+ * Evaluates the crisp off-white acoustic canopy underside decking Y (meters) at world (x, z).
  */
 export function evaluateCanopyBottomY(x: number, z: number): number {
   return evaluateCanopyTopY(x, z) - evaluateCanopyThickness(x, z);

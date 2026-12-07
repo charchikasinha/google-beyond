@@ -164,11 +164,11 @@ export function createAmbientLife(): AmbientLifeHandle {
     const isPlazaSwooper = i >= 12;
     birds.push({
       centerX: isPlazaSwooper ? (rng() - 0.5) * 28 : (rng() - 0.5) * 32,
-      centerZ: isPlazaSwooper ? 28 + (rng() - 0.5) * 14 : -6 + (rng() - 0.5) * 24,
+      centerZ: isPlazaSwooper ? 34 + (rng() - 0.5) * 12 : -6 + (rng() - 0.5) * 24,
       radiusX: isPlazaSwooper ? 20 + rng() * 14 : 30 + rng() * 34,
-      radiusZ: isPlazaSwooper ? 13 + rng() * 9 : 24 + rng() * 28,
-      baseY: isPlazaSwooper ? 16.5 + rng() * 5.0 : 30.5 + rng() * 15.5,
-      swoopAmp: isPlazaSwooper ? 3.2 + rng() * 1.4 : 2.2 + rng() * 2.4,
+      radiusZ: isPlazaSwooper ? 12 + rng() * 8 : 24 + rng() * 28,
+      baseY: isPlazaSwooper ? 18.8 + rng() * 5.0 : 31.5 + rng() * 15.0,
+      swoopAmp: isPlazaSwooper ? 2.8 + rng() * 1.2 : 2.2 + rng() * 2.4,
       angularSpeed: (isPlazaSwooper ? 0.24 : 0.14) + rng() * 0.11,
       phase: rng() * Math.PI * 2,
       figure8Ratio: i % 3 === 0 ? 2 : 1,

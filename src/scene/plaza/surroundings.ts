@@ -15,6 +15,7 @@ import {
   type CompassDirection,
   type WayfindingEntry,
 } from '../../data/siteContent';
+import { STREET_BOUNDS } from '../siteLayout';
 import { useWorldStore } from '../../state/useWorldStore';
 import { createSeededRng, type PlazaTextureFactory } from './textures';
 import { bakeGroupByMaterial } from './merge';
@@ -1334,7 +1335,7 @@ export function buildSurroundings(
       id: 'horizon-monument-west',
       label: 'West Horizon · Googleplex & Shoreline',
       zone: 'gardens',
-      position: [-68.0, 0, 20.0],
+      position: [-68.5, 0, 8.0],
       rotY: Math.PI * 0.5,
       width: 5.4,
       height: 1.8,
@@ -1740,7 +1741,8 @@ export function buildSurroundings(
   for (const [mz, mLen] of [
     [-156, 108],
     [-46, 64],
-    [22, 60],
+    [4, 22],
+    [39, 26],
     [88, 42],
     [166, 86],
   ] as const) {
@@ -1749,22 +1751,43 @@ export function buildSurroundings(
     streetscapeGroup.add(med);
   }
   for (let z = -205; z <= 205; z += 14) {
-    if (Math.abs(z - 58) < 9 || Math.abs(z - 116) < 9 || Math.abs(z + 84) < 9) continue;
+    if (
+      Math.abs(z - 20.5) < 7 ||
+      Math.abs(z - 60.5) < 9 ||
+      Math.abs(z - 116) < 9 ||
+      Math.abs(z + 84) < 9
+    ) {
+      continue;
+    }
     addFlatPlane(0.24, 5.2, -90.0, -0.003, z, laneMarkMat);
     addFlatPlane(0.24, 5.2, -82.0, -0.003, z, laneMarkMat);
+  }
+
+  // --- Visitor Drive / Joaquin Rd Seamless Connectors to N. Shoreline Blvd (West) & Alta Ave (East) ---
+  const streetD = STREET_BOUNDS.maxZ - STREET_BOUNDS.minZ; // 7.0m
+  const streetCZ = (STREET_BOUNDS.minZ + STREET_BOUNDS.maxZ) * 0.5; // 20.5
+  // West connector bridging X:[-86, -62] cleanly across Shoreline Blvd arterial
+  addFlatPlane(24.0, streetD, -74.0, -0.004, streetCZ, asphaltMat);
+  for (let x = -78; x <= -67; x += 6) {
+    addFlatPlane(2.4, 0.16, x, 0.001, streetCZ, laneMarkMat);
+  }
+  // East connector bridging X:[56, 86] cleanly into Alta Ave
+  addFlatPlane(30.4, streetD, 71.0, -0.004, streetCZ, asphaltMat);
+  for (let x = 60; x <= 79; x += 6) {
+    addFlatPlane(2.4, 0.16, x, 0.001, streetCZ, laneMarkMat);
   }
 
   // --- Seamless North & South Extensions of N. Shoreline Blvd Bikeway (X = -62) ---
   addFlatPlane(6.8, 150, -62, 0.002, -138.2, asphaltMat);
   addFlatPlane(5.2, 150, -62, 0.004, -138.2, bikeGreenMat);
-  addFlatPlane(6.8, 148, -62, 0.002, 139.2, asphaltMat);
-  addFlatPlane(5.2, 148, -62, 0.004, 139.2, bikeGreenMat);
+  addFlatPlane(6.8, 148, -62, 0.002, 140.5, asphaltMat);
+  addFlatPlane(5.2, 148, -62, 0.004, 140.5, bikeGreenMat);
 
-  // --- Seamless West & East Extensions of Charleston Bikeway (Z = 58.2) ---
-  addFlatPlane(138, 6.4, -144.2, 0.002, 58.2, asphaltMat);
-  addFlatPlane(138, 4.8, -144.2, 0.004, 58.2, bikeGreenMat);
-  addFlatPlane(138, 6.4, 144.2, 0.002, 58.2, asphaltMat);
-  addFlatPlane(138, 4.8, 144.2, 0.004, 58.2, bikeGreenMat);
+  // --- Seamless West & East Extensions of Charleston Bikeway (Z = 60.5) ---
+  addFlatPlane(138, 5.4, -144.2, 0.002, 60.5, asphaltMat);
+  addFlatPlane(138, 4.0, -144.2, 0.004, 60.5, bikeGreenMat);
+  addFlatPlane(138, 5.4, 144.2, 0.002, 60.5, asphaltMat);
+  addFlatPlane(138, 4.0, 144.2, 0.004, 60.5, bikeGreenMat);
 
   // --- Charleston Rd South Boulevard (East-West, Z = 116, framing south edge of Charleston Park) ---
   addFlatPlane(420, 11.6, 0, -0.007, 116, asphaltMat);
@@ -1781,7 +1804,14 @@ export function buildSurroundings(
   // --- Alta Ave / Huff Ave Street Corridor (East, X = +86, Z: [-145, +155]) ---
   addFlatPlane(10.8, 300, 86, -0.007, 5, asphaltMat);
   for (let z = -135; z <= 145; z += 14) {
-    if (Math.abs(z - 58) < 9 || Math.abs(z - 116) < 9 || Math.abs(z + 84) < 9) continue;
+    if (
+      Math.abs(z - 20.5) < 7 ||
+      Math.abs(z - 60.5) < 9 ||
+      Math.abs(z - 116) < 9 ||
+      Math.abs(z + 84) < 9
+    ) {
+      continue;
+    }
     addFlatPlane(0.24, 5.2, 86, -0.002, z, laneMarkMat);
   }
 
@@ -2339,9 +2369,10 @@ export function buildSurroundings(
     if (Math.hypot(x, z) > 218) return false;
     // Clear of N. Shoreline Blvd asphalt lanes (keep center median at X = -86 allowed!)
     if (x > -95.2 && x < -76.8 && Math.abs(x + 86) > 1.1) return false;
-    // Clear of extended bikeways, Charleston Rd, Alta Ave, North Bayshore Loop, Stevens Creek Trail
+    // Clear of extended bikeways, Visitor Drive connectors, Charleston Rd, Alta Ave, North Bayshore Loop, Stevens Creek Trail
     if (x > -66.5 && x < -57.5) return false;
-    if (z > 53.5 && z < 63.0) return false;
+    if (x > -92.0 && x < 92.0 && z > 15.2 && z < 25.8) return false;
+    if (z > 56.2 && z < 64.8) return false;
     if (z > 109.2 && z < 122.8) return false;
     if (x > 79.5 && x < 92.5) return false;
     if (z > -90.0 && z < -78.0) return false;
@@ -2387,7 +2418,14 @@ export function buildSurroundings(
 
   // N. Shoreline Blvd landscaped tree median (X = -86)
   for (let z = -196; z <= 196; z += 14) {
-    if (Math.abs(z - 58) < 10 || Math.abs(z - 116) < 10 || Math.abs(z + 84) < 10) continue;
+    if (
+      Math.abs(z - 20.5) < 8 ||
+      Math.abs(z - 60.5) < 10 ||
+      Math.abs(z - 116) < 10 ||
+      Math.abs(z + 84) < 10
+    ) {
+      continue;
+    }
     pushTree(-86, z, 0.88 + rand() * 0.22, 0.02, 0.98);
   }
 
@@ -2411,7 +2449,14 @@ export function buildSurroundings(
 
   // Alta Ave shaded street trees (East: X = 78 & 95)
   for (let z = -128; z <= 136; z += 16) {
-    if (Math.abs(z - 58) < 10 || Math.abs(z - 116) < 10 || Math.abs(z + 84) < 10) continue;
+    if (
+      Math.abs(z - 20.5) < 8 ||
+      Math.abs(z - 60.5) < 10 ||
+      Math.abs(z - 116) < 10 ||
+      Math.abs(z + 84) < 10
+    ) {
+      continue;
+    }
     pushTree(78.0, z, 1.02 + rand() * 0.2, 0.01, 0.96);
     pushTree(94.8, z + 6, 1.04 + rand() * 0.22, -0.01, 0.95);
   }

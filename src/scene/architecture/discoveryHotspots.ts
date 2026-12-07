@@ -7,6 +7,7 @@ import type {
   Vec3Tuple,
 } from '../../types/world';
 import { ARCHITECTURE_HOTSPOTS } from '../../data/siteContent';
+import { CANOPY_EAVE_Y, TERRACE_Y, getGroundHeight } from '../siteLayout';
 import { evaluateCanopyTopY } from './canopyMath';
 
 export interface DiscoveryHotspotsResult {
@@ -106,25 +107,37 @@ function createBeaconPillTexture(
 }
 
 /**
- * Adjusts hotspot anchor position cleanly against our exact architectural geometry so
- * high roof beacons float gracefully above the dragonscale roof shell (never buried inside)
- * and mast beacons sit right beside the steel column.
+ * Adjusts hotspot anchor position cleanly against our exact v3 architectural geometry
+ * (`CANOPY_EAVE_Y = 13.4`, `TERRACE_Y = 0.96`) so high roof beacons float gracefully above
+ * the dragonscale roof shell (never buried inside), V-column mast beacons sit cleanly in
+ * front of the white V-strut fork, and terrace/interior beacons account for `getGroundHeight`.
  */
 function resolveBeaconAnchor(hs: Hotspot): { pos: Vec3Tuple; isHighRoof: boolean; plumbLen: number } {
   const [x, y, z] = hs.position;
+  const groundY = getGroundHeight(x, z);
 
   if (hs.id === 'arch-dragonscale' || hs.id === 'arch-smiles' || hs.area === 'canopy-overlook') {
-    const roofY = evaluateCanopyTopY(x, z);
-    const hoverY = Math.max(y, roofY + 2.35);
+    const roofY = Math.max(CANOPY_EAVE_Y, evaluateCanopyTopY(x, z));
+    const hoverY = Math.max(y, roofY + 2.4);
     return { pos: [x, hoverY, z], isHighRoof: true, plumbLen: hoverY - roofY };
   }
 
   if (hs.id === 'arch-timber-masts') {
-    // Sit right in front of mast-s2 (-21, 11) so it never clips inside the steel shaft
-    return { pos: [x, Math.max(4.6, y), z + 1.25], isHighRoof: false, plumbLen: 2.2 };
+    // Sit cleanly in front of angled white V-column mast-s2 (-21, TERRACE_Y, 11)
+    const mastBeaconY = Math.max(TERRACE_Y + 4.9, y);
+    return {
+      pos: [x, mastBeaconY, z + 1.45],
+      isHighRoof: false,
+      plumbLen: Math.min(2.6, Math.max(1.2, mastBeaconY - TERRACE_Y - 1.2)),
+    };
   }
 
-  return { pos: [x, y, z], isHighRoof: false, plumbLen: Math.min(2.2, Math.max(0.9, y - 0.3)) };
+  const elevatedY = Math.max(groundY + 1.6, y);
+  return {
+    pos: [x, elevatedY, z],
+    isHighRoof: false,
+    plumbLen: Math.min(2.2, Math.max(0.85, elevatedY - groundY - 0.45)),
+  };
 }
 
 interface AnimatedBeacon {

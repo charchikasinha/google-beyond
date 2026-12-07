@@ -14,8 +14,10 @@ import {
   BUILDING_BOUNDS,
   CONCOURSE_CEILING_Y,
   INTERIOR_FLOOR_Y,
+  PATIO_DECK_Y,
   ROOMS,
   STANDARD_CEILING_Y,
+  TERRACE_Y,
 } from '../siteLayout';
 
 export class DisposableRegistry {
@@ -70,11 +72,17 @@ export type InteriorUpdatable = (
 export interface SharedInteriorMaterials {
   terrazzoFloor: THREE.MeshStandardMaterial;
   blondeOakFloor: THREE.MeshStandardMaterial;
+  storeHoneyOakFloor: THREE.MeshStandardMaterial;
   birchFloor: THREE.MeshStandardMaterial;
   huddleOakFloor: THREE.MeshStandardMaterial;
+  darkWalnutDeck: THREE.MeshStandardMaterial;
+  darkWalnutSlats: THREE.MeshStandardMaterial;
   blondeOak: THREE.MeshStandardMaterial;
   paleWhiteOak: THREE.MeshStandardMaterial;
+  paleBirchPanel: THREE.MeshStandardMaterial;
   warmOak: THREE.MeshStandardMaterial;
+  drumOak: THREE.MeshStandardMaterial;
+  drumOakDark: THREE.MeshStandardMaterial;
   flutedOak: THREE.MeshStandardMaterial;
   douglasFir: THREE.MeshStandardMaterial;
   acousticSlats: THREE.MeshStandardMaterial;
@@ -82,6 +90,7 @@ export interface SharedInteriorMaterials {
   birchWood: THREE.MeshStandardMaterial;
   corkWall: THREE.MeshStandardMaterial;
   chalkPlaster: THREE.MeshStandardMaterial;
+  storeCeilingWhite: THREE.MeshStandardMaterial;
   venetianPlaster: THREE.MeshStandardMaterial;
   honedMarble: THREE.MeshStandardMaterial;
   whiteSubwayTile: THREE.MeshStandardMaterial;
@@ -89,7 +98,10 @@ export interface SharedInteriorMaterials {
   acousticFeltDark: THREE.MeshStandardMaterial;
   acousticFeltWarm: THREE.MeshStandardMaterial;
   boucleCream: THREE.MeshStandardMaterial;
+  charcoalWovenFabric: THREE.MeshStandardMaterial;
+  lightGreyFabric: THREE.MeshStandardMaterial;
   matteBlackMetal: THREE.MeshStandardMaterial;
+  matteDarkBronze: THREE.MeshStandardMaterial;
   matteCharcoalShell: THREE.MeshStandardMaterial;
   brushedSteel: THREE.MeshStandardMaterial;
   champagneAluminum: THREE.MeshStandardMaterial;
@@ -108,6 +120,8 @@ export interface SharedInteriorMaterials {
   creamCeramic: THREE.MeshStandardMaterial;
   oliveFoliage: THREE.MeshStandardMaterial;
   ficusFoliage: THREE.MeshStandardMaterial;
+  trailingIvyDark: THREE.MeshStandardMaterial;
+  trailingIvyBright: THREE.MeshStandardMaterial;
   pendantGlow: THREE.MeshStandardMaterial;
   coveGlow: THREE.MeshStandardMaterial;
   coolCoolerGlow: THREE.MeshStandardMaterial;
@@ -561,6 +575,202 @@ function buildCorkTexture(registry: DisposableRegistry): {
   return { map, bumpMap };
 }
 
+function buildDarkWalnutDeckTexture(
+  registry: DisposableRegistry,
+  repeatX: number,
+  repeatY: number,
+): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture } {
+  const size = 512;
+  const [cDiff, ctxD] = makeCanvas2D(size, size);
+  const [cBump, ctxB] = makeCanvas2D(size, size);
+  const [cRough, ctxR] = makeCanvas2D(size, size);
+  const rand = createRng(6147);
+
+  // Dark recessed plank groove backdrop
+  ctxD.fillStyle = '#1b140f';
+  ctxD.fillRect(0, 0, size, size);
+  ctxB.fillStyle = '#202020';
+  ctxB.fillRect(0, 0, size, size);
+  ctxR.fillStyle = '#dcdcdc';
+  ctxR.fillRect(0, 0, size, size);
+
+  const rows = 14;
+  const plankH = size / rows;
+  const baseRgb: [number, number, number] = [84, 62, 46]; // rich dark espresso/ipe walnut
+
+  for (let r = 0; r < rows; r++) {
+    const y = r * plankH;
+    const joint = Math.floor(rand() * size);
+    const segments = [
+      { x: 0, w: joint },
+      { x: joint, w: size - joint },
+    ];
+    for (const seg of segments) {
+      if (seg.w < 6) continue;
+      const v = Math.floor((rand() - 0.5) * 20);
+      const red = Math.min(255, Math.max(20, baseRgb[0] + v));
+      const grn = Math.min(255, Math.max(16, baseRgb[1] + Math.floor(v * 0.8)));
+      const blu = Math.min(255, Math.max(12, baseRgb[2] + Math.floor(v * 0.65)));
+      ctxD.fillStyle = `rgb(${red},${grn},${blu})`;
+      ctxD.fillRect(seg.x + 1, y + 1.5, seg.w - 2, plankH - 3);
+
+      // Subtle architectural ipe wood grain lines
+      for (let g = 0; g < 10; g++) {
+        const gy = y + 3 + rand() * (plankH - 6);
+        ctxD.strokeStyle =
+          rand() > 0.45 ? 'rgba(30, 18, 10, 0.24)' : 'rgba(138, 104, 78, 0.16)';
+        ctxD.lineWidth = 0.8 + rand() * 1.1;
+        ctxD.beginPath();
+        ctxD.moveTo(seg.x + 1, gy);
+        ctxD.bezierCurveTo(
+          seg.x + seg.w * 0.35,
+          gy + (rand() - 0.5) * 3,
+          seg.x + seg.w * 0.68,
+          gy + (rand() - 0.5) * 3,
+          seg.x + seg.w - 1,
+          gy,
+        );
+        ctxD.stroke();
+      }
+
+      ctxB.fillStyle = '#cfcfcf';
+      ctxB.fillRect(seg.x + 1, y + 1.5, seg.w - 2, plankH - 3);
+
+      // Subtle weathered outdoor sheen variation across planks (Photo 9 realistic satin luster)
+      const rv = 95 + Math.floor(rand() * 52);
+      ctxR.fillStyle = `rgb(${rv},${rv},${rv})`;
+      ctxR.fillRect(seg.x + 1, y + 1.5, seg.w - 2, plankH - 3);
+    }
+  }
+
+  const map = new THREE.CanvasTexture(cDiff);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(repeatX, repeatY);
+  map.anisotropy = 8;
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  const bumpMap = new THREE.CanvasTexture(cBump);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(repeatX, repeatY);
+
+  const roughnessMap = new THREE.CanvasTexture(cRough);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(repeatX, repeatY);
+
+  registry.trackTex(map);
+  registry.trackTex(bumpMap);
+  registry.trackTex(roughnessMap);
+  return { map, bumpMap, roughnessMap };
+}
+
+function buildCharcoalWovenTexture(registry: DisposableRegistry): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const size = 256;
+  const [cDiff, ctxD] = makeCanvas2D(size, size);
+  const [cBump, ctxB] = makeCanvas2D(size, size);
+  const rand = createRng(8842);
+
+  ctxD.fillStyle = '#303336';
+  ctxD.fillRect(0, 0, size, size);
+  ctxB.fillStyle = '#707070';
+  ctxB.fillRect(0, 0, size, size);
+
+  // Fine horizontal & vertical architectural upholstery basketweave (Photo 2/4 charcoal daybed!)
+  const step = 4;
+  for (let y = 0; y < size; y += step) {
+    for (let x = 0; x < size; x += step) {
+      const warp = ((x / step) + (y / step)) % 2 === 0;
+      const v = (warp ? 56 : 42) + Math.floor((rand() - 0.5) * 14);
+      ctxD.fillStyle = `rgb(${v},${v + 1},${v + 2})`;
+      ctxD.fillRect(x, y, step - 1, step - 1);
+
+      const bv = warp ? 158 : 98;
+      ctxB.fillStyle = `rgb(${bv},${bv},${bv})`;
+      ctxB.fillRect(x, y, step - 1, step - 1);
+    }
+  }
+
+  const map = new THREE.CanvasTexture(cDiff);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(8, 8);
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  const bumpMap = new THREE.CanvasTexture(cBump);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(8, 8);
+
+  registry.trackTex(map);
+  registry.trackTex(bumpMap);
+  return { map, bumpMap };
+}
+
+function buildPaleBirchWallTexture(registry: DisposableRegistry): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const size = 512;
+  const [cDiff, ctxD] = makeCanvas2D(size, size);
+  const [cBump, ctxB] = makeCanvas2D(size, size);
+  const rand = createRng(9512);
+
+  // Smooth warm blonde birch architectural wall paneling (Photos 2, 4, 5 — warm enough so backlit white G pops in bright afternoon!)
+  ctxD.fillStyle = '#cbb798';
+  ctxD.fillRect(0, 0, size, size);
+  ctxB.fillStyle = '#909090';
+  ctxB.fillRect(0, 0, size, size);
+
+  // 4 wide vertical architectural birch wall panels with ultra-crisp vertical hairline joints
+  const panels = 4;
+  const pw = size / panels;
+  for (let p = 0; p < panels; p++) {
+    const px = p * pw;
+    const toneShift = Math.floor((rand() - 0.5) * 10);
+    ctxD.fillStyle = `rgb(${205 + toneShift},${185 + toneShift},${155 + toneShift})`;
+    ctxD.fillRect(px + 1, 0, pw - 2, size);
+
+    // Subtle vertical birch wood grain
+    for (let g = 0; g < 36; g++) {
+      const gx = px + 3 + rand() * (pw - 6);
+      ctxD.strokeStyle =
+        rand() > 0.45 ? 'rgba(142, 112, 78, 0.12)' : 'rgba(255, 246, 232, 0.1)';
+      ctxD.lineWidth = 0.8 + rand() * 1.4;
+      ctxD.beginPath();
+      ctxD.moveTo(gx, 0);
+      ctxD.lineTo(gx + (rand() - 0.5) * 3, size);
+      ctxD.stroke();
+    }
+
+    // Crisp architectural vertical panel seam
+    ctxD.fillStyle = 'rgba(92, 72, 50, 0.42)';
+    ctxD.fillRect(px, 0, 2, size);
+    ctxB.fillStyle = '#404040';
+    ctxB.fillRect(px, 0, 2, size);
+  }
+
+  const map = new THREE.CanvasTexture(cDiff);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(3, 1);
+  map.anisotropy = 8;
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  const bumpMap = new THREE.CanvasTexture(cBump);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(3, 1);
+
+  registry.trackTex(map);
+  registry.trackTex(bumpMap);
+  return { map, bumpMap };
+}
+
 export function createSharedInteriorMaterials(
   textures: ProceduralTextureLibrary,
   registry: DisposableRegistry,
@@ -571,13 +781,21 @@ export function createSharedInteriorMaterials(
   const deckSet = textures.getWoodDecking();
 
   const storeOakTex = buildOakPlankTexture(registry, [219, 191, 152], 6, 4, 4102);
+  // Deepened warm wide-plank medium honey-oak floor matching Google Store Mountain View Photos 1-5 under afternoon sun
+  const storeHoneyOakTex = buildOakPlankTexture(registry, [142, 100, 60], 8, 5, 4417);
+  storeHoneyOakTex.map.rotation = Math.PI / 2;
+  storeHoneyOakTex.bumpMap.rotation = Math.PI / 2;
   const birchTex = buildOakPlankTexture(registry, [229, 209, 174], 4, 4, 4208);
   const huddleOakTex = buildOakPlankTexture(registry, [201, 164, 120], 5, 4, 4319);
+  const darkWalnutDeckTex = buildDarkWalnutDeckTexture(registry, 7, 5);
+  const darkWalnutSlatTex = buildDarkWalnutDeckTexture(registry, 3, 2);
   const paleOakTex = buildFineQuarterSawnOakTexture(registry);
+  const paleBirchWallTex = buildPaleBirchWallTexture(registry);
   const venetianTex = buildVenetianPlasterTexture(registry);
   const marbleTex = buildHonedMarbleTexture(registry);
   const subwayTex = buildWhiteSubwayTileTexture(registry);
   const boucleTex = buildBoucleTexture(registry);
+  const charcoalWovenTex = buildCharcoalWovenTexture(registry);
   const corkTex = buildCorkTexture(registry);
 
   const track = <T extends THREE.Material>(m: T): T => registry.trackMat(m);
@@ -603,6 +821,15 @@ export function createSharedInteriorMaterials(
         metalness: 0.02,
       }),
     ),
+    storeHoneyOakFloor: track(
+      new THREE.MeshStandardMaterial({
+        map: storeHoneyOakTex.map,
+        bumpMap: storeHoneyOakTex.bumpMap,
+        bumpScale: 0.018,
+        roughness: 0.42,
+        metalness: 0.03,
+      }),
+    ),
     birchFloor: track(
       new THREE.MeshStandardMaterial({
         map: birchTex.map,
@@ -621,6 +848,26 @@ export function createSharedInteriorMaterials(
         metalness: 0.02,
       }),
     ),
+    darkWalnutDeck: track(
+      new THREE.MeshStandardMaterial({
+        map: darkWalnutDeckTex.map,
+        bumpMap: darkWalnutDeckTex.bumpMap,
+        roughnessMap: darkWalnutDeckTex.roughnessMap,
+        bumpScale: 0.024,
+        roughness: 0.56,
+        metalness: 0.04,
+      }),
+    ),
+    darkWalnutSlats: track(
+      new THREE.MeshStandardMaterial({
+        map: darkWalnutSlatTex.map,
+        bumpMap: darkWalnutSlatTex.bumpMap,
+        bumpScale: 0.02,
+        color: '#8f6b50',
+        roughness: 0.58,
+        metalness: 0.03,
+      }),
+    ),
     blondeOak: track(
       new THREE.MeshStandardMaterial({
         color: '#dcc098',
@@ -637,10 +884,36 @@ export function createSharedInteriorMaterials(
         metalness: 0.02,
       }),
     ),
+    paleBirchPanel: track(
+      new THREE.MeshStandardMaterial({
+        map: paleBirchWallTex.map,
+        bumpMap: paleBirchWallTex.bumpMap,
+        bumpScale: 0.01,
+        roughness: 0.56,
+        metalness: 0.01,
+      }),
+    ),
     warmOak: track(
       new THREE.MeshStandardMaterial({
         color: '#c7a072',
         roughness: 0.52,
+        metalness: 0.02,
+      }),
+    ),
+    drumOak: track(
+      new THREE.MeshStandardMaterial({
+        map: paleOakTex.map,
+        bumpMap: paleOakTex.bumpMap,
+        bumpScale: 0.014,
+        color: '#d8b07a',
+        roughness: 0.5,
+        metalness: 0.02,
+      }),
+    ),
+    drumOakDark: track(
+      new THREE.MeshStandardMaterial({
+        color: '#9c764c',
+        roughness: 0.62,
         metalness: 0.02,
       }),
     ),
@@ -703,6 +976,13 @@ export function createSharedInteriorMaterials(
         metalness: 0.0,
       }),
     ),
+    storeCeilingWhite: track(
+      new THREE.MeshStandardMaterial({
+        color: '#f2f0ea',
+        roughness: 0.86,
+        metalness: 0.0,
+      }),
+    ),
     venetianPlaster: track(
       new THREE.MeshStandardMaterial({
         map: venetianTex.map,
@@ -760,11 +1040,34 @@ export function createSharedInteriorMaterials(
         metalness: 0.0,
       }),
     ),
+    charcoalWovenFabric: track(
+      new THREE.MeshStandardMaterial({
+        map: charcoalWovenTex.map,
+        bumpMap: charcoalWovenTex.bumpMap,
+        bumpScale: 0.016,
+        roughness: 0.92,
+        metalness: 0.0,
+      }),
+    ),
+    lightGreyFabric: track(
+      new THREE.MeshStandardMaterial({
+        color: '#b8bdc2',
+        roughness: 0.88,
+        metalness: 0.0,
+      }),
+    ),
     matteBlackMetal: track(
       new THREE.MeshStandardMaterial({
         color: '#24272c',
         roughness: 0.42,
         metalness: 0.72,
+      }),
+    ),
+    matteDarkBronze: track(
+      new THREE.MeshStandardMaterial({
+        color: '#2c241f',
+        roughness: 0.48,
+        metalness: 0.38,
       }),
     ),
     matteCharcoalShell: track(
@@ -903,6 +1206,20 @@ export function createSharedInteriorMaterials(
         metalness: 0.0,
       }),
     ),
+    trailingIvyDark: track(
+      new THREE.MeshStandardMaterial({
+        color: '#3f6239',
+        roughness: 0.68,
+        metalness: 0.0,
+      }),
+    ),
+    trailingIvyBright: track(
+      new THREE.MeshStandardMaterial({
+        color: '#628a4f',
+        roughness: 0.64,
+        metalness: 0.0,
+      }),
+    ),
     pendantGlow: track(
       new THREE.MeshStandardMaterial({
         color: '#fff6e6',
@@ -1031,14 +1348,14 @@ export function buildFlooringCeilingsAndLighting(ctx: InteriorBuildContext): voi
   baseFloor.receiveShadow = true;
   shellGroup.add(baseFloor);
 
-  // Subtle floor plinth edge apron so y=0.02 meets outdoor y=0 cleanly with zero gap
+  // Subtle floor plinth edge apron so INTERIOR_FLOOR_Y (0.98m) meets TERRACE_Y (0.96m) cleanly with zero gap
   const apronGeo = ctx.registry.trackGeo(new THREE.BoxGeometry(totalW + 0.04, 0.025, totalD + 0.04));
   const apron = new THREE.Mesh(apronGeo, ctx.materials.travertine);
-  apron.position.set(cx, 0.007, cz);
+  apron.position.set(cx, TERRACE_Y + 0.007, cz);
   apron.receiveShadow = true;
   shellGroup.add(apron);
 
-  // 2. Distinct pale-oak / birch / huddle-oak architectural floor inlays with slim champagne-brass trim
+  // 2. Venue-authentic floor inlays with slim architectural trim
   const floorInlays: Array<{
     minX: number;
     maxX: number;
@@ -1046,10 +1363,14 @@ export function buildFlooringCeilingsAndLighting(ctx: InteriorBuildContext): voi
     maxZ: number;
     mat: THREE.MeshStandardMaterial;
   }> = [
-    // Google Store West blonde-oak hardware & Here-to-Help showcase zone
-    { minX: -47.4, maxX: -37.5, minZ: -13.4, maxZ: 3.4, mat: ctx.materials.blondeOakFloor },
-    // Google Store East blonde-oak Nest alcoves, Merch & "G" Lounge zone
-    { minX: -30.5, maxX: -20.5, minZ: -13.4, maxZ: 3.4, mat: ctx.materials.blondeOakFloor },
+    // Google Store full-room continuous warm honey/medium-tone wide-plank oak floor (Photos 1-5!)
+    {
+      minX: ROOMS['google-store'].minX + 0.14,
+      maxX: ROOMS['google-store'].maxX - 0.14,
+      minZ: ROOMS['google-store'].minZ + 0.14,
+      maxZ: ROOMS['google-store'].maxZ - 0.14,
+      mat: ctx.materials.storeHoneyOakFloor,
+    },
     // Pop-Up Shop bright natural Baltic birch gallery floor
     {
       minX: ROOMS['popup-shop'].minX + 0.32,
@@ -1103,68 +1424,77 @@ export function buildFlooringCeilingsAndLighting(ctx: InteriorBuildContext): voi
   // 3. Per-Venue Architectural Ceiling Plenums & Bespoke Acoustic Ceiling Systems
   const dummy = new THREE.Object3D();
 
-  // 3a. Google Store (X:[-48,-20]) — Warm airy light-plaster acoustic ceiling + Pale White-Oak Slatted Channels
-  //     + Recessed Linear LED Strips + Matte-White Round Architectural Downlights!
+  // 3a. Google Store (X:[-48,-20]) — Smooth matte off-white architectural ceiling (Photos 1-5!)
+  //     with recessed matte-black linear HVAC slot channels & parallel white track spotlight rails!
+  const storeCeilY = STANDARD_CEILING_Y - 0.06; // 7.10m
   const storePlenumGeo = ctx.registry.trackGeo(new THREE.PlaneGeometry(28.0, 18.0));
   storePlenumGeo.rotateX(Math.PI / 2);
-  const storePlenum = new THREE.Mesh(storePlenumGeo, ctx.materials.venetianPlaster);
-  storePlenum.position.set(-34.0, STANDARD_CEILING_Y - 0.04, -5.0);
+  const storePlenum = new THREE.Mesh(storePlenumGeo, ctx.materials.storeCeilingWhite);
+  storePlenum.position.set(-34.0, storeCeilY, -5.0);
   shellGroup.add(storePlenum);
 
-  const storeSlatCount = 40;
-  const storeSlatGeo = ctx.registry.trackGeo(new THREE.BoxGeometry(0.11, 0.24, 17.2));
-  const storeSlats = new THREE.InstancedMesh(storeSlatGeo, ctx.materials.paleWhiteOak, storeSlatCount);
-  for (let i = 0; i < storeSlatCount; i++) {
-    const sx = -47.4 + (i / (storeSlatCount - 1)) * 26.8;
-    dummy.position.set(sx, STANDARD_CEILING_Y - 0.18, -5.0);
-    dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    storeSlats.setMatrixAt(i, dummy.matrix);
+  // Recessed crisp matte-black linear HVAC / architectural slot channels (Photos 1, 2, 4, 5)
+  const hvacSlotEW = ctx.registry.trackGeo(new THREE.BoxGeometry(26.6, 0.035, 0.095));
+  for (const lz of [-11.8, -7.2, -2.4, 2.1]) {
+    const slot = new THREE.Mesh(hvacSlotEW, ctx.materials.matteBlackMetal);
+    slot.position.set(-34.0, storeCeilY - 0.015, lz);
+    shellGroup.add(slot);
   }
-  storeSlats.instanceMatrix.needsUpdate = true;
-  shellGroup.add(storeSlats);
-
-  // Recessed glowing linear LED channels inside Google Store oak ceiling
-  const storeLedGeo = ctx.registry.trackGeo(new THREE.BoxGeometry(26.6, 0.04, 0.14));
-  for (const lz of [-11.2, -6.2, -1.4, 2.2]) {
-    const strip = new THREE.Mesh(storeLedGeo, ctx.materials.coveGlow);
-    strip.position.set(-34.0, STANDARD_CEILING_Y - 0.31, lz);
-    shellGroup.add(strip);
+  const hvacSlotNS = ctx.registry.trackGeo(new THREE.BoxGeometry(0.095, 0.035, 16.4));
+  for (const lx of [-44.2, -37.8, -25.2, -22.2]) {
+    const slot = new THREE.Mesh(hvacSlotNS, ctx.materials.matteBlackMetal);
+    slot.position.set(lx, storeCeilY - 0.015, -5.0);
+    shellGroup.add(slot);
   }
 
-  // Matte-white round architectural ceiling spotlights across Google Store
-  const spotHousingGeo = ctx.registry.trackGeo(new THREE.CylinderGeometry(0.1, 0.1, 0.12, 14));
-  const spotLensGeo = ctx.registry.trackGeo(new THREE.CylinderGeometry(0.075, 0.075, 0.02, 12));
-  const storeSpotXs = [-45.5, -42.5, -39.5, -34.0, -28.5, -25.5, -22.5];
-  const storeSpotZs = [-9.5, -4.5, 0.4, 2.6];
-  const storeSpotHousing = new THREE.InstancedMesh(
-    spotHousingGeo,
+  // Parallel matte-white ceiling lighting tracks carrying angled cylindrical white track spots (Photos 1-5!)
+  const whiteTrackEW = ctx.registry.trackGeo(new THREE.BoxGeometry(25.8, 0.045, 0.055));
+  const storeTrackZs = [-12.6, -9.4, -5.0, -0.6, 2.75];
+  for (const tz of storeTrackZs) {
+    const rail = new THREE.Mesh(whiteTrackEW, ctx.materials.chalkPlaster);
+    rail.position.set(-34.0, storeCeilY - 0.04, tz);
+    shellGroup.add(rail);
+  }
+
+  // White directional cylindrical track spotlights along every track rail (2 draw calls via InstancedMesh!)
+  const storeSpotXs = [-46.2, -43.6, -41.0, -38.4, -35.4, -32.2, -29.0, -26.0, -23.4, -21.2];
+  const storeSpotCount = storeSpotXs.length * storeTrackZs.length;
+  const trackSpotBodyGeo = ctx.registry.trackGeo(new THREE.CylinderGeometry(0.048, 0.056, 0.17, 12));
+  const trackSpotLensGeo = ctx.registry.trackGeo(new THREE.CylinderGeometry(0.044, 0.044, 0.016, 10));
+  const storeSpotBodies = new THREE.InstancedMesh(
+    trackSpotBodyGeo,
     ctx.materials.chalkPlaster,
-    storeSpotXs.length * storeSpotZs.length,
+    storeSpotCount,
   );
-  const storeSpotLens = new THREE.InstancedMesh(
-    spotLensGeo,
+  const storeSpotLenses = new THREE.InstancedMesh(
+    trackSpotLensGeo,
     ctx.materials.pendantGlow,
-    storeSpotXs.length * storeSpotZs.length,
+    storeSpotCount,
   );
   let stIdx = 0;
-  for (const sx of storeSpotXs) {
-    for (const sz of storeSpotZs) {
-      dummy.position.set(sx, STANDARD_CEILING_Y - 0.34, sz);
-      dummy.rotation.set(0, 0, 0);
+  for (let zi = 0; zi < storeTrackZs.length; zi++) {
+    const sz = storeTrackZs[zi];
+    for (let xi = 0; xi < storeSpotXs.length; xi++) {
+      const sx = storeSpotXs[xi];
+      // Aim spots gently toward the drum, walls & lounge
+      const tiltX = sz > 1.0 ? -0.22 : sz < -10.0 ? 0.28 : (xi % 2 === 0 ? 0.18 : -0.18);
+      const tiltZ = sx < -40 ? 0.25 : sx > -24 ? -0.28 : 0;
+      dummy.position.set(sx, storeCeilY - 0.145, sz);
+      dummy.rotation.set(tiltX, 0, tiltZ);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
-      storeSpotHousing.setMatrixAt(stIdx, dummy.matrix);
-      dummy.position.set(sx, STANDARD_CEILING_Y - 0.405, sz);
+      storeSpotBodies.setMatrixAt(stIdx, dummy.matrix);
+
+      const lensOff = new THREE.Vector3(0, -0.088, 0).applyEuler(new THREE.Euler(tiltX, 0, tiltZ));
+      dummy.position.set(sx + lensOff.x, storeCeilY - 0.145 + lensOff.y, sz + lensOff.z);
       dummy.updateMatrix();
-      storeSpotLens.setMatrixAt(stIdx, dummy.matrix);
+      storeSpotLenses.setMatrixAt(stIdx, dummy.matrix);
       stIdx++;
     }
   }
-  storeSpotHousing.instanceMatrix.needsUpdate = true;
-  storeSpotLens.instanceMatrix.needsUpdate = true;
-  shellGroup.add(storeSpotHousing, storeSpotLens);
+  storeSpotBodies.instanceMatrix.needsUpdate = true;
+  storeSpotLenses.instanceMatrix.needsUpdate = true;
+  shellGroup.add(storeSpotBodies, storeSpotLenses);
 
   // 3b. Pop-Up Shop (X:[-20,-6]) — Bright crisp gallery-white ceiling soffit + light birch acoustic ribs
   const popupPlenumGeo = ctx.registry.trackGeo(new THREE.PlaneGeometry(14.0, 18.0));
@@ -1307,18 +1637,19 @@ export function buildFlooringCeilingsAndLighting(ctx: InteriorBuildContext): voi
     { material: ctx.materials.accentBlueGlow, dayIntensity: 0.55, nightIntensity: 1.65 },
   );
 
-  // 4. Carefully budgeted warm architectural interior PointLights (9 key fixtures)
-  addWarmInteriorLight(ctx, shellGroup, -39, 4.9, -4.5, '#ffebd2', 24, 5.5, 22);
-  addWarmInteriorLight(ctx, shellGroup, -26, 4.9, -4.5, '#ffe7c8', 22, 5.2, 20);
-  addWarmInteriorLight(ctx, shellGroup, -13, 4.7, -5.0, '#ffeed8', 20, 4.8, 19);
-  addWarmInteriorLight(ctx, shellGroup, 2, 4.8, -5.0, '#ffe4c2', 22, 5.5, 23);
-  addWarmInteriorLight(ctx, shellGroup, 13, 4.8, -6.5, '#ffe2bc', 22, 5.5, 23);
-  addWarmInteriorLight(ctx, shellGroup, 31, 4.8, -5.0, '#ffe6c6', 24, 5.5, 21);
+  // 4. Carefully budgeted warm architectural interior PointLights (elevated to INTERIOR_FLOOR_Y = 0.98m)
+  addWarmInteriorLight(ctx, shellGroup, -41.5, INTERIOR_FLOOR_Y + 4.9, -6.5, '#ffefd8', 24, 5.8, 22);
+  addWarmInteriorLight(ctx, shellGroup, -31.8, INTERIOR_FLOOR_Y + 4.2, -4.2, '#ffebd0', 20, 5.2, 20);
+  addWarmInteriorLight(ctx, shellGroup, -23.5, INTERIOR_FLOOR_Y + 4.9, -7.8, '#eef6ff', 22, 5.4, 20);
+  addWarmInteriorLight(ctx, shellGroup, -13, INTERIOR_FLOOR_Y + 4.7, -5.0, '#ffeed8', 20, 4.8, 19);
+  addWarmInteriorLight(ctx, shellGroup, 2, INTERIOR_FLOOR_Y + 4.8, -5.0, '#ffe4c2', 22, 5.5, 23);
+  addWarmInteriorLight(ctx, shellGroup, 13, INTERIOR_FLOOR_Y + 4.8, -6.5, '#ffe2bc', 22, 5.5, 23);
+  addWarmInteriorLight(ctx, shellGroup, 31, INTERIOR_FLOOR_Y + 4.8, -5.0, '#ffe6c6', 24, 5.5, 21);
   // Concourse gallery uplights
-  addWarmInteriorLight(ctx, shellGroup, -24, 7.2, -17.0, '#fff0dc', 28, 4.0, 18);
-  addWarmInteriorLight(ctx, shellGroup, 12, 7.2, -17.0, '#fff0dc', 28, 4.0, 18);
-  // Outdoor Café Patio warm evening overhead accent
-  addWarmInteriorLight(ctx, shellGroup, 7, 4.4, 9.5, '#ffd8a8', 24, 1.5, 18);
+  addWarmInteriorLight(ctx, shellGroup, -24, INTERIOR_FLOOR_Y + 7.2, -17.0, '#fff0dc', 28, 4.0, 18);
+  addWarmInteriorLight(ctx, shellGroup, 12, INTERIOR_FLOOR_Y + 7.2, -17.0, '#fff0dc', 28, 4.0, 18);
+  // Outdoor Elevated Dark-Wood Café Deck warm evening overhead accent
+  addWarmInteriorLight(ctx, shellGroup, 7, PATIO_DECK_Y + 4.4, 9.5, '#ffd8a8', 26, 1.8, 18);
 }
 
 /**

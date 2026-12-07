@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { ActivityMode, TimeOfDay } from '../../types/world';
-import { getGroundElevation } from '../siteLayout';
+import { getGroundHeight } from '../siteLayout';
 
 export type NpcHairStyle = 'short' | 'wavy' | 'bun' | 'curly' | 'cap';
 
@@ -13,6 +13,7 @@ export type NpcRole =
   | 'cafe-laptop'
   | 'huddle-presenter'
   | 'huddle-audience'
+  | 'lounge'
   | 'conversing';
 
 export interface NpcSpec {
@@ -189,9 +190,19 @@ function createFlashTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+interface PathPiece {
+  kind: 'line' | 'quad';
+  ax: number;
+  az: number;
+  cx: number;
+  cz: number;
+  bx: number;
+  bz: number;
+  len: number;
+}
+
 interface PathCache {
-  points: Array<[number, number]>;
-  segLens: number[];
+  pieces: PathPiece[];
   totalLen: number;
 }
 
@@ -222,22 +233,107 @@ function activityRank(mode: ActivityMode): number {
   return 2;
 }
 
+/**
+ * Builds a C1-continuous closed loop with bounded quadratic Bezier corner fillets.
+ * Guarantees the convex hull property so strolling NPCs stay dead-center through
+ * doorways, stairways, crosswalks, and interior portals with zero spline overshoot.
+ */
 function buildPathCache(waypoints: Array<[number, number]>): PathCache {
-  const segLens: number[] = [];
-  let totalLen = 0;
-  for (let i = 0; i < waypoints.length; i++) {
-    const a = waypoints[i];
-    const b = waypoints[(i + 1) % waypoints.length];
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    segLens.push(len);
-    totalLen += len;
+  const n = waypoints.length;
+  const entryX = new Float64Array(n);
+  const entryZ = new Float64Array(n);
+  const exitX = new Float64Array(n);
+  const exitZ = new Float64Array(n);
+  const radii = new Float64Array(n);
+
+  for (let i = 0; i < n; i++) {
+    const pPrev = waypoints[(i - 1 + n) % n];
+    const pCurr = waypoints[i];
+    const pNext = waypoints[(i + 1) % n];
+
+    const inX = pCurr[0] - pPrev[0];
+    const inZ = pCurr[1] - pPrev[1];
+    const outX = pNext[0] - pCurr[0];
+    const outZ = pNext[1] - pCurr[1];
+    const inLen = Math.hypot(inX, inZ);
+    const outLen = Math.hypot(outX, outZ);
+
+    let r = 0;
+    if (inLen > 1e-4 && outLen > 1e-4) {
+      const inUX = inX / inLen;
+      const inUZ = inZ / inLen;
+      const outUX = outX / outLen;
+      const outUZ = outZ / outLen;
+      const dot = inUX * outUX + inUZ * outUZ;
+      if (dot < 0.995) {
+        r = Math.min(0.75, inLen * 0.32, outLen * 0.32);
+      }
+      entryX[i] = pCurr[0] - inUX * r;
+      entryZ[i] = pCurr[1] - inUZ * r;
+      exitX[i] = pCurr[0] + outUX * r;
+      exitZ[i] = pCurr[1] + outUZ * r;
+    } else {
+      entryX[i] = pCurr[0];
+      entryZ[i] = pCurr[1];
+      exitX[i] = pCurr[0];
+      exitZ[i] = pCurr[1];
+    }
+    radii[i] = r;
   }
-  return { points: waypoints, segLens, totalLen: Math.max(0.01, totalLen) };
+
+  const pieces: PathPiece[] = [];
+  let totalLen = 0;
+
+  for (let i = 0; i < n; i++) {
+    const next = (i + 1) % n;
+    const lineLen = Math.hypot(entryX[next] - exitX[i], entryZ[next] - exitZ[i]);
+    if (lineLen > 1e-4) {
+      pieces.push({
+        kind: 'line',
+        ax: exitX[i],
+        az: exitZ[i],
+        cx: 0,
+        cz: 0,
+        bx: entryX[next],
+        bz: entryZ[next],
+        len: lineLen,
+      });
+      totalLen += lineLen;
+    }
+
+    if (radii[next] > 1e-4) {
+      const ax = entryX[next];
+      const az = entryZ[next];
+      const cx = waypoints[next][0];
+      const cz = waypoints[next][1];
+      const bx = exitX[next];
+      const bz = exitZ[next];
+      // 4-chord arc length estimate for uniform walking speed around corners
+      let arcLen = 0;
+      let px = ax;
+      let pz = az;
+      for (let s = 1; s <= 4; s++) {
+        const t = s * 0.25;
+        const u = 1 - t;
+        const qx = u * u * ax + 2 * u * t * cx + t * t * bx;
+        const qz = u * u * az + 2 * u * t * cz + t * t * bz;
+        arcLen += Math.hypot(qx - px, qz - pz);
+        px = qx;
+        pz = qz;
+      }
+      if (arcLen > 1e-4) {
+        pieces.push({ kind: 'quad', ax, az, cx, cz, bx, bz, len: arcLen });
+        totalLen += arcLen;
+      }
+    }
+  }
+
+  return { pieces, totalLen: Math.max(0.01, totalLen) };
 }
 
 /**
- * Evaluates a smoothly corner-blended point and forward tangent along a closed 2D loop
- * with zero allocations.
+ * Evaluates a smoothly corner-filleted point and forward tangent along a closed 2D loop
+ * with zero per-frame allocations.
  */
 function sampleClosedLoop(
   path: PathCache,
@@ -245,54 +341,43 @@ function sampleClosedLoop(
   outPos: THREE.Vector2,
   outDir: THREE.Vector2,
 ): void {
-  const wrapped = ((dist % path.totalLen) + path.totalLen) % path.totalLen;
-  let accum = 0;
-  let segIdx = 0;
-  for (let i = 0; i < path.segLens.length; i++) {
-    if (wrapped <= accum + path.segLens[i] || i === path.segLens.length - 1) {
-      segIdx = i;
-      break;
-    }
-    accum += path.segLens[i];
+  const pieces = path.pieces;
+  if (pieces.length === 0) {
+    outPos.set(0, 0);
+    outDir.set(0, 1);
+    return;
   }
 
-  const pts = path.points;
-  const n = pts.length;
-  const pPrev = pts[(segIdx - 1 + n) % n];
-  const p0 = pts[segIdx];
-  const p1 = pts[(segIdx + 1) % n];
-  const p2 = pts[(segIdx + 2) % n];
+  const wrapped = ((dist % path.totalLen) + path.totalLen) % path.totalLen;
+  let accum = 0;
+  let piece = pieces[pieces.length - 1];
+  for (let i = 0; i < pieces.length; i++) {
+    const p = pieces[i];
+    if (wrapped <= accum + p.len || i === pieces.length - 1) {
+      piece = p;
+      break;
+    }
+    accum += p.len;
+  }
 
-  const segLen = Math.max(0.001, path.segLens[segIdx]);
-  const t = THREE.MathUtils.clamp((wrapped - accum) / segLen, 0, 1);
+  const t = THREE.MathUtils.clamp((wrapped - accum) / Math.max(1e-4, piece.len), 0, 1);
+  let x: number;
+  let z: number;
+  let dx: number;
+  let dz: number;
 
-  // Catmull-Rom spline evaluation in XZ for organic curved strolling paths
-  const t2 = t * t;
-  const t3 = t2 * t;
-
-  const x =
-    0.5 *
-    (2 * p0[0] +
-      (-pPrev[0] + p1[0]) * t +
-      (2 * pPrev[0] - 5 * p0[0] + 4 * p1[0] - p2[0]) * t2 +
-      (-pPrev[0] + 3 * p0[0] - 3 * p1[0] + p2[0]) * t3);
-  const z =
-    0.5 *
-    (2 * p0[1] +
-      (-pPrev[1] + p1[1]) * t +
-      (2 * pPrev[1] - 5 * p0[1] + 4 * p1[1] - p2[1]) * t2 +
-      (-pPrev[1] + 3 * p0[1] - 3 * p1[1] + p2[1]) * t3);
-
-  const dx =
-    0.5 *
-    ((-pPrev[0] + p1[0]) +
-      2 * (2 * pPrev[0] - 5 * p0[0] + 4 * p1[0] - p2[0]) * t +
-      3 * (-pPrev[0] + 3 * p0[0] - 3 * p1[0] + p2[0]) * t2);
-  const dz =
-    0.5 *
-    ((-pPrev[1] + p1[1]) +
-      2 * (2 * pPrev[1] - 5 * p0[1] + 4 * p1[1] - p2[1]) * t +
-      3 * (-pPrev[1] + 3 * p0[1] - 3 * p1[1] + p2[1]) * t2);
+  if (piece.kind === 'line') {
+    dx = piece.bx - piece.ax;
+    dz = piece.bz - piece.az;
+    x = piece.ax + dx * t;
+    z = piece.az + dz * t;
+  } else {
+    const u = 1 - t;
+    x = u * u * piece.ax + 2 * u * t * piece.cx + t * t * piece.bx;
+    z = u * u * piece.az + 2 * u * t * piece.cz + t * t * piece.bz;
+    dx = 2 * u * (piece.cx - piece.ax) + 2 * t * (piece.bx - piece.cx);
+    dz = 2 * u * (piece.cz - piece.az) + 2 * t * (piece.bz - piece.cz);
+  }
 
   outPos.set(x, z);
   const dLen = Math.hypot(dx, dz);
@@ -451,8 +536,12 @@ export function createCrowdRig(specs: NpcSpec[]): CrowdRigHandle {
   let lanyardCount = 0;
   let coffeeCount = 0;
   let phoneCount = 0;
+  let flashCount = 0;
   let laptopCount = 0;
   let toteCount = 0;
+
+  const initPos2 = new THREE.Vector2();
+  const initDir2 = new THREE.Vector2();
 
   const npcs: RuntimeNpc[] = specs.map((spec, index) => {
     const hairSlot = hairCounts[spec.hairStyle]++;
@@ -460,15 +549,22 @@ export function createCrowdRig(specs: NpcSpec[]): CrowdRigHandle {
     const lanyardSlot = spec.hasLanyard ? lanyardCount++ : -1;
     const coffeeSlot = spec.hasCoffeeCup ? coffeeCount++ : -1;
     const phoneSlot = spec.hasPhone ? phoneCount++ : -1;
-    const flashSlot = spec.role === 'photographer' && spec.hasPhone ? phoneSlot : -1;
+    const flashSlot = spec.role === 'photographer' && spec.hasPhone ? flashCount++ : -1;
     const laptopSlot = spec.hasLaptop ? laptopCount++ : -1;
     const toteSlot = spec.hasTote ? toteCount++ : -1;
 
     const path = spec.waypoints && spec.waypoints.length >= 3 ? buildPathCache(spec.waypoints) : undefined;
-    const initX = spec.position ? spec.position[0] : (spec.waypoints?.[0][0] ?? 0);
-    const initZ = spec.position ? spec.position[1] : (spec.waypoints?.[0][1] ?? 18);
+    const distTraveled = path ? (spec.phaseOffset / (Math.PI * 2)) * path.totalLen : 0;
+
+    let initX = spec.position ? spec.position[0] : (spec.waypoints?.[0][0] ?? 0);
+    let initZ = spec.position ? spec.position[1] : (spec.waypoints?.[0][1] ?? 26);
     let initYaw = 0;
-    if (spec.position && spec.lookAt) {
+    if (path) {
+      sampleClosedLoop(path, distTraveled, initPos2, initDir2);
+      initX = initPos2.x;
+      initZ = initPos2.y;
+      initYaw = Math.atan2(initDir2.x, initDir2.y);
+    } else if (spec.position && spec.lookAt) {
       initYaw = Math.atan2(spec.lookAt[0] - spec.position[0], spec.lookAt[1] - spec.position[1]);
     }
 
@@ -477,9 +573,9 @@ export function createCrowdRig(specs: NpcSpec[]): CrowdRigHandle {
       index,
       visible: true,
       path,
-      distTraveled: path ? (spec.phaseOffset / (Math.PI * 2)) * path.totalLen : 0,
+      distTraveled,
       x: initX,
-      y: getGroundElevation(initX, initZ),
+      y: getGroundHeight(initX, initZ),
       z: initZ,
       yaw: initYaw,
       walkPhase: spec.phaseOffset * 3.1,
@@ -506,7 +602,7 @@ export function createCrowdRig(specs: NpcSpec[]): CrowdRigHandle {
   const lanyardMesh = lanyardCount > 0 ? makeInst(lanyardGeo, propMat, lanyardCount, false) : null;
   const coffeeMesh = coffeeCount > 0 ? makeInst(coffeeCupGeo, propMat, coffeeCount, false) : null;
   const phoneMesh = phoneCount > 0 ? makeInst(phoneGeo, phoneMat, phoneCount, false) : null;
-  const flashMesh = phoneCount > 0 ? makeInst(flashGeo, flashMat, phoneCount, false) : null;
+  const flashMesh = flashCount > 0 ? makeInst(flashGeo, flashMat, flashCount, false) : null;
   const laptopBaseMesh = laptopCount > 0 ? makeInst(laptopBaseGeo, metalPropMat, laptopCount, false) : null;
   const laptopScreenMesh = laptopCount > 0 ? makeInst(laptopScreenGeo, laptopScreenMat, laptopCount, false) : null;
   const toteMesh = toteCount > 0 ? makeInst(toteGeo, propMat, toteCount) : null;
@@ -708,32 +804,40 @@ export function createCrowdRig(specs: NpcSpec[]): CrowdRigHandle {
 
       if (s.role === 'stroll' && npc.path) {
         const speed = s.walkSpeed ?? 1.25;
-        npc.distTraveled = (npc.distTraveled + speed * dt) % npc.path.totalLen;
+        const stepDist = speed * dt;
+        npc.distTraveled = (npc.distTraveled + stepDist) % npc.path.totalLen;
         sampleClosedLoop(npc.path, npc.distTraveled, _p2, _d2);
         npc.x = _p2.x;
         npc.z = _p2.y;
-        npc.y = getGroundElevation(npc.x, npc.z);
+        const prevY = npc.y;
+        npc.y = getGroundHeight(npc.x, npc.z);
+
+        // Detect concrete stair / ADA ramp incline for authentic climbing & descending gait
+        const slope = stepDist > 0.0005 ? (npc.y - prevY) / stepDist : 0;
+        const climbUp = slope > 0.1 ? Math.min(1, (slope - 0.1) * 3.5) : 0;
+        const climbDown = slope < -0.1 ? Math.min(1, (-slope - 0.1) * 3.5) : 0;
 
         const targetYaw = Math.atan2(_d2.x, _d2.y);
         // Shortest angular wrap
         let diff = targetYaw - npc.yaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        npc.yaw += diff * Math.min(1, dt * 8.5);
+        npc.yaw += diff * Math.min(1, dt * 9.5);
 
         npc.walkPhase += dt * (4.8 + speed * 2.1);
         const w = npc.walkPhase;
-        const stride = Math.sin(w) * 0.48;
-        const bob = Math.abs(Math.cos(w)) * 0.036;
-        hipY = 0.84 + bob;
-        torsoPitch = 0.04;
+        const strideAmp = 0.48 - climbUp * 0.07 - climbDown * 0.1;
+        const stride = Math.sin(w) * strideAmp;
+        const bob = Math.abs(Math.cos(w)) * (0.036 + climbUp * 0.014);
+        hipY = 0.84 + bob - climbUp * 0.02;
+        torsoPitch = 0.04 + climbUp * 0.09 - climbDown * 0.05;
         torsoYaw = -stride * 0.12;
 
-        lThighX = stride;
-        rThighX = -stride;
-        // Natural trailing-leg knee flex during swing phase
-        lKneeX = Math.max(0, Math.sin(w - 0.85)) * 0.52;
-        rKneeX = Math.max(0, Math.sin(w + Math.PI - 0.85)) * 0.52;
+        lThighX = stride - climbUp * 0.16;
+        rThighX = -stride - climbUp * 0.16;
+        // Natural trailing-leg knee flex + extra lift on stairs
+        lKneeX = Math.max(0, Math.sin(w - 0.85)) * (0.52 + climbUp * 0.32) + climbUp * 0.12;
+        rKneeX = Math.max(0, Math.sin(w + Math.PI - 0.85)) * (0.52 + climbUp * 0.32) + climbUp * 0.12;
 
         lShoulderX = -stride * 0.62;
         lElbowX = -0.18 - Math.max(0, -stride) * 0.25;
@@ -746,7 +850,7 @@ export function createCrowdRig(specs: NpcSpec[]): CrowdRigHandle {
           rElbowX = -0.18 - Math.max(0, stride) * 0.25;
         }
         headYaw = Math.sin(elapsed * 0.55 + ph) * 0.22;
-        headPitch = Math.sin(elapsed * 0.38 + ph * 1.7) * 0.06;
+        headPitch = Math.sin(elapsed * 0.38 + ph * 1.7) * 0.06 + climbDown * 0.16 - climbUp * 0.06;
       } else if (s.role === 'photographer') {
         // Cycle: raise Pixel phone -> frame -> snap with subtle flash -> lower & review
         const cycle = (elapsed * 0.14 + ph) % 1;
@@ -847,7 +951,7 @@ export function createCrowdRig(specs: NpcSpec[]): CrowdRigHandle {
         if (s.position) {
           npc.x = s.position[0] + pace * 0.7;
           npc.z = s.position[1] + pace * 0.7;
-          npc.y = getGroundElevation(npc.x, npc.z);
+          npc.y = getGroundHeight(npc.x, npc.z);
         }
         hipY = 0.84 + Math.abs(Math.cos(elapsed * 2.0)) * 0.012;
         torsoYaw = Math.sin(elapsed * 0.62 + ph) * 0.18;
@@ -890,6 +994,39 @@ export function createCrowdRig(specs: NpcSpec[]): CrowdRigHandle {
         rShoulderX = THREE.MathUtils.lerp(-0.34, -2.35, handUp);
         rShoulderZ = THREE.MathUtils.lerp(-0.08, -0.12, handUp);
         rElbowX = THREE.MathUtils.lerp(-0.78, -0.32, handUp);
+      } else if (s.role === 'lounge') {
+        // Relaxed seated posture for Google Store Big G Lounge low charcoal couches & terrace benches
+        const seatH = s.seatHeight ?? 0.42;
+        rootLiftY = Math.max(0, seatH - 0.46);
+        hipY = Math.min(seatH, 0.46) + 0.06;
+        lThighX = -1.36;
+        rThighX = -1.32;
+        lKneeX = 1.26;
+        rKneeX = 1.22;
+
+        torsoPitch = -0.07 + Math.sin(elapsed * 0.55 + ph) * 0.025;
+        torsoYaw = Math.sin(elapsed * 0.4 + ph) * 0.09;
+        headYaw = Math.sin(elapsed * 0.65 + ph) * 0.24;
+        headPitch = s.hasPhone
+          ? 0.22 + Math.sin(elapsed * 0.8 + ph) * 0.05
+          : Math.sin(elapsed * 0.9 + ph) * 0.06;
+
+        if (s.hasPhone) {
+          rShoulderX = -0.62 + Math.sin(elapsed * 0.9 + ph) * 0.04;
+          rShoulderZ = 0.14;
+          rElbowX = -1.08;
+          lShoulderX = -0.32;
+          lShoulderZ = 0.08;
+          lElbowX = -0.78;
+          phoneInHand = true;
+        } else {
+          lShoulderX = -0.26 + Math.sin(elapsed * 0.8 + ph) * 0.06;
+          lShoulderZ = 0.12;
+          lElbowX = -0.64;
+          rShoulderX = -0.28 + Math.cos(elapsed * 0.75 + ph) * 0.07;
+          rShoulderZ = -0.12;
+          rElbowX = -0.68;
+        }
       } else {
         // 'shopper', 'staff', 'conversing' — natural standing interactions & gestures
         hipY = 0.84 + Math.sin(elapsed * 1.65 + ph) * 0.007;

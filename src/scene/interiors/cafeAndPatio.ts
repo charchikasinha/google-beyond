@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { INTERIOR_FLOOR_Y, STANDARD_CEILING_Y } from '../siteLayout';
+import { INTERIOR_FLOOR_Y, PATIO_DECK_Y, STANDARD_CEILING_Y } from '../siteLayout';
 import {
   addAABBCollider,
   addCylinderCollider,
@@ -9,6 +9,7 @@ import {
   buildSculptedMidCenturyChair,
   createCapsuleShape,
   createPortraitKioskTexture,
+  createRng,
   makeCanvas2D,
   type InteriorBuildContext,
 } from './shared';
@@ -843,68 +844,268 @@ function buildCondimentWaterBar(ctx: InteriorBuildContext): THREE.Group {
   return g;
 }
 
-function buildShadeUmbrella(ctx: InteriorBuildContext): THREE.Group {
+/**
+ * Builds an authentic cream/tan architectural SQUARE market umbrella (Photo 6 0ff7a326.jpg):
+ * - 2.76m × 2.76m slightly pitched square pyramid-hip canvas canopy (#e6dfd2)
+ * - Visible dark charcoal underside radial & diagonal ribs + top wind-vent cap
+ * - Dark-charcoal steel center mast, square heavy steel deck baseplate & warm evening hub glow
+ */
+function buildSquareMarketUmbrella(ctx: InteriorBuildContext): THREE.Group {
   const g = new THREE.Group();
 
   const base = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.CylinderGeometry(0.28, 0.32, 0.08, 16)),
+    ctx.registry.trackGeo(new THREE.BoxGeometry(0.54, 0.045, 0.54)),
     ctx.materials.matteBlackMetal,
   );
-  base.position.y = 0.04;
+  base.position.y = 0.022;
   g.add(base);
 
   const pole = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.CylinderGeometry(0.032, 0.036, 2.95, 12)),
+    ctx.registry.trackGeo(new THREE.CylinderGeometry(0.032, 0.036, 2.92, 12)),
     ctx.materials.matteBlackMetal,
   );
-  pole.position.y = 1.48;
+  pole.position.y = 1.46;
   pole.castShadow = true;
   g.add(pole);
 
   const canvasMat = ctx.registry.trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#f2ece0',
+      color: '#e6dfd2',
       roughness: 0.88,
       metalness: 0.0,
       side: THREE.DoubleSide,
     }),
   );
+
+  // 4-sided pyramid rotated PI/4 -> crisp architectural SQUARE market umbrella canopy (2.76m × 2.76m!)
   const canopy = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.ConeGeometry(1.78, 0.52, 8, 1, true)),
+    ctx.registry.trackGeo(new THREE.ConeGeometry(1.96, 0.52, 4, 1, true)),
     canvasMat,
   );
-  canopy.position.y = 2.95;
+  canopy.position.y = 2.94;
+  canopy.rotation.y = Math.PI * 0.25;
   canopy.castShadow = true;
   canopy.receiveShadow = true;
   g.add(canopy);
 
-  // Subtle architectural radial ribs under canopy
-  for (let r = 0; r < 8; r++) {
-    const ang = (r / 8) * Math.PI * 2;
-    const rib = new THREE.Mesh(
-      ctx.registry.trackGeo(new THREE.BoxGeometry(0.018, 0.018, 1.72)),
-      ctx.materials.matteBlackMetal,
-    );
-    rib.position.set(Math.sin(ang) * 0.84, 2.82, Math.cos(ang) * 0.84);
-    rib.rotation.y = ang;
-    rib.rotation.x = 0.28;
-    g.add(rib);
-  }
-
+  // Top square wind-vent cap
   const ventCap = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.ConeGeometry(0.45, 0.16, 8)),
+    ctx.registry.trackGeo(new THREE.ConeGeometry(0.56, 0.16, 4)),
     canvasMat,
   );
   ventCap.position.y = 3.24;
+  ventCap.rotation.y = Math.PI * 0.25;
   g.add(ventCap);
 
+  // Visible dark structural underside ribs (4 corner diagonals + 4 cardinal ribs, Photo 6!)
+  for (let r = 0; r < 8; r++) {
+    const ang = (r / 8) * Math.PI * 2;
+    const isCorner = r % 2 === 1;
+    const ribLen = isCorner ? 1.88 : 1.36;
+    const rib = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(0.02, 0.02, ribLen)),
+      ctx.materials.matteBlackMetal,
+    );
+    rib.position.set(Math.sin(ang) * (ribLen * 0.5), 2.8, Math.cos(ang) * (ribLen * 0.5));
+    rib.rotation.y = ang;
+    rib.rotation.x = isCorner ? 0.27 : 0.34;
+    g.add(rib);
+  }
+
+  // Subtle warm evening collar glow under umbrella hub
   const hubGlow = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.TorusGeometry(0.16, 0.022, 8, 18)),
+    ctx.registry.trackGeo(new THREE.TorusGeometry(0.14, 0.02, 8, 16)),
     ctx.materials.pendantGlow,
   );
   hubGlow.rotation.x = Math.PI / 2;
-  hubGlow.position.y = 2.66;
+  hubGlow.position.y = 2.64;
   g.add(hubGlow);
+
+  return g;
+}
+
+/**
+ * Builds suspended matte-white rectangular overhead ceiling planter troughs dripping with
+ * lush cascading green trailing ivy/pothos vines just inside the Café's tall front glass
+ * (matching Photo 7 f56d745b.jpg!). Uses 2 InstancedMeshes for all hanging foliage clusters.
+ */
+function buildSuspendedIvyPlanterTroughs(
+  ctx: InteriorBuildContext,
+  cafeGroup: THREE.Group,
+): void {
+  const troughGroup = new THREE.Group();
+  troughGroup.name = 'cafe-suspended-ivy-troughs';
+  cafeGroup.add(troughGroup);
+
+  const troughY = INTERIOR_FLOOR_Y + 3.68; // 4.66m world Y (clearly visible through tall upper glass!)
+  const troughZ = 3.02; // just inside South front glass wall (Z = 4.0)
+  const troughDefs: Array<{ x: number; len: number }> = [
+    { x: -2.6, len: 4.8 },
+    { x: 8.1, len: 4.6 },
+    { x: 17.4, len: 3.6 },
+  ];
+
+  const darkMatrices: THREE.Matrix4[] = [];
+  const brightMatrices: THREE.Matrix4[] = [];
+  const rand = createRng(9124);
+  const dummy = new THREE.Object3D();
+
+  for (const td of troughDefs) {
+    // Matte-white architectural rectangular planter trough box
+    const box = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(td.len, 0.36, 0.44)),
+      ctx.materials.chalkPlaster,
+    );
+    box.position.set(td.x, troughY, troughZ);
+    box.castShadow = false;
+    box.receiveShadow = true;
+    troughGroup.add(box);
+
+    // Dark soil bed tucked cleanly inside top of white trough
+    const soil = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(td.len - 0.08, 0.05, 0.36)),
+      ctx.materials.acousticFeltDark,
+    );
+    soil.position.set(td.x, troughY + 0.16, troughZ);
+    troughGroup.add(soil);
+
+    // Slim stainless ceiling suspension cables anchoring trough up to STANDARD_CEILING_Y
+    const rodLen = Math.max(0.4, STANDARD_CEILING_Y - (troughY + 0.18));
+    for (const endSign of [-1, 1]) {
+      const rx = td.x + endSign * (td.len * 0.5 - 0.35);
+      const cable = new THREE.Mesh(
+        ctx.registry.trackGeo(new THREE.CylinderGeometry(0.011, 0.011, rodLen, 6)),
+        ctx.materials.brushedSteel,
+      );
+      cable.position.set(rx, troughY + 0.18 + rodLen * 0.5, troughZ);
+      troughGroup.add(cable);
+    }
+
+    // Lush overflowing mounded foliage along top of trough + cascading trailing ivy vines!
+    const topClumps = Math.floor(td.len * 5.2);
+    for (let i = 0; i < topClumps; i++) {
+      const fx = td.x - td.len * 0.48 + (i / Math.max(1, topClumps - 1)) * (td.len * 0.96);
+      const fz = troughZ + (rand() - 0.5) * 0.28;
+      const fy = troughY + 0.24 + rand() * 0.2;
+      const s = 0.14 + rand() * 0.1;
+      dummy.position.set(fx, fy, fz);
+      dummy.rotation.set(rand() * 0.8, rand() * Math.PI, rand() * 0.8);
+      dummy.scale.set(s * 1.25, s * 0.85, s * 1.1);
+      dummy.updateMatrix();
+      (i % 2 === 0 ? darkMatrices : brightMatrices).push(dummy.matrix.clone());
+    }
+
+    // Trailing cascading ivy/pothos tendrils dripping 0.5m..1.35m down BOTH front (+Z) & back (-Z)!
+    const vineCols = Math.floor(td.len * 3.8);
+    for (let v = 0; v < vineCols; v++) {
+      const vx = td.x - td.len * 0.46 + (v / Math.max(1, vineCols - 1)) * (td.len * 0.92);
+      for (const side of [1, -1]) {
+        const dropLen = 0.45 + rand() * 0.92;
+        const leafNodes = Math.max(4, Math.floor(dropLen / 0.15));
+        for (let n = 0; n < leafNodes; n++) {
+          const frac = n / leafNodes;
+          const swayX = Math.sin(frac * 4.5 + v * 1.3) * 0.06;
+          const ly = troughY + 0.16 - frac * dropLen;
+          const lz = troughZ + side * (0.24 + Math.sin(frac * 3.2) * 0.04);
+          const ls = (0.095 - frac * 0.032) * (0.85 + rand() * 0.35);
+          dummy.position.set(vx + swayX, ly, lz);
+          dummy.rotation.set(rand() * 0.7, rand() * Math.PI, rand() * 0.7);
+          dummy.scale.set(ls * 1.15, ls * 1.35, ls * 0.72);
+          dummy.updateMatrix();
+          ((v + n) % 3 === 0 ? brightMatrices : darkMatrices).push(dummy.matrix.clone());
+        }
+      }
+    }
+  }
+
+  const leafGeo = ctx.registry.trackGeo(new THREE.DodecahedronGeometry(1, 0));
+  const darkInst = new THREE.InstancedMesh(leafGeo, ctx.materials.trailingIvyDark, darkMatrices.length);
+  for (let i = 0; i < darkMatrices.length; i++) darkInst.setMatrixAt(i, darkMatrices[i]);
+  darkInst.instanceMatrix.needsUpdate = true;
+
+  const brightInst = new THREE.InstancedMesh(
+    leafGeo,
+    ctx.materials.trailingIvyBright,
+    brightMatrices.length,
+  );
+  for (let i = 0; i < brightMatrices.length; i++) brightInst.setMatrixAt(i, brightMatrices[i]);
+  brightInst.instanceMatrix.needsUpdate = true;
+
+  troughGroup.add(darkInst, brightInst);
+}
+
+/**
+ * Builds a sleek tall matte dark-bronze cylindrical planter overflowing with lush
+ * California olive & rosemary foliage (matching Photo 6 right foreground & Photo 7!).
+ */
+function buildTallBronzePlanter(
+  ctx: InteriorBuildContext,
+  shrubMats: THREE.Material[],
+  radius = 0.42,
+  height = 0.94,
+  seed = 404,
+): THREE.Group {
+  const g = new THREE.Group();
+  const rand = createRng(seed);
+
+  const cyl = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.CylinderGeometry(radius, radius * 0.96, height, 22)),
+    ctx.materials.matteDarkBronze,
+  );
+  cyl.position.y = height * 0.5;
+  cyl.castShadow = true;
+  cyl.receiveShadow = true;
+  g.add(cyl);
+
+  // Subtle recessed dark rim collar
+  const rim = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.TorusGeometry(radius - 0.015, 0.016, 8, 22)),
+    ctx.materials.matteBlackMetal,
+  );
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = height;
+  g.add(rim);
+
+  const soil = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.CylinderGeometry(radius - 0.03, radius - 0.03, 0.04, 16)),
+    ctx.materials.acousticFeltDark,
+  );
+  soil.position.y = height - 0.03;
+  g.add(soil);
+
+  // Compact, fine-textured Mediterranean olive & rosemary shrub crown (Photo 6 0ff7a326.jpg!)
+  // Subtle woody stems fanning gently inside the crown
+  for (let st = 0; st < 6; st++) {
+    const sang = (st / 6) * Math.PI * 2 + rand() * 0.35;
+    const stem = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.CylinderGeometry(0.011, 0.016, 0.28, 6)),
+      ctx.materials.darkWalnutSlats,
+    );
+    stem.position.set(Math.cos(sang) * 0.1, height + 0.08, Math.sin(sang) * 0.1);
+    stem.rotation.set(Math.sin(sang) * 0.38, 0, -Math.cos(sang) * 0.38);
+    g.add(stem);
+  }
+
+  // 34 small varied deep-olive & rosemary foliage sprigs hugging the bronze planter rim organically
+  for (let k = 0; k < 34; k++) {
+    const tier = k < 10 ? 2 : k < 22 ? 1 : 0; // 0 = outer rim drape, 1 = mid mound, 2 = compact crown
+    const ang = (k / (tier === 0 ? 12 : tier === 1 ? 12 : 10)) * Math.PI * 2 + rand() * 0.55;
+    const maxR = (tier === 0 ? 0.36 : tier === 1 ? 0.24 : 0.12) * (radius / 0.42);
+    const rad = maxR * (0.68 + rand() * 0.36);
+    const sprigR = (tier === 2 ? 0.072 : 0.062) + rand() * 0.042;
+    const liftY =
+      tier === 0 ? 0.02 + rand() * 0.1 : tier === 1 ? 0.12 + rand() * 0.13 : 0.22 + rand() * 0.14;
+
+    const sprig = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.DodecahedronGeometry(sprigR, 0)),
+      shrubMats[k % shrubMats.length],
+    );
+    sprig.scale.set(1.15 + rand() * 0.35, 0.72 + rand() * 0.42, 0.95 + rand() * 0.35);
+    sprig.position.set(Math.cos(ang) * rad, height + liftY, Math.sin(ang) * rad);
+    sprig.rotation.set(rand() * 0.9, rand() * Math.PI, rand() * 0.9);
+    sprig.castShadow = false;
+    g.add(sprig);
+  }
 
   return g;
 }
@@ -1080,12 +1281,13 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
   menuCanopy.position.set(0, 3.45, 0);
   counterGroup.add(menuCanopy);
 
+  const menuRodLen = Math.max(0.4, STANDARD_CEILING_Y - (INTERIOR_FLOOR_Y + 3.45) - 0.53);
   for (const rx of [-1.8, 0, 1.8]) {
     const rod = new THREE.Mesh(
-      ctx.registry.trackGeo(new THREE.CylinderGeometry(0.016, 0.016, STANDARD_CEILING_Y - 3.6, 8)),
+      ctx.registry.trackGeo(new THREE.CylinderGeometry(0.016, 0.016, menuRodLen, 8)),
       ctx.materials.matteBlackMetal,
     );
-    rod.position.set(rx, (STANDARD_CEILING_Y - 3.45) * 0.5 + 0.2, 0);
+    rod.position.set(rx, 0.53 + menuRodLen * 0.5, 0);
     menuCanopy.add(rod);
   }
 
@@ -1461,7 +1663,7 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
       `Café Mural Banquette ${idx + 1}`,
       'cafe',
       [bx, INTERIOR_FLOOR_Y + 0.04, -12.82],
-      [7, 1.4, -9.8],
+      [7, INTERIOR_FLOOR_Y + 1.4, -9.8],
       [bx, INTERIOR_FLOOR_Y, -10.65],
     );
   });
@@ -1485,7 +1687,7 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
       x: -4.1,
       z: -0.2,
       shellMat: ctx.materials.cafeSageShell,
-      look: [2, 2.0, 26],
+      look: [2, 2.8, 36],
       standDx: 1.0,
     },
     {
@@ -1495,7 +1697,7 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
       x: -4.1,
       z: 2.1,
       shellMat: ctx.materials.cafeCreamShell,
-      look: [2, 2.0, 28],
+      look: [2, 2.8, 36],
       standDx: 1.0,
     },
     {
@@ -1505,7 +1707,7 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
       x: 18.0,
       z: -0.2,
       shellMat: ctx.materials.matteCharcoalShell,
-      look: [8, 2.0, 26],
+      look: [8, 2.8, 36],
       standDx: -1.0,
     },
     {
@@ -1515,7 +1717,7 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
       x: 18.0,
       z: 2.1,
       shellMat: ctx.materials.cafeTerracottaShell,
-      look: [4, 2.2, 28],
+      look: [4, 3.0, 36],
       standDx: -1.0,
     },
   ];
@@ -1621,7 +1823,7 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
       z: 2.05,
       rotY: Math.PI / 2,
       shellMat: ctx.materials.cafeTerracottaShell,
-      look: [3, 2.5, 29],
+      look: [2, 3.0, 36],
       stand: [5.75, INTERIOR_FLOOR_Y, 2.05],
     },
     {
@@ -1631,7 +1833,7 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
       z: 2.05,
       rotY: -Math.PI / 2,
       shellMat: ctx.materials.cafeSageShell,
-      look: [2, 2.5, 29],
+      look: [2, 3.0, 36],
       stand: [9.05, INTERIOR_FLOOR_Y, 2.05],
     },
     {
@@ -1641,7 +1843,7 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
       z: 1.05,
       rotY: Math.PI / 2,
       shellMat: ctx.materials.cafeCreamShell,
-      look: [7, 1.5, -9.8],
+      look: [7, INTERIOR_FLOOR_Y + 1.5, -9.8],
       stand: [5.75, INTERIOR_FLOOR_Y, 1.05],
     },
     {
@@ -1651,7 +1853,7 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
       z: 1.05,
       rotY: -Math.PI / 2,
       shellMat: ctx.materials.matteCharcoalShell,
-      look: [7, 1.5, -9.8],
+      look: [7, INTERIOR_FLOOR_Y + 1.5, -9.8],
       stand: [9.05, INTERIOR_FLOOR_Y, 1.05],
     },
   ];
@@ -1675,21 +1877,26 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
   }
 
   // =========================================================================
-  // 5. FOUR LUSH POTTED INDOOR OLIVE & FICUS TREES IN RIBBED CERAMIC PLANTERS
+  // 5. SUSPENDED WHITE PLANTER TROUGHS WITH TRAILING IVY + TERRACOTTA/BRONZE TREES (Photo 7!)
   // =========================================================================
+  buildSuspendedIvyPlanterTroughs(ctx, cafeGroup);
+
   const cafeTrees: Array<{
     id: string;
     x: number;
     z: number;
     variant: 'olive' | 'ficus';
-    pot: 'terracotta' | 'cream';
+    pot: 'terracotta' | 'cream' | 'slate';
     scale: number;
     seed: number;
   }> = [
     { id: 'cafe-tree-nw', x: 3.25, z: -13.12, variant: 'olive', pot: 'cream', scale: 1.05, seed: 301 },
     { id: 'cafe-tree-ne', x: 10.72, z: -13.12, variant: 'ficus', pot: 'terracotta', scale: 1.04, seed: 307 },
-    { id: 'cafe-tree-sw', x: -5.22, z: 3.12, variant: 'ficus', pot: 'terracotta', scale: 1.0, seed: 313 },
-    { id: 'cafe-tree-se', x: 19.18, z: 3.12, variant: 'olive', pot: 'cream', scale: 1.02, seed: 319 },
+    { id: 'cafe-tree-sw', x: -5.22, z: 3.12, variant: 'ficus', pot: 'terracotta', scale: 1.08, seed: 313 },
+    { id: 'cafe-tree-se', x: 19.18, z: 3.12, variant: 'olive', pot: 'terracotta', scale: 1.06, seed: 319 },
+    // Additional tall terracotta/bronze window planters framing the center front glass (Photo 7!)
+    { id: 'cafe-tree-win-w', x: 5.9, z: 3.22, variant: 'ficus', pot: 'terracotta', scale: 1.02, seed: 325 },
+    { id: 'cafe-tree-win-e', x: 10.1, z: 3.22, variant: 'olive', pot: 'slate', scale: 0.98, seed: 331 },
   ];
   for (const tr of cafeTrees) {
     const tree = buildPottedIndoorTree(ctx, tr.variant, tr.pot, tr.scale, tr.seed);
@@ -1699,7 +1906,7 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
   }
 
   // Warm indoor glass globe pendants over Espresso Island, Mural Banquette & Communal Table
-  // Island pendants stay strictly at Z = -8.65, Y = 4.05 — 100% clear of menuCanopy (Z = -9.9, Y = 3.45)!
+  // Elevated cleanly by +INTERIOR_FLOOR_Y and 100% clear of menuCanopy!
   for (const [px, pz, drop] of [
     [5.2, -8.65, 4.05],
     [7.0, -8.65, 4.05],
@@ -1710,24 +1917,308 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
     [7.4, 1.15, 3.78],
     [7.4, 2.2, 3.78],
   ]) {
-    const pend = buildPendantLight(ctx, STANDARD_CEILING_Y, drop, 0.18);
+    const pend = buildPendantLight(ctx, STANDARD_CEILING_Y, INTERIOR_FLOOR_Y + drop, 0.18);
     pend.position.set(px, 0, pz);
     cafeGroup.add(pend);
   }
 
   // =========================================================================
-  // 6. HARMONIZED SHADED OUTDOOR TEAK PATIO (X:[-6,22], Z:[4,16], y = 0.02)
-  // Matches indoor California sage / terracotta / cream / matte-charcoal seating palette!
+  // 6. PHOTO-ACCURATE ELEVATED DARK-WALNUT/IPE WOODEN CAFÉ DECK (Photo 6 0ff7a326.jpg!)
+  //    Footprint: X:[-6, 22], Z:[4.0, 15.6], top surface at y = PATIO_DECK_Y = 0.98m
+  //    Cleanly notched around stairs-cafe-deck (X:[0.0, 7.5], Z:[14.2, 15.6])!
   // =========================================================================
   const patioGroup = new THREE.Group();
-  patioGroup.name = 'cafe-outdoor-teak-patio';
+  patioGroup.name = 'cafe-outdoor-dark-wood-deck';
   cafeGroup.add(patioGroup);
 
-  const patioChairMats = [
-    ctx.materials.cafeTerracottaShell,
-    ctx.materials.cafeSageShell,
-    ctx.materials.cafeCreamShell,
+  // 6a. Rich dark espresso/walnut horizontal-slatted wooden deck floor slabs (0.04m thick, flush at 0.98m)
+  const deckSlabThickness = 0.04;
+  const deckSlabCenterY = PATIO_DECK_Y - deckSlabThickness * 0.5;
+  const deckSections: Array<{ minX: number; maxX: number; minZ: number; maxZ: number }> = [
+    // Main northern deck expanse (X:[-6, 22], Z:[4.0, 14.2])
+    { minX: -6.0, maxX: 22.0, minZ: 4.0, maxZ: 14.2 },
+    // South-West deck wing (west of stairs-cafe-deck X:[0.0, 7.5])
+    { minX: -6.0, maxX: 0.0, minZ: 14.2, maxZ: 15.6 },
+    // South-East deck wing (east of stairs-cafe-deck X:[0.0, 7.5])
+    { minX: 7.5, maxX: 22.0, minZ: 14.2, maxZ: 15.6 },
+  ];
+  for (const ds of deckSections) {
+    const w = ds.maxX - ds.minX;
+    const d = ds.maxZ - ds.minZ;
+    const mesh = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(w, deckSlabThickness, d)),
+      ctx.materials.darkWalnutDeck,
+    );
+    mesh.position.set((ds.minX + ds.maxX) * 0.5, deckSlabCenterY, (ds.minZ + ds.maxZ) * 0.5);
+    mesh.receiveShadow = true;
+    patioGroup.add(mesh);
+  }
+
+  // Crisp dark-bronze threshold edging framing the top of stairs-cafe-deck (Photo 6!)
+  const stairLip = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(7.56, 0.046, 0.08)),
+    ctx.materials.matteDarkBronze,
+  );
+  stairLip.position.set(3.75, deckSlabCenterY + 0.002, 14.2);
+  patioGroup.add(stairLip);
+
+  // 6b. CONTINUOUS BUILT-IN HORIZONTAL-SLATTED DARK-WOOD PERIMETER BENCHES WITH CUSHIONS (Photo 6!)
+  //     Uses a single InstancedMesh for all crisp horizontal walnut slats across all 4 perimeter runs!
+  const benchSlatMatrices: THREE.Matrix4[] = [];
+  const dummy = new THREE.Object3D();
+
+  interface PerimeterBenchSpec {
+    id: string;
+    axis: 'x' | 'z';
+    fixed: number;
+    start: number;
+    end: number;
+    faceSign: 1 | -1; // +1 faces +Z or +X; -1 faces -Z or -X
+    seats: Array<{ id: string; label: string; coord: number; lookAt: [number, number, number] }>;
+  }
+
+  const benchSpecs: PerimeterBenchSpec[] = [
+    // West Edge Built-In Bench (Photo 6 left foreground! Facing East +X across the deck)
+    {
+      id: 'patio-bench-west',
+      axis: 'z',
+      fixed: -5.42,
+      start: 5.4,
+      end: 14.65,
+      faceSign: 1,
+      seats: [
+        {
+          id: 'seat-patio-bench-1',
+          label: 'Café Deck Built-In Wood Bench (West-North)',
+          coord: 7.8,
+          lookAt: [12, PATIO_DECK_Y + 1.8, 10],
+        },
+        {
+          id: 'seat-patio-bench-2',
+          label: 'Café Deck Built-In Wood Bench (West-South)',
+          coord: 12.2,
+          lookAt: [8, PATIO_DECK_Y + 2.0, 28],
+        },
+      ],
+    },
+    // South-West Parapet Built-In Bench (clear west of stairs-cafe-deck X:[0.0, 7.5] & stair planter!)
+    {
+      id: 'patio-bench-sw',
+      axis: 'x',
+      fixed: 15.08,
+      start: -4.9,
+      end: -1.14,
+      faceSign: -1,
+      seats: [
+        {
+          id: 'seat-patio-bench-3',
+          label: 'Café Deck Built-In Wood Bench (South-West)',
+          coord: -3.0,
+          lookAt: [4, PATIO_DECK_Y + 3.2, -2],
+        },
+      ],
+    },
+    // South-East Parapet Built-In Bench (clear east of stairs-cafe-deck X:[0.0, 7.5] & stair planter!)
+    {
+      id: 'patio-bench-se',
+      axis: 'x',
+      fixed: 15.08,
+      start: 8.74,
+      end: 20.6,
+      faceSign: -1,
+      seats: [
+        {
+          id: 'seat-patio-bench-4',
+          label: 'Café Deck Built-In Wood Bench (South-Center)',
+          coord: 11.4,
+          lookAt: [8, PATIO_DECK_Y + 3.2, -2],
+        },
+        {
+          id: 'seat-patio-bench-5',
+          label: 'Café Deck Built-In Wood Bench (South-East)',
+          coord: 17.6,
+          lookAt: [12, PATIO_DECK_Y + 3.2, -2],
+        },
+      ],
+    },
+    // East Edge Built-In Bench (inset cleanly to X = 20.95, 100% clear of mast-s3 V-column at X = 22, Z = 11!)
+    {
+      id: 'patio-bench-east',
+      axis: 'z',
+      fixed: 20.95,
+      start: 5.4,
+      end: 14.65,
+      faceSign: -1,
+      seats: [
+        {
+          id: 'seat-patio-bench-6',
+          label: 'Café Deck Built-In Wood Bench (East)',
+          coord: 10.0,
+          lookAt: [4, PATIO_DECK_Y + 1.8, 12],
+        },
+      ],
+    },
+  ];
+
+  const benchCushionMats = [
+    ctx.materials.fabricSlate,
+    ctx.materials.fabricSage,
+    ctx.materials.fabricMustard,
+    ctx.materials.fabricTerracotta,
+  ];
+
+  for (let bi = 0; bi < benchSpecs.length; bi++) {
+    const bs = benchSpecs[bi];
+    const len = bs.end - bs.start;
+    const mid = (bs.start + bs.end) * 0.5;
+    const benchD = 0.64;
+    const seatH = 0.44;
+    const backH = 0.42;
+
+    // Dark recessed structural steel plinth under bench
+    const plinth = new THREE.Mesh(
+      ctx.registry.trackGeo(
+        bs.axis === 'x'
+          ? new THREE.BoxGeometry(len - 0.14, 0.36, benchD - 0.14)
+          : new THREE.BoxGeometry(benchD - 0.14, 0.36, len - 0.14),
+      ),
+      ctx.materials.matteDarkBronze,
+    );
+    plinth.position.set(
+      bs.axis === 'x' ? mid : bs.fixed,
+      PATIO_DECK_Y + 0.18,
+      bs.axis === 'x' ? bs.fixed : mid,
+    );
+    plinth.castShadow = true;
+    plinth.receiveShadow = true;
+    patioGroup.add(plinth);
+
+    // 7 horizontal dark-walnut slats forming the seat deck (Photo 6 slatted bench look!)
+    for (let s = 0; s < 7; s++) {
+      const off = -benchD * 0.44 + (s / 6) * (benchD * 0.88);
+      if (bs.axis === 'x') {
+        dummy.position.set(mid, PATIO_DECK_Y + seatH, bs.fixed + off);
+        dummy.scale.set(len, 0.042, 0.068);
+      } else {
+        dummy.position.set(bs.fixed + off, PATIO_DECK_Y + seatH, mid);
+        dummy.scale.set(0.068, 0.042, len);
+      }
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      benchSlatMatrices.push(dummy.matrix.clone());
+    }
+
+    // 5 horizontal dark-walnut slats forming the integrated slatted backrest
+    const backOffset = -bs.faceSign * (benchD * 0.42);
+    for (let b = 0; b < 5; b++) {
+      const by = PATIO_DECK_Y + seatH + 0.08 + b * 0.082;
+      if (bs.axis === 'x') {
+        dummy.position.set(mid, by, bs.fixed + backOffset);
+        dummy.scale.set(len, 0.056, 0.052);
+      } else {
+        dummy.position.set(bs.fixed + backOffset, by, mid);
+        dummy.scale.set(0.052, 0.056, len);
+      }
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      benchSlatMatrices.push(dummy.matrix.clone());
+    }
+
+    // Muted slate-blue & olive/terracotta back/seat throw cushions along bench (Photo 6!)
+    const cushionCount = Math.max(2, Math.floor(len / 2.2));
+    for (let c = 0; c < cushionCount; c++) {
+      const p = bs.start + 0.9 + (c / Math.max(1, cushionCount - 1)) * Math.max(0.1, len - 1.8);
+      const cMat = benchCushionMats[(bi + c) % benchCushionMats.length];
+      const backPillow = new THREE.Mesh(
+        ctx.registry.trackGeo(
+          bs.axis === 'x'
+            ? new THREE.BoxGeometry(0.56, 0.34, 0.13)
+            : new THREE.BoxGeometry(0.13, 0.34, 0.56),
+        ),
+        cMat,
+      );
+      backPillow.position.set(
+        bs.axis === 'x' ? p : bs.fixed + backOffset + bs.faceSign * 0.1,
+        PATIO_DECK_Y + seatH + 0.2,
+        bs.axis === 'x' ? bs.fixed + backOffset + bs.faceSign * 0.1 : p,
+      );
+      patioGroup.add(backPillow);
+
+      const seatPad = new THREE.Mesh(
+        ctx.registry.trackGeo(
+          bs.axis === 'x'
+            ? new THREE.BoxGeometry(0.68, 0.048, 0.44)
+            : new THREE.BoxGeometry(0.44, 0.048, 0.68),
+        ),
+        benchCushionMats[(bi + c + 2) % benchCushionMats.length],
+      );
+      seatPad.position.set(
+        bs.axis === 'x' ? p : bs.fixed + bs.faceSign * 0.06,
+        PATIO_DECK_Y + seatH + 0.044,
+        bs.axis === 'x' ? bs.fixed + bs.faceSign * 0.06 : p,
+      );
+      patioGroup.add(seatPad);
+    }
+
+    // Exact bench AABB collider elevated at PATIO_DECK_Y
+    addAABBCollider(
+      ctx,
+      bs.id,
+      bs.axis === 'x' ? mid : bs.fixed,
+      bs.axis === 'x' ? bs.fixed : mid,
+      bs.axis === 'x' ? len + 0.08 : benchD + 0.08,
+      bs.axis === 'x' ? benchD + 0.08 : len + 0.08,
+      seatH + backH,
+      'patio-bench',
+      PATIO_DECK_Y,
+    );
+
+    // Register clickable perimeter bench SeatSpots!
+    for (const s of bs.seats) {
+      const sx = bs.axis === 'x' ? s.coord : bs.fixed + bs.faceSign * 0.1;
+      const sz = bs.axis === 'x' ? bs.fixed + bs.faceSign * 0.1 : s.coord;
+      const standX = bs.axis === 'x' ? s.coord : bs.fixed + bs.faceSign * 0.92;
+      const standZ = bs.axis === 'x' ? bs.fixed + bs.faceSign * 0.92 : s.coord;
+      registerClickableSeat(
+        ctx,
+        patioGroup,
+        s.id,
+        s.label,
+        'cafe-patio',
+        [sx, PATIO_DECK_Y + 0.04, sz],
+        s.lookAt,
+        [standX, PATIO_DECK_Y, standZ],
+        0.46,
+      );
+    }
+  }
+
+  // Single InstancedMesh for ALL horizontal dark-walnut bench slats (1 draw call!)
+  const slatUnitGeo = ctx.registry.trackGeo(new THREE.BoxGeometry(1, 1, 1));
+  const benchSlatsInst = new THREE.InstancedMesh(
+    slatUnitGeo,
+    ctx.materials.darkWalnutSlats,
+    benchSlatMatrices.length,
+  );
+  benchSlatsInst.castShadow = true;
+  benchSlatsInst.receiveShadow = true;
+  for (let i = 0; i < benchSlatMatrices.length; i++) {
+    benchSlatsInst.setMatrixAt(i, benchSlatMatrices[i]);
+  }
+  benchSlatsInst.instanceMatrix.needsUpdate = true;
+  patioGroup.add(benchSlatsInst);
+
+  // 6c. 8 CREAM/TAN SQUARE MARKET UMBRELLAS + WHITE PEDESTAL TABLES + MODERN OUTDOOR CHAIRS (Photo 6!)
+  //     Cleanly clear of both Café doorways (X:[0.5,5.5], [11,15.5]), stairs (X:[0,7.5], Z:[14.2,15.6]),
+  //     and LOCATIONS['cafe-patio'] teleport landing at (7, 0.98, 12.2)!
+  const whiteTableMat = ctx.registry.trackMat(
+    new THREE.MeshStandardMaterial({ color: '#f2f0ec', roughness: 0.34, metalness: 0.06 }),
+  );
+  const deckChairMats = [
     ctx.materials.matteCharcoalShell,
+    ctx.materials.cafeSageShell,
+    ctx.materials.fabricMustard,
+    ctx.materials.cafeTerracottaShell,
   ];
 
   const patioTables: Array<{
@@ -1735,170 +2226,157 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
     label: string;
     x: number;
     z: number;
-    hasUmbrella: boolean;
+    wide: boolean;
     colorIdx: number;
+    registerSeats: boolean;
   }> = [
-    { id: 'patio-w1', label: 'Teak Patio West Terrace (North)', x: -3.7, z: 7.5, hasUmbrella: true, colorIdx: 0 },
-    { id: 'patio-w2', label: 'Teak Patio West Terrace (South)', x: -3.7, z: 12.6, hasUmbrella: true, colorIdx: 1 },
-    { id: 'patio-c1', label: 'Teak Patio Center Overlook', x: 7.4, z: 7.6, hasUmbrella: true, colorIdx: 2 },
-    { id: 'patio-e1', label: 'Teak Patio East Terrace (North)', x: 18.0, z: 7.5, hasUmbrella: true, colorIdx: 3 },
-    { id: 'patio-e2', label: 'Teak Patio East Terrace (South)', x: 18.0, z: 12.6, hasUmbrella: false, colorIdx: 0 },
-    { id: 'patio-sw', label: 'Teak Patio Orb-View Table', x: 1.5, z: 13.4, hasUmbrella: false, colorIdx: 1 },
+    // Row 1 (North-Mid, 4 umbrellas)
+    { id: 'patio-w1', label: 'Café Deck West-North Table', x: -2.6, z: 7.6, wide: true, colorIdx: 0, registerSeats: true },
+    { id: 'patio-c1', label: 'Café Deck Center Overlook Table', x: 8.0, z: 7.6, wide: true, colorIdx: 1, registerSeats: true },
+    { id: 'patio-e1', label: 'Café Deck East-Center Table', x: 13.4, z: 7.6, wide: false, colorIdx: 2, registerSeats: true },
+    { id: 'patio-e2', label: 'Café Deck East-North Table', x: 18.4, z: 7.6, wide: false, colorIdx: 0, registerSeats: true },
+    // Row 2 (South-Mid, 4 umbrellas — keeps stairs X:[0,7.5] & teleport (7, 12.2) 100% open!)
+    { id: 'patio-w2', label: 'Café Deck West-South Table', x: -2.6, z: 12.1, wide: true, colorIdx: 2, registerSeats: true },
+    { id: 'patio-se1', label: 'Café Deck Orb-View Table', x: 10.4, z: 12.1, wide: false, colorIdx: 0, registerSeats: true },
+    { id: 'patio-se2', label: 'Café Deck South-Center Table', x: 14.6, z: 12.1, wide: false, colorIdx: 1, registerSeats: false },
+    { id: 'patio-se3', label: 'Café Deck South-East Table', x: 18.6, z: 12.1, wide: false, colorIdx: 3, registerSeats: false },
   ];
 
   const icedCoffeeFillMat = ctx.registry.trackMat(
     new THREE.MeshStandardMaterial({ color: '#8f5b38', roughness: 0.35 }),
   );
-  const lavenderBloomMat = ctx.registry.trackMat(
-    new THREE.MeshStandardMaterial({ color: '#8474a6', roughness: 0.85 }),
-  );
 
   let patioSeatIdx = 1;
   for (const pt of patioTables) {
     const tbl = new THREE.Group();
-    tbl.position.set(pt.x, INTERIOR_FLOOR_Y, pt.z);
+    tbl.position.set(pt.x, PATIO_DECK_Y, pt.z);
     patioGroup.add(tbl);
 
-    // Slatted outdoor FSC teak tabletop (6 distinct teak slats + chamfered perimeter apron)
-    const tableW = 1.44;
-    const tableD = 0.94;
-    const slatCount = 6;
-    const slatD = (tableD - 0.06) / slatCount;
-    for (let s = 0; s < slatCount; s++) {
-      const slat = new THREE.Mesh(
-        ctx.registry.trackGeo(new THREE.BoxGeometry(tableW, 0.042, slatD - 0.015)),
-        ctx.materials.teakWood,
-      );
-      slat.position.set(0, 0.74, -tableD * 0.5 + 0.03 + slatD * (s + 0.5));
-      slat.castShadow = false;
-      slat.receiveShadow = true;
-      tbl.add(slat);
-    }
+    // Crisp white square or twin-pedestal white dining tabletop on flat circular white disc base (Photo 6!)
+    const tableW = pt.wide ? 1.48 : 1.08;
+    const tableD = pt.wide ? 0.96 : 1.08;
 
-    const underRail = new THREE.Mesh(
-      ctx.registry.trackGeo(new THREE.BoxGeometry(tableW - 0.18, 0.04, tableD - 0.18)),
-      ctx.materials.matteBlackMetal,
+    const top = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(tableW, 0.044, tableD)),
+      whiteTableMat,
     );
-    underRail.position.y = 0.7;
-    tbl.add(underRail);
+    top.position.y = 0.74;
+    top.castShadow = true;
+    top.receiveShadow = true;
+    tbl.add(top);
 
-    for (const sx of [-0.58, 0.58]) {
-      for (const sz of [-0.36, 0.36]) {
-        const leg = new THREE.Mesh(
-          ctx.registry.trackGeo(new THREE.CylinderGeometry(0.022, 0.018, 0.72, 8)),
-          ctx.materials.matteBlackMetal,
-        );
-        leg.position.set(sx, 0.36, sz);
-        leg.castShadow = false;
-        tbl.add(leg);
-      }
+    const pedOffsets = pt.wide ? [-0.38, 0.38] : [0];
+    for (const px of pedOffsets) {
+      const stem = new THREE.Mesh(
+        ctx.registry.trackGeo(new THREE.CylinderGeometry(0.036, 0.04, 0.72, 12)),
+        whiteTableMat,
+      );
+      stem.position.set(px, 0.36, 0);
+      tbl.add(stem);
+
+      const discBase = new THREE.Mesh(
+        ctx.registry.trackGeo(new THREE.CylinderGeometry(0.28, 0.3, 0.022, 18)),
+        whiteTableMat,
+      );
+      discBase.position.set(px, 0.011, 0);
+      discBase.receiveShadow = true;
+      tbl.add(discBase);
     }
 
+    // Small iced Sightglass coffee cup accent
     const icedCup = new THREE.Mesh(
-      ctx.registry.trackGeo(new THREE.CylinderGeometry(0.046, 0.035, 0.13, 12)),
+      ctx.registry.trackGeo(new THREE.CylinderGeometry(0.044, 0.034, 0.125, 12)),
       ctx.materials.glassClear,
     );
-    icedCup.position.set(0.28, 0.825, 0.12);
-    tbl.add(icedCup);
+    icedCup.position.set(0.24, 0.825, 0.14);
     const coffeeFill = new THREE.Mesh(
-      ctx.registry.trackGeo(new THREE.CylinderGeometry(0.04, 0.031, 0.095, 10)),
+      ctx.registry.trackGeo(new THREE.CylinderGeometry(0.038, 0.03, 0.09, 10)),
       icedCoffeeFillMat,
     );
-    coffeeFill.position.set(0.28, 0.81, 0.12);
-    tbl.add(coffeeFill);
+    coffeeFill.position.set(0.24, 0.81, 0.14);
+    tbl.add(icedCup, coffeeFill);
 
-    if (pt.hasUmbrella) {
-      tbl.add(buildShadeUmbrella(ctx));
-    }
+    // Cream/tan square architectural market umbrella centered slightly offset so pole stays sleek
+    const umbrella = buildSquareMarketUmbrella(ctx);
+    umbrella.position.set(0, 0, -0.02);
+    tbl.add(umbrella);
 
-    addAABBCollider(ctx, `patio-tbl-${pt.id}`, pt.x, pt.z, tableW + 0.1, tableD + 0.1, 0.9, 'patio-table');
+    addAABBCollider(
+      ctx,
+      `patio-tbl-${pt.id}`,
+      pt.x,
+      pt.z,
+      tableW + 0.08,
+      tableD + 0.08,
+      0.9,
+      'patio-table',
+      PATIO_DECK_Y,
+    );
 
-    // 2 harmonized California sculpted mid-century patio chairs flanking north & south
+    // Modern dark-charcoal / olive / mustard outdoor chairs flanking north & south
     const chairNorth = buildSculptedMidCenturyChair(
       ctx,
-      patioChairMats[pt.colorIdx % patioChairMats.length],
+      deckChairMats[pt.colorIdx % deckChairMats.length],
       ctx.materials.matteBlackMetal,
     );
-    chairNorth.position.set(pt.x - 0.32, INTERIOR_FLOOR_Y, pt.z - 0.74);
+    chairNorth.position.set(pt.x - 0.24, PATIO_DECK_Y, pt.z - (tableD * 0.5 + 0.28));
     chairNorth.rotation.y = 0;
     patioGroup.add(chairNorth);
 
     const chairSouth = buildSculptedMidCenturyChair(
       ctx,
-      patioChairMats[(pt.colorIdx + 2) % patioChairMats.length],
+      deckChairMats[(pt.colorIdx + 1) % deckChairMats.length],
       ctx.materials.matteBlackMetal,
     );
-    chairSouth.position.set(pt.x + 0.32, INTERIOR_FLOOR_Y, pt.z + 0.74);
+    chairSouth.position.set(pt.x + 0.24, PATIO_DECK_Y, pt.z + (tableD * 0.5 + 0.28));
     chairSouth.rotation.y = Math.PI;
     patioGroup.add(chairSouth);
 
-    registerClickableSeat(
-      ctx,
-      patioGroup,
-      `seat-patio-${patioSeatIdx++}`,
-      `${pt.label} · Plaza View`,
-      'cafe-patio',
-      [pt.x - 0.32, INTERIOR_FLOOR_Y + 0.04, pt.z - 0.74],
-      [2, 3.6, 30],
-      [pt.x - 1.25, INTERIOR_FLOOR_Y, pt.z - 0.74],
-    );
+    if (pt.registerSeats) {
+      registerClickableSeat(
+        ctx,
+        patioGroup,
+        `seat-patio-${patioSeatIdx++}`,
+        `${pt.label} · Plaza View`,
+        'cafe-patio',
+        [pt.x - 0.24, PATIO_DECK_Y + 0.04, pt.z - (tableD * 0.5 + 0.28)],
+        [2, 3.8, 36],
+        [pt.x - 1.15, PATIO_DECK_Y, pt.z - (tableD * 0.5 + 0.28)],
+      );
 
-    registerClickableSeat(
-      ctx,
-      patioGroup,
-      `seat-patio-${patioSeatIdx++}`,
-      `${pt.label} · Canopy View`,
-      'cafe-patio',
-      [pt.x + 0.32, INTERIOR_FLOOR_Y + 0.04, pt.z + 0.74],
-      [4, 5.5, -6],
-      [pt.x + 1.25, INTERIOR_FLOOR_Y, pt.z + 0.74],
-    );
+      registerClickableSeat(
+        ctx,
+        patioGroup,
+        `seat-patio-${patioSeatIdx++}`,
+        `${pt.label} · Canopy View`,
+        'cafe-patio',
+        [pt.x + 0.24, PATIO_DECK_Y + 0.04, pt.z + (tableD * 0.5 + 0.28)],
+        [6, 6.2, -6],
+        [pt.x + 1.15, PATIO_DECK_Y, pt.z + (tableD * 0.5 + 0.28)],
+      );
+    }
   }
 
-  // Low perimeter slatted teak native rosemary & lavender planter boxes along south patio edge
-  const planterPositions: Array<[number, number]> = [
-    [-5.1, 15.2],
-    [12.4, 15.2],
-    [20.4, 15.2],
+  // 6d. TALL MATTE DARK-BRONZE CYLINDRICAL PLANTERS FLANKING STAIRS & DECK CORNERS (Photo 6!)
+  const bronzePlanterPositions: Array<{ id: string; x: number; z: number; r: number; h: number; seed: number }> = [
+    // Flanking concrete stair opening (strictly outside stairs-cafe-deck X:[0.0, 7.5] & cheek curbs!)
+    { id: 'patio-planter-stair-w', x: -0.64, z: 14.52, r: 0.42, h: 0.94, seed: 601 },
+    { id: 'patio-planter-stair-e', x: 8.14, z: 14.52, r: 0.42, h: 0.94, seed: 607 },
+    // Flanking west & east northern deck corners beside glass facade
+    { id: 'patio-planter-nw', x: -5.28, z: 4.68, r: 0.38, h: 0.88, seed: 613 },
+    { id: 'patio-planter-ne', x: 20.95, z: 4.68, r: 0.38, h: 0.88, seed: 619 },
   ];
-  for (let p = 0; p < planterPositions.length; p++) {
-    const [px, pz] = planterPositions[p];
-    const box = new THREE.Mesh(
-      ctx.registry.trackGeo(new THREE.BoxGeometry(1.88, 0.56, 0.68)),
-      ctx.materials.teakWood,
-    );
-    box.position.set(px, INTERIOR_FLOOR_Y + 0.28, pz);
-    box.castShadow = true;
-    box.receiveShadow = true;
-    patioGroup.add(box);
 
-    const rim = new THREE.Mesh(
-      ctx.registry.trackGeo(new THREE.BoxGeometry(1.94, 0.04, 0.74)),
-      ctx.materials.matteBlackMetal,
-    );
-    rim.position.set(px, INTERIOR_FLOOR_Y + 0.56, pz);
-    patioGroup.add(rim);
+  const deckShrubMats = [
+    ctx.registry.trackMat(new THREE.MeshStandardMaterial({ color: '#3b5236', roughness: 0.84 })),
+    ctx.registry.trackMat(new THREE.MeshStandardMaterial({ color: '#2d402b', roughness: 0.86 })),
+    ctx.registry.trackMat(new THREE.MeshStandardMaterial({ color: '#506449', roughness: 0.82 })),
+  ];
 
-    for (let k = 0; k < 5; k++) {
-      const tuft = new THREE.Mesh(
-        ctx.registry.trackGeo(new THREE.DodecahedronGeometry(0.2 + (k % 2) * 0.05, 1)),
-        k % 2 === 0 ? ctx.materials.oliveFoliage : ctx.materials.ficusFoliage,
-      );
-      tuft.position.set(px - 0.66 + k * 0.33, INTERIOR_FLOOR_Y + 0.68, pz);
-      tuft.castShadow = false;
-      patioGroup.add(tuft);
-
-      // Native California lavender bloom accent
-      if (k % 2 === 1) {
-        const bloom = new THREE.Mesh(
-          ctx.registry.trackGeo(new THREE.ConeGeometry(0.05, 0.22, 6)),
-          lavenderBloomMat,
-        );
-        bloom.position.set(px - 0.66 + k * 0.33, INTERIOR_FLOOR_Y + 0.9, pz + 0.05);
-        patioGroup.add(bloom);
-      }
-    }
-
-    addAABBCollider(ctx, `patio-planter-${p}`, px, pz, 1.92, 0.74, 0.9, 'patio-planter');
+  for (const bp of bronzePlanterPositions) {
+    const planter = buildTallBronzePlanter(ctx, deckShrubMats, bp.r, bp.h, bp.seed);
+    planter.position.set(bp.x, PATIO_DECK_Y, bp.z);
+    patioGroup.add(planter);
+    addCylinderCollider(ctx, bp.id, bp.x, bp.z, bp.r + 0.05, bp.h + 0.45, 'patio-planter', PATIO_DECK_Y);
   }
 }

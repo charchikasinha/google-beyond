@@ -313,15 +313,12 @@ export function buildPopupShop(ctx: InteriorBuildContext): void {
   // 0. BRIGHT GALLERY-WHITE PERIMETER SHELL & SUSPENDED FEATURED-PARTNER BANNERS
   // =========================================================================
   const galleryBackdropSpecs: Array<[number, number, number, number, number]> = [
-    // West solid walls (X = -19.76, capped cleanly at wainscotH = 3.12m so upper clerestory glass stays 100% open!)
-    [-19.76, -11.35, 0.06, 3.12, 4.6],
-    [-19.76, 0.75, 0.06, 3.12, 5.8],
-    // East solid walls (X = -6.24, capped cleanly at wainscotH = 3.12m so Café clerestory glass stays 100% clear!)
-    [-6.24, -11.35, 0.06, 3.12, 4.6],
-    [-6.24, 0.75, 0.06, 3.12, 5.8],
-    // North solid walls (Z = -13.76, capped cleanly at wainscotH = 3.12m)
-    [-18.0, -13.76, 3.5, 3.12, 0.06],
-    [-8.0, -13.76, 3.5, 3.12, 0.06],
+    // Continuous West solid partition wall (X = -19.76, zero internal doors in v3, capped cleanly at 3.12m wainscot)
+    [-19.76, -5.0, 0.06, 3.12, 17.3],
+    // Continuous East solid partition wall (X = -6.24, zero internal doors in v3, capped cleanly at 3.12m wainscot)
+    [-6.24, -5.0, 0.06, 3.12, 17.3],
+    // Continuous North solid spine wall (Z = -13.76, zero internal doors in v3, capped cleanly at 3.12m wainscot)
+    [-13.0, -13.76, 13.5, 3.12, 0.06],
   ];
   for (const [gx, gz, gw, gh, gd] of galleryBackdropSpecs) {
     const wall = new THREE.Mesh(
@@ -357,8 +354,9 @@ export function buildPopupShop(ctx: InteriorBuildContext): void {
   });
 
   const buildSuspendedPartnerBanner = (bz: number): void => {
+    const bannerY = INTERIOR_FLOOR_Y + 4.74;
     const bGroup = new THREE.Group();
-    bGroup.position.set(-13.0, 4.74, bz);
+    bGroup.position.set(-13.0, bannerY, bz);
     shopGroup.add(bGroup);
 
     const frame = new THREE.Mesh(
@@ -378,7 +376,7 @@ export function buildPopupShop(ctx: InteriorBuildContext): void {
     bGroup.add(front, back);
 
     for (const rx of [-1.85, 1.85]) {
-      const rodLen = STANDARD_CEILING_Y - 4.74 - 0.52;
+      const rodLen = Math.max(0.25, STANDARD_CEILING_Y - bannerY - 0.52);
       const rod = new THREE.Mesh(
         ctx.registry.trackGeo(new THREE.CylinderGeometry(0.014, 0.014, rodLen, 8)),
         ctx.materials.matteBlackMetal,
@@ -388,7 +386,8 @@ export function buildPopupShop(ctx: InteriorBuildContext): void {
     }
   };
   buildSuspendedPartnerBanner(-12.75);
-  buildSuspendedPartnerBanner(2.35);
+  // Recess interior partner banner cleanly deeper inside Pop-Up Shop so it never collides behind exterior glass lettering!
+  buildSuspendedPartnerBanner(-3.8);
 
   // Collect all 3D brushed-brass pegboard dowel positions for a single InstancedMesh (1 draw call!)
   const brassPegPositions: Array<{ x: number; y: number; z: number; axis: 'x' | 'z' }> = [];
@@ -962,9 +961,9 @@ export function buildPopupShop(ctx: InteriorBuildContext): void {
   addCylinderCollider(ctx, 'popup-plant-se', -6.95, 3.12, 0.38, 2.0, 'popup-decor');
 
   // =========================================================================
-  // 6. DIRECTIONAL GALLERY TRACK LIGHTING GRID (Y = 4.62m) & WARM PENDANTS
+  // 6. DIRECTIONAL GALLERY TRACK LIGHTING GRID (INTERIOR_FLOOR_Y + 4.62m) & WARM PENDANTS
   // =========================================================================
-  const trackY = 4.62;
+  const trackY = INTERIOR_FLOOR_Y + 4.62;
   const nsTrackGeo = ctx.registry.trackGeo(new THREE.BoxGeometry(0.055, 0.055, 14.8));
   const ewTrackGeo = ctx.registry.trackGeo(new THREE.BoxGeometry(8.8, 0.055, 0.055));
 
@@ -1046,7 +1045,7 @@ export function buildPopupShop(ctx: InteriorBuildContext): void {
     [-13.0, -5.5, 4.35],
     [-13.0, -1.4, 4.35],
   ]) {
-    const pend = buildPendantLight(ctx, STANDARD_CEILING_Y, drop, 0.17);
+    const pend = buildPendantLight(ctx, STANDARD_CEILING_Y, INTERIOR_FLOOR_Y + drop, 0.17);
     pend.position.set(px, 0, pz);
     shopGroup.add(pend);
   }

@@ -13,6 +13,9 @@ import {
   CINEMATIC_LAUNCH_KEYFRAMES,
   GUIDED_TOUR_STOPS,
   LOCATIONS,
+  STAIR_RAMPS,
+  TERRACE_BOUNDS,
+  TERRACE_Y,
   getSurfaceTypeAt,
 } from '../scene/siteLayout';
 import type { CollisionSystem } from './collision';
@@ -111,8 +114,10 @@ export class CameraController {
   private scrollYawVel = 0;
   private droneScrollVel = 0;
   private walkTarget: THREE.Vector3 | null = null;
+  private walkWaypoints: THREE.Vector3[] = [];
   private walkStuckTime = 0;
   private walkElapsed = 0;
+  private smoothedGroundY = 0;
 
   // Launch cinematic spline
   private cinematicPosCurve: THREE.CatmullRomCurve3;
@@ -166,9 +171,25 @@ export class CameraController {
     this.avatar = avatar;
     this.callbacks = callbacks;
 
-    // Initialize entrance orientation
-    const initDir = new THREE.Vector3(...LOCATIONS.entrance.lookAt)
-      .sub(new THREE.Vector3(LOCATIONS.entrance.position[0], EYE_HEIGHT, LOCATIONS.entrance.position[2]));
+    // Initialize entrance elevation & orientation
+    const initGroundY = this.collision.getGroundHeight(
+      LOCATIONS.entrance.position[0],
+      LOCATIONS.entrance.position[2],
+    );
+    this.playerPosition.set(
+      LOCATIONS.entrance.position[0],
+      initGroundY,
+      LOCATIONS.entrance.position[2],
+    );
+    this.smoothedGroundY = initGroundY;
+
+    const initDir = new THREE.Vector3(...LOCATIONS.entrance.lookAt).sub(
+      new THREE.Vector3(
+        LOCATIONS.entrance.position[0],
+        initGroundY + EYE_HEIGHT,
+        LOCATIONS.entrance.position[2],
+      ),
+    );
     const { yaw, pitch } = yawPitchFromDirection(initDir);
     this.yaw = yaw;
     this.pitch = pitch;
@@ -224,6 +245,7 @@ export class CameraController {
 
   public cancelWalkTarget(): void {
     this.walkTarget = null;
+    this.walkWaypoints = [];
     this.walkStuckTime = 0;
     this.walkElapsed = 0;
   }
@@ -245,7 +267,7 @@ export class CameraController {
     const pad = this.collision.playerRadius + 0.25;
     const clampedX = THREE.MathUtils.clamp(x, CAMPUS_BOUNDS.minX + pad, CAMPUS_BOUNDS.maxX - pad);
     const clampedZ = THREE.MathUtils.clamp(z, CAMPUS_BOUNDS.minZ + pad, CAMPUS_BOUNDS.maxZ - pad);
-    const groundY = this.collision.getGroundElevation(clampedX, clampedZ);
+    const groundY = this.collision.getGroundHeight(clampedX, clampedZ);
 
     const dist = Math.hypot(clampedX - this.playerPosition.x, clampedZ - this.playerPosition.z);
     if (dist < 0.22) {
@@ -253,10 +275,95 @@ export class CameraController {
       return true;
     }
 
-    this.walkTarget = new THREE.Vector3(clampedX, groundY, clampedZ);
+    const finalTarget = new THREE.Vector3(clampedX, groundY, clampedZ);
+    this.walkTarget = finalTarget;
+    this.walkWaypoints = this.buildElevationAwareWaypoints(this.playerPosition, finalTarget);
     this.walkStuckTime = 0;
     this.walkElapsed = 0;
     return true;
+  }
+
+  /**
+   * Builds a clean waypoint list for click-to-walk. When crossing between the lower
+   * street/Art Plaza (y = 0) and the elevated Visitor Terrace (y = TERRACE_Y),
+   * automatically routes through the nearest stairway or West ADA ramp whenever the
+   * straight line would otherwise hit a concrete retaining wall.
+   */
+  private buildElevationAwareWaypoints(
+    start: THREE.Vector3,
+    goal: THREE.Vector3,
+  ): THREE.Vector3[] {
+    const startY = this.collision.getGroundHeight(start.x, start.z);
+    const goalY = goal.y;
+
+    // Same level (both low or both high) -> walk directly
+    if (Math.abs(goalY - startY) < 0.45) {
+      return [goal.clone()];
+    }
+
+    // Check if the direct line already passes cleanly through one of the STAIR_RAMPS openings at Z = 15.9
+    const retainingZ = 15.9;
+    const dz = goal.z - start.z;
+    if (Math.abs(dz) > 0.05) {
+      const tCross = (retainingZ - start.z) / dz;
+      if (tCross >= 0 && tCross <= 1) {
+        const crossX = start.x + (goal.x - start.x) * tCross;
+        const hitsOpenStair = STAIR_RAMPS.some(
+          (sr) => crossX >= sr.minX + 0.45 && crossX <= sr.maxX - 0.45,
+        );
+        const insideTerraceSpan =
+          start.x >= TERRACE_BOUNDS.minX &&
+          start.x <= TERRACE_BOUNDS.maxX &&
+          goal.x >= TERRACE_BOUNDS.minX &&
+          goal.x <= TERRACE_BOUNDS.maxX;
+        if (hitsOpenStair && insideTerraceSpan) {
+          return [goal.clone()];
+        }
+      }
+    }
+
+    // Pick the shortest stair or ADA ramp route connecting start -> entry -> exit -> goal
+    const climbingUp = goalY > startY;
+    let bestCost = Infinity;
+    let bestEntry: THREE.Vector3 | null = null;
+    let bestExit: THREE.Vector3 | null = null;
+
+    for (const sr of STAIR_RAMPS) {
+      const midX = (sr.minX + sr.maxX) * 0.5;
+      const lowPt = new THREE.Vector3(midX, 0, sr.bottomZ + 0.55);
+      const highPt = new THREE.Vector3(
+        midX,
+        TERRACE_Y,
+        sr.kind === 'ramp' ? sr.topZ - 0.8 : sr.topZ - 0.65,
+      );
+
+      const entry = climbingUp ? lowPt : highPt;
+      const exit = climbingUp ? highPt : lowPt;
+      const cost =
+        Math.hypot(entry.x - start.x, entry.z - start.z) +
+        Math.hypot(exit.x - entry.x, exit.z - entry.z) +
+        Math.hypot(goal.x - exit.x, goal.z - exit.z);
+
+      if (cost < bestCost) {
+        bestCost = cost;
+        bestEntry = entry;
+        bestExit = exit;
+      }
+    }
+
+    if (!bestEntry || !bestExit) {
+      return [goal.clone()];
+    }
+
+    const waypoints: THREE.Vector3[] = [];
+    if (Math.hypot(bestEntry.x - start.x, bestEntry.z - start.z) > 0.6) {
+      waypoints.push(bestEntry);
+    }
+    if (Math.hypot(bestExit.x - goal.x, bestExit.z - goal.z) > 0.6) {
+      waypoints.push(bestExit);
+    }
+    waypoints.push(goal.clone());
+    return waypoints;
   }
 
   public scrollWalk(delta: number, deltaX = 0): void {
@@ -437,7 +544,7 @@ export class CameraController {
 
     const eyeStart = isAerial
       ? endPos.clone()
-      : new THREE.Vector3(endPos.x, this.collision.getGroundElevation(endPos.x, endPos.z) + EYE_HEIGHT, endPos.z);
+      : new THREE.Vector3(endPos.x, this.collision.getGroundHeight(endPos.x, endPos.z) + EYE_HEIGHT, endPos.z);
 
     const dir = endLook.clone().sub(eyeStart);
     const { yaw, pitch } = yawPitchFromDirection(dir);
@@ -457,11 +564,9 @@ export class CameraController {
         this.camera.lookAt(endLook);
         this.orbitControls.target.copy(endLook);
       } else {
-        this.playerPosition.set(
-          endPos.x,
-          this.collision.getGroundElevation(endPos.x, endPos.z),
-          endPos.z,
-        );
+        const destGroundY = this.collision.getGroundHeight(endPos.x, endPos.z);
+        this.playerPosition.set(endPos.x, destGroundY, endPos.z);
+        this.smoothedGroundY = destGroundY;
         this.yaw = yaw;
         this.pitch = pitch;
         this.playerYaw = yaw + Math.PI;
@@ -494,11 +599,9 @@ export class CameraController {
     };
 
     if (!isAerial) {
-      this.playerPosition.set(
-        endPos.x,
-        this.collision.getGroundElevation(endPos.x, endPos.z),
-        endPos.z,
-      );
+      const destGroundY = this.collision.getGroundHeight(endPos.x, endPos.z);
+      this.playerPosition.set(endPos.x, destGroundY, endPos.z);
+      this.smoothedGroundY = destGroundY;
       this.playerYaw = yaw + Math.PI;
       this.avatar.root.position.copy(this.playerPosition);
       this.avatar.root.rotation.y = this.playerYaw;
@@ -523,6 +626,7 @@ export class CameraController {
     this.playerYaw = yaw + Math.PI;
 
     this.playerPosition.copy(seatPos);
+    this.smoothedGroundY = seatPos.y;
     this.avatar.root.position.copy(seatPos);
     this.avatar.root.rotation.y = this.playerYaw;
 
@@ -532,8 +636,9 @@ export class CameraController {
   public standUp(): void {
     if (this.mode !== 'seated' || !this.activeSeat) return;
     const stand = this.activeSeat.standPosition;
-    const groundY = this.collision.getGroundElevation(stand[0], stand[2]);
+    const groundY = this.collision.getGroundHeight(stand[0], stand[2]);
     this.playerPosition.set(stand[0], groundY, stand[2]);
+    this.smoothedGroundY = groundY;
     this.avatar.root.position.copy(this.playerPosition);
     this.activeSeat = null;
     this.setMode(this.previousWalkMode);
@@ -658,9 +763,11 @@ export class CameraController {
 
     if (rawT >= 1) {
       const entrance = LOCATIONS.entrance;
-      this.playerPosition.set(...entrance.position);
+      const entranceY = this.collision.getGroundHeight(entrance.position[0], entrance.position[2]);
+      this.playerPosition.set(entrance.position[0], entranceY, entrance.position[2]);
+      this.smoothedGroundY = entranceY;
       const dir = new THREE.Vector3(...entrance.lookAt).sub(
-        new THREE.Vector3(entrance.position[0], EYE_HEIGHT, entrance.position[2]),
+        new THREE.Vector3(entrance.position[0], entranceY + EYE_HEIGHT, entrance.position[2]),
       );
       const { yaw, pitch } = yawPitchFromDirection(dir);
       this.yaw = yaw;
@@ -745,26 +852,40 @@ export class CameraController {
         this.tmpVecA.normalize().multiplyScalar(maxSpeed);
       }
     } else if (this.walkTarget && !blocked) {
-      const dx = this.walkTarget.x - this.playerPosition.x;
-      const dz = this.walkTarget.z - this.playerPosition.z;
+      // Advance through intermediate stair/ramp waypoints smoothly before arriving at final target
+      while (this.walkWaypoints.length > 1) {
+        const nextWp = this.walkWaypoints[0];
+        if (Math.hypot(nextWp.x - this.playerPosition.x, nextWp.z - this.playerPosition.z) < 0.65) {
+          this.walkWaypoints.shift();
+        } else {
+          break;
+        }
+      }
+
+      const activeGoal = this.walkWaypoints[0] ?? this.walkTarget;
+      const isFinalLeg = this.walkWaypoints.length <= 1;
+      const dx = activeGoal.x - this.playerPosition.x;
+      const dz = activeGoal.z - this.playerPosition.z;
       const dist = Math.hypot(dx, dz);
       this.walkElapsed += dt;
 
-      if (dist < 0.18 || this.walkElapsed > 25) {
+      if ((isFinalLeg && dist < 0.18) || this.walkElapsed > 32) {
         this.cancelWalkTarget();
         this.tmpVecA.set(0, 0, 0);
       } else {
-        // Gently orient look toward clicked destination while leaving short arrivals steady
-        if (dist > 0.6) {
+        // Gently orient look toward active waypoint / clicked destination while leaving short arrivals steady
+        if (dist > 0.55) {
           const desiredYaw = Math.atan2(-dx, -dz);
           let yawDiff = desiredYaw - this.yaw;
           while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
           while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-          this.yaw += yawDiff * Math.min(1, dt * 3.0);
+          this.yaw += yawDiff * Math.min(1, dt * 3.2);
         }
 
         const easeSpeed =
-          dist < 1.2 ? Math.max(1.1, AUTO_WALK_SPEED * (dist / 1.2)) : AUTO_WALK_SPEED;
+          isFinalLeg && dist < 1.2
+            ? Math.max(1.1, AUTO_WALK_SPEED * (dist / 1.2))
+            : AUTO_WALK_SPEED;
         this.tmpVecA.set((dx / dist) * easeSpeed, 0, (dz / dist) * easeSpeed);
       }
     } else if (!blocked && Math.abs(this.scrollForwardVel) > 0.04) {
@@ -841,7 +962,27 @@ export class CameraController {
       );
     }
 
-    this.avatar.root.position.copy(this.playerPosition);
+    // Smoothly track continuous elevation across stairs, ADA ramp, terrace & interiors
+    const targetGroundY = this.collision.getGroundHeight(
+      this.playerPosition.x,
+      this.playerPosition.z,
+    );
+    this.playerPosition.y = targetGroundY;
+    const ySmoothAlpha = 1 - Math.exp(-14 * dt);
+    this.smoothedGroundY = THREE.MathUtils.lerp(
+      this.smoothedGroundY,
+      targetGroundY,
+      ySmoothAlpha,
+    );
+    if (Math.abs(this.smoothedGroundY - targetGroundY) < 0.001) {
+      this.smoothedGroundY = targetGroundY;
+    }
+
+    this.avatar.root.position.set(
+      this.playerPosition.x,
+      this.smoothedGroundY,
+      this.playerPosition.z,
+    );
     this.avatar.root.rotation.y = this.playerYaw;
     this.avatar.update(dt, actualSpeed, false);
 
@@ -849,7 +990,7 @@ export class CameraController {
       const bobY = actualSpeed > 0.2 ? Math.sin(this.headBobPhase * 2) * (sprinting ? 0.045 : 0.028) : 0;
       this.camera.position.set(
         this.playerPosition.x,
-        this.playerPosition.y + EYE_HEIGHT + bobY,
+        this.smoothedGroundY + EYE_HEIGHT + bobY,
         this.playerPosition.z,
       );
       this.tmpEuler.set(this.pitch, this.yaw, 0, 'YXZ');
@@ -859,10 +1000,10 @@ export class CameraController {
       this.tmpVecA.set(0, 0, -10).applyQuaternion(this.camera.quaternion);
       this.currentLookTarget.copy(this.camera.position).add(this.tmpVecA);
     } else {
-      // Third-person trailing camera with collision pull-in
+      // Third-person trailing camera with collision pull-in & elevation-aware ground clearance
       const pivot = this.tmpVecA.set(
         this.playerPosition.x,
-        this.playerPosition.y + 1.55,
+        this.smoothedGroundY + 1.55,
         this.playerPosition.z,
       );
 
@@ -871,10 +1012,13 @@ export class CameraController {
       const offsetY = -Math.sin(this.pitch) * this.thirdPersonDist + 0.55;
       const offsetZ = Math.cos(this.yaw) * cosP * this.thirdPersonDist;
 
+      const camX = pivot.x + offsetX;
+      const camZ = pivot.z + offsetZ;
+      const camGroundY = this.collision.getGroundHeight(camX, camZ);
       const idealCamPos = this.tmpVecB.set(
-        pivot.x + offsetX,
-        Math.max(this.playerPosition.y + 0.55, pivot.y + offsetY),
-        pivot.z + offsetZ,
+        camX,
+        Math.max(this.smoothedGroundY + 0.55, camGroundY + 0.55, pivot.y + offsetY),
+        camZ,
       );
 
       const rayT = this.collision.castCameraRay(pivot, idealCamPos, 0.25);
@@ -1072,6 +1216,7 @@ export class CameraController {
   }
 
   private applyPlayerCameraImmediate(): void {
+    this.smoothedGroundY = this.playerPosition.y;
     if (this.mode === 'first-person') {
       this.camera.position.set(
         this.playerPosition.x,
@@ -1087,10 +1232,17 @@ export class CameraController {
         this.playerPosition.z,
       );
       const cosP = Math.cos(this.pitch);
+      const camX = pivot.x + Math.sin(this.yaw) * cosP * this.thirdPersonDist;
+      const camZ = pivot.z + Math.cos(this.yaw) * cosP * this.thirdPersonDist;
+      const camGroundY = this.collision.getGroundHeight(camX, camZ);
       this.camera.position.set(
-        pivot.x + Math.sin(this.yaw) * cosP * this.thirdPersonDist,
-        pivot.y - Math.sin(this.pitch) * this.thirdPersonDist + 0.55,
-        pivot.z + Math.cos(this.yaw) * cosP * this.thirdPersonDist,
+        camX,
+        Math.max(
+          this.playerPosition.y + 0.55,
+          camGroundY + 0.55,
+          pivot.y - Math.sin(this.pitch) * this.thirdPersonDist + 0.55,
+        ),
+        camZ,
       );
       this.camera.lookAt(pivot);
     }

@@ -7,21 +7,30 @@ import type {
 import { buildDragonscaleCanopy } from './dragonscaleCanopy';
 import { buildNorthOfficeWing } from './northOfficeWing';
 import { buildCurtainWallsAndSignage } from './curtainWalls';
+import { buildGooglePinwheels } from './pinwheels';
 import { buildArchitecturalDiscoveryHotspots } from './discoveryHotspots';
 
 /**
- * Gradient Canopy Architecture Module (BIG + Heatherwick Studio)
+ * Gradient Canopy Architecture Module — v3 Photo-Accurate Edition (BIG + Heatherwick Studio)
  * Google Visitor Experience — 2000 N. Shoreline Blvd, Mountain View, CA
  *
  * Composes:
  * 1. Sweeping doubly-curved "dragonscale" BIPV solar canopy roof (~2,200 instanced 3D
- *    metallic silver shingles, warm FSC mass-timber soffit, curved steel diagrid ribs,
- *    36 sculpted crescent "smile" clerestory skylights, tapered steel masts & spider capitals).
- * 2. Stepped two-story glazed & mass-timber North Office Wing + public green-roof decks.
- * 3. Ground-floor bird-safe low-iron glass curtain walls, wide-open sliding doorway portals
- *    aligned 1:1 to `WALL_SPECS` / `splitWallSegments()`, and minimalist architectural signage.
- * 4. 8 clickable Architectural & Sustainability Discovery beacons toggled by `discoveryMode`.
- * 5. Smooth dynamic day/night architectural lighting response across all 5 `TimeOfDay` modes.
+ *    metallic silver shingles + 37 sculpted crescent "smile" clerestory skylights on top,
+ *    bright off-white corrugated acoustic canopy decking + exposed WHITE 3D structural steel
+ *    space-frame truss grid underneath, curved brushed-silver metallic fascia, and dramatic
+ *    angled V-shaped WHITE structural steel perimeter columns anchored cleanly to terrace/ground).
+ * 2. Soaring 2-story continuous blue-tinted architectural glass office curtain wall directly
+ *    above Store, Pop-Up, Café & The Huddle (y = 7.20m cleanly up to the curved canopy soffit),
+ *    seamlessly integrated with the rear stepped North Office Wing.
+ * 3. Standalone elevated ground-floor facades honoring `WALL_SPECS` (`baseY = 0.96m`, zero
+ *    internal doors between venues), warm vertical cedar-wood cladding & slatted wood return
+ *    walls, brushed stainless (Store) & white aluminum (Café) double glass portals, vibrant
+ *    Google Blue `Google Pixel 10` display wall, colorful floral glass decals, and pure
+ *    direct-on-glass white Google Sans typography.
+ * 4. 3 giant spinning Google-colored kinetic pinwheel sculptures mounted along the elevated
+ *    terrace in front of Google Store (breeze-modulated rotation + clickable spin burst & toast).
+ * 5. 8 clickable Architectural & Sustainability Discovery beacons calibrated to v3 elevations.
  */
 export function buildArchitectureModule(ctx: SceneModuleContext): SceneModuleResult {
   const group = new THREE.Group();
@@ -30,9 +39,16 @@ export function buildArchitectureModule(ctx: SceneModuleContext): SceneModuleRes
   const canopy = buildDragonscaleCanopy(ctx);
   const officeWing = buildNorthOfficeWing(ctx);
   const curtainWalls = buildCurtainWallsAndSignage(ctx);
+  const pinwheels = buildGooglePinwheels(ctx);
   const discovery = buildArchitecturalDiscoveryHotspots(ctx);
 
-  group.add(canopy.group, officeWing.group, curtainWalls.group, discovery.group);
+  group.add(
+    canopy.group,
+    officeWing.group,
+    curtainWalls.group,
+    pinwheels.group,
+    discovery.group,
+  );
 
   let activeTime: TimeOfDay = ctx.getTimeOfDay();
 
@@ -40,7 +56,7 @@ export function buildArchitectureModule(ctx: SceneModuleContext): SceneModuleRes
     name: 'architecture',
     group,
     colliders: canopy.colliders,
-    interactables: discovery.interactables,
+    interactables: [...pinwheels.interactables, ...discovery.interactables],
     hotspots: discovery.hotspots,
     onTimeOfDayChange: (time: TimeOfDay) => {
       activeTime = time;
@@ -53,12 +69,14 @@ export function buildArchitectureModule(ctx: SceneModuleContext): SceneModuleRes
       canopy.updateLighting(activeTime, dt, elapsed);
       officeWing.updateLighting(activeTime, dt);
       curtainWalls.updateLighting(activeTime, dt);
+      pinwheels.update(dt, elapsed, activeTime);
       discovery.update(dt, elapsed, state.discoveryMode);
     },
     dispose: () => {
       canopy.dispose();
       officeWing.dispose();
       curtainWalls.dispose();
+      pinwheels.dispose();
       discovery.dispose();
       group.clear();
     },

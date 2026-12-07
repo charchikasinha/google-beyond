@@ -11,18 +11,20 @@ import type {
  * SINGLE SOURCE OF TRUTH for the 3D coordinate system of the
  * Google Visitor Experience at Gradient Canopy (2000 N. Shoreline Blvd, Mountain View, CA).
  *
- * Coordinate convention (aligned with docs/SITE_RESEARCH.md):
+ * v3 Photo-Accurate Spatial Layout:
  * - Right-handed Y-up, 1 unit = 1 meter
- * - Ground plaza datum: y = 0.0
- * - Interior terrazzo / Café teak patio datum: y = 0.02 (zero-step seamless thresholds)
- * - North = -Z (Gradient Canopy sweeping catenary dragonscale solar pavilion)
- * - South = +Z (Outdoor Art Plaza, Café Patio, Charleston Rd Bike Path & Charleston Park)
- * - West  = -X (N. Shoreline Blvd Bike Path, Arrival Court, GBikes, Google Store, Curious, Rockspinner)
- * - East  = +X (The Huddle, Go, Halo, Native Coast Live Oak Gardens & Bioswales)
- *
- * Ground-Floor Public Strip (West -> East along South glass curtain wall, Z: [-20, +4]):
- *   [Google Store (-48..-20)] | [Pop-Up Shop (-20..-6)] | [Café (-6..+20)] | [The Huddle (+20..+42)]
- *   Linked along the north edge (Z: [-20, -14]) by the continuous indoor Gradient Canvas Concourse.
+ * - Lower Street (Visitor Drive) & South Outdoor Art Plaza datum: y = 0.0
+ * - Elevated Visitor Concrete Terrace datum: TERRACE_Y = 0.96m (X: [-52, 46], Z: [-22, 16.0])
+ * - Interior terrazzo & Elevated Dark-Wood Café Deck datum: INTERIOR_FLOOR_Y = PATIO_DECK_Y = 0.98m
+ * - Continuous east-west Visitor Drive street (Z: [17.0, 24.0], y = 0.0) separating the
+ *   elevated Visitor Experience terrace from the South Outdoor Art Plaza (Z: [24.5, 56.5], y = 0.0)
+ * - 4 wide concrete stairways + West ADA ramp bridging smoothly between y = 0 and y = 0.96m
+ * - 3 Giant Google-colored Pinwheels anchored on the elevated terrace directly in front of Google Store
+ * - Standalone ground-floor storefronts (West -> East along Z: [-14, +4]) with SEPARATE exterior
+ *   entrances (no internal connections between Google Store, Pop-Up Shop, Café, and The Huddle):
+ *     [Google Store (-48..-20)] | [Pop-Up Shop (-20..-6)] | [Café (-6..+20)] | [The Huddle (+20..+42)]
+ * - Rear Gradient Canvas Discovery Gallery (Z: [-20, -14]) entered cleanly via West (X=-48)
+ *   and East (X=+42) elevated terrace exterior portals.
  */
 
 export interface Rect2D {
@@ -70,6 +72,40 @@ export interface WallSegment1D {
   end: number;
 }
 
+export interface StairRampSpec extends Rect2D {
+  id: string;
+  label: string;
+  kind: 'stairs' | 'ramp';
+  /** Upper terrace elevation in meters (TERRACE_Y) */
+  highY: number;
+  /** Lower street/plaza elevation in meters (0.0) */
+  lowY: number;
+  /** North Z coordinate where surface meets highY */
+  topZ: number;
+  /** South Z coordinate where surface meets lowY */
+  bottomZ: number;
+  /** Number of concrete risers (0 for continuous ADA ramp) */
+  steps: number;
+  /** Stainless steel handrails framing the run */
+  handrails: boolean;
+}
+
+export interface CrosswalkSpec extends Rect2D {
+  id: string;
+  label: string;
+  linkedStairId: string;
+}
+
+export interface PinwheelAnchor {
+  id: string;
+  label: string;
+  position: Vec3Tuple;
+  poleRadius: number;
+  poleHeight: number;
+  bladeRadius: number;
+  initialSpinOffset: number;
+}
+
 export interface LocationPreset {
   id: LocationId;
   name: string;
@@ -92,7 +128,7 @@ export interface AnchorSpot {
 }
 
 // ============================================================================
-// CAMPUS & BUILDING ENVELOPES
+// CAMPUS, ELEVATED TERRACE, STREET & BUILDING ENVELOPES
 // ============================================================================
 
 export const CAMPUS_BOUNDS: Rect2D = {
@@ -110,7 +146,23 @@ export const CANOPY_ROOF_BOUNDS: Rect2D = {
   maxZ: 13,
 };
 
-/** Public ground-floor Visitor Experience enclosed glass pavilion */
+/** Elevated architectural concrete Visitor Experience terrace (y = TERRACE_Y = 0.96m) */
+export const TERRACE_BOUNDS: Rect2D = {
+  minX: -52,
+  maxX: 46,
+  minZ: -22,
+  maxZ: 16.0,
+};
+
+/** Continuous east-west Visitor Drive street separating the elevated terrace from South Art Plaza */
+export const STREET_BOUNDS: Rect2D = {
+  minX: -62,
+  maxX: 56,
+  minZ: 17.0,
+  maxZ: 24.0,
+};
+
+/** Public ground-floor Visitor Experience enclosed glass pavilion (elevated on TERRACE_BOUNDS) */
 export const BUILDING_BOUNDS: Rect2D = {
   minX: -48,
   maxX: 42,
@@ -124,17 +176,176 @@ export const NORTH_OFFICE_WING: Rect2D & { height: number } = {
   maxX: 48,
   minZ: -54,
   maxZ: -20,
-  height: 14.2,
+  height: 15.2,
 };
 
-export const INTERIOR_FLOOR_Y = 0.02;
-export const STANDARD_CEILING_Y = 6.2;
-export const CONCOURSE_CEILING_Y = 9.2;
-export const CANOPY_EAVE_Y = 12.4;
-export const CANOPY_PEAK_Y = 26.5;
+// ============================================================================
+// VERTICAL ELEVATION DATUMS (METERS)
+// ============================================================================
+
+export const TERRACE_Y = 0.96;
+export const INTERIOR_FLOOR_Y = 0.98;
+export const PATIO_DECK_Y = 0.98;
+export const STANDARD_CEILING_Y = 7.16; // TERRACE_Y (0.96) + 6.20m clear ground-floor height
+export const CONCOURSE_CEILING_Y = 10.16; // TERRACE_Y (0.96) + 9.20m double-height gallery
+export const CANOPY_EAVE_Y = 13.4;
+export const CANOPY_PEAK_Y = 27.5;
 
 /** Spatial origin for Café @ Mountain View ambient audio */
-export const CAFE_AUDIO_ORIGIN: Vec3Tuple = [7, 1.5, -5];
+export const CAFE_AUDIO_ORIGIN: Vec3Tuple = [7, INTERIOR_FLOOR_Y + 1.5, -5];
+
+// ============================================================================
+// CONCRETE STAIRWAYS, ACCESSIBLE ADA RAMP, CROSSWALKS & 3 GIANT PINWHEELS
+// ============================================================================
+
+export const STAIR_RAMPS: StairRampSpec[] = [
+  {
+    id: 'stairs-store-west',
+    label: 'Google Store West Concrete Stairs',
+    kind: 'stairs',
+    minX: -46.5,
+    maxX: -40.5,
+    minZ: 14.2,
+    maxZ: 17.0,
+    highY: TERRACE_Y,
+    lowY: 0,
+    topZ: 14.2,
+    bottomZ: 17.0,
+    steps: 6,
+    handrails: true,
+  },
+  {
+    id: 'stairs-store-center',
+    label: 'Central Promenade Concrete Stairs',
+    kind: 'stairs',
+    minX: -25.5,
+    maxX: -18.5,
+    minZ: 14.2,
+    maxZ: 17.0,
+    highY: TERRACE_Y,
+    lowY: 0,
+    topZ: 14.2,
+    bottomZ: 17.0,
+    steps: 6,
+    handrails: true,
+  },
+  {
+    id: 'stairs-cafe-deck',
+    label: 'Café Deck Concrete Stairs',
+    kind: 'stairs',
+    minX: 0.0,
+    maxX: 7.5,
+    minZ: 14.2,
+    maxZ: 17.0,
+    highY: TERRACE_Y,
+    lowY: 0,
+    topZ: 14.2,
+    bottomZ: 17.0,
+    steps: 6,
+    handrails: true,
+  },
+  {
+    id: 'stairs-huddle-east',
+    label: 'The Huddle East Concrete Stairs',
+    kind: 'stairs',
+    minX: 26.0,
+    maxX: 33.0,
+    minZ: 14.2,
+    maxZ: 17.0,
+    highY: TERRACE_Y,
+    lowY: 0,
+    topZ: 14.2,
+    bottomZ: 17.0,
+    steps: 6,
+    handrails: true,
+  },
+  {
+    id: 'ramp-ada-west',
+    label: 'West Accessible ADA Terrace Ramp',
+    kind: 'ramp',
+    minX: -52.0,
+    maxX: -48.0,
+    minZ: 6.0,
+    maxZ: 17.0,
+    highY: TERRACE_Y,
+    lowY: 0,
+    topZ: 6.0,
+    bottomZ: 17.0,
+    steps: 0,
+    handrails: true,
+  },
+];
+
+/** Pedestrian zebra crosswalks aligning every stairway cleanly across Visitor Drive into Art Plaza */
+export const STREET_CROSSWALKS: CrosswalkSpec[] = [
+  {
+    id: 'crosswalk-store-west',
+    label: 'Google Store West Crosswalk',
+    linkedStairId: 'stairs-store-west',
+    minX: -46.5,
+    maxX: -40.5,
+    minZ: STREET_BOUNDS.minZ,
+    maxZ: STREET_BOUNDS.maxZ,
+  },
+  {
+    id: 'crosswalk-store-center',
+    label: 'Central Visitor Experience Crosswalk',
+    linkedStairId: 'stairs-store-center',
+    minX: -25.5,
+    maxX: -18.5,
+    minZ: STREET_BOUNDS.minZ,
+    maxZ: STREET_BOUNDS.maxZ,
+  },
+  {
+    id: 'crosswalk-cafe-deck',
+    label: 'Café Deck & Orb Crosswalk',
+    linkedStairId: 'stairs-cafe-deck',
+    minX: 0.0,
+    maxX: 7.5,
+    minZ: STREET_BOUNDS.minZ,
+    maxZ: STREET_BOUNDS.maxZ,
+  },
+  {
+    id: 'crosswalk-huddle-east',
+    label: 'The Huddle & Go Crosswalk',
+    linkedStairId: 'stairs-huddle-east',
+    minX: 26.0,
+    maxX: 33.0,
+    minZ: STREET_BOUNDS.minZ,
+    maxZ: STREET_BOUNDS.maxZ,
+  },
+];
+
+/** Three iconic Google-colored kinetic pinwheels along the south terrace parapet in front of Google Store */
+export const PINWHEEL_ANCHORS: PinwheelAnchor[] = [
+  {
+    id: 'pinwheel-west',
+    label: 'Google Kinetic Pinwheel (West)',
+    position: [-38.5, TERRACE_Y, 14.2],
+    poleRadius: 0.24,
+    poleHeight: 5.4,
+    bladeRadius: 1.75,
+    initialSpinOffset: 0.2,
+  },
+  {
+    id: 'pinwheel-center',
+    label: 'Google Kinetic Pinwheel (Center)',
+    position: [-34.0, TERRACE_Y, 14.2],
+    poleRadius: 0.24,
+    poleHeight: 5.9,
+    bladeRadius: 1.85,
+    initialSpinOffset: 1.4,
+  },
+  {
+    id: 'pinwheel-east',
+    label: 'Google Kinetic Pinwheel (East)',
+    position: [-29.5, TERRACE_Y, 14.2],
+    poleRadius: 0.24,
+    poleHeight: 5.1,
+    bladeRadius: 1.65,
+    initialSpinOffset: 2.7,
+  },
+];
 
 // ============================================================================
 // ROOM & ZONE FOOTPRINTS (MILLIMETER-ALIGNED WEST -> EAST)
@@ -143,7 +354,7 @@ export const CAFE_AUDIO_ORIGIN: Vec3Tuple = [7, 1.5, -5];
 export const ROOMS: Record<LocationId, RoomSpec> = {
   entrance: {
     id: 'entrance',
-    name: 'Visitor Entrance & Gradient Canvas Concourse',
+    name: 'Visitor Arrival & Gradient Canvas Gallery',
     minX: -48,
     maxX: 42,
     minZ: -20,
@@ -203,23 +414,23 @@ export const ROOMS: Record<LocationId, RoomSpec> = {
   },
   'cafe-patio': {
     id: 'cafe-patio',
-    name: 'Café Outdoor Patio',
+    name: 'Café Outdoor Deck',
     minX: -6,
     maxX: 22,
     minZ: 4,
-    maxZ: 16,
-    floorY: INTERIOR_FLOOR_Y,
+    maxZ: 15.6,
+    floorY: PATIO_DECK_Y,
     ceilingY: 0,
     indoor: false,
     surface: 'wood',
   },
   plaza: {
     id: 'plaza',
-    name: 'Main Outdoor Plaza',
+    name: 'South Outdoor Art Plaza',
     minX: -48,
     maxX: 48,
-    minZ: 4,
-    maxZ: 52,
+    minZ: 24.5,
+    maxZ: 56.5,
     floorY: 0,
     ceilingY: 0,
     indoor: false,
@@ -230,8 +441,8 @@ export const ROOMS: Record<LocationId, RoomSpec> = {
     name: 'Outdoor Art Plaza & Walk',
     minX: -46,
     maxX: 48,
-    minZ: 18,
-    maxZ: 52,
+    minZ: 25.0,
+    maxZ: 56.0,
     floorY: 0,
     ceilingY: 0,
     indoor: false,
@@ -242,7 +453,7 @@ export const ROOMS: Record<LocationId, RoomSpec> = {
     name: 'Native California Gardens & Bike Paths',
     minX: -76,
     maxX: 76,
-    minZ: 52,
+    minZ: 56.5,
     maxZ: 68,
     floorY: 0,
     ceilingY: 0,
@@ -256,7 +467,7 @@ export const ROOMS: Record<LocationId, RoomSpec> = {
     maxX: 60,
     minZ: -60,
     maxZ: 13,
-    floorY: 0,
+    floorY: TERRACE_Y,
     ceilingY: CANOPY_PEAK_Y,
     indoor: false,
     surface: 'stone',
@@ -264,11 +475,16 @@ export const ROOMS: Record<LocationId, RoomSpec> = {
 };
 
 // ============================================================================
-// WALL & DOORWAY PORTAL DEFINITIONS (EXACT X/Z INTERVALS)
+// WALL & STANDALONE DOORWAY PORTAL DEFINITIONS (EXACT X/Z INTERVALS)
+// Each storefront (Google Store, Pop-Up Shop, Café, The Huddle) has its own
+// separate exterior entrance with SOLID dividing walls between venues.
 // ============================================================================
 
+const GROUND_WALL_HEIGHT = STANDARD_CEILING_Y - TERRACE_Y; // 6.20m
+const CONCOURSE_WALL_HEIGHT = CONCOURSE_CEILING_Y - TERRACE_Y; // 9.20m
+
 export const WALL_SPECS: WallSpec[] = [
-  // South bird-safe glass curtain wall facing Plaza & Café Patio (Z = +4)
+  // South bird-safe glass curtain wall facing Elevated Promenade & Dark-Wood Café Deck (Z = +4)
   {
     id: 'wall-south-curtain',
     axis: 'x',
@@ -276,18 +492,18 @@ export const WALL_SPECS: WallSpec[] = [
     start: -48,
     end: 42,
     thickness: 0.34,
-    baseY: 0,
-    height: STANDARD_CEILING_Y,
+    baseY: TERRACE_Y,
+    height: GROUND_WALL_HEIGHT,
     kind: 'exterior-glass',
     openings: [
-      { id: 'door-store-south', label: 'Google Store South Portal', minSpan: -37.0, maxSpan: -31.0, height: 4.0 },
-      { id: 'door-popup-south', label: 'Pop-Up Promenade Portal', minSpan: -16.0, maxSpan: -10.0, height: 4.2 },
-      { id: 'door-cafe-patio-west', label: 'Café Patio West Portal', minSpan: -1.0, maxSpan: 5.0, height: 4.0 },
-      { id: 'door-cafe-patio-east', label: 'Café Patio East Portal', minSpan: 10.0, maxSpan: 16.0, height: 4.0 },
-      { id: 'door-huddle-south', label: 'The Huddle South Portal', minSpan: 28.0, maxSpan: 34.0, height: 4.0 },
+      { id: 'door-store-south', label: 'Google Store South Entrance', minSpan: -37.5, maxSpan: -31.5, height: 4.0 },
+      { id: 'door-popup-south', label: 'Pop-Up Shop Entrance', minSpan: -15.5, maxSpan: -10.5, height: 4.2 },
+      { id: 'door-cafe-patio-west', label: 'Café @ Mountain View Main Entrance', minSpan: 0.5, maxSpan: 5.5, height: 4.0 },
+      { id: 'door-cafe-patio-east', label: 'Café Deck East Entrance', minSpan: 11.0, maxSpan: 15.5, height: 4.0 },
+      { id: 'door-huddle-south', label: 'The Huddle Entrance', minSpan: 28.0, maxSpan: 34.0, height: 4.0 },
     ],
   },
-  // West glass curtain wall facing N. Shoreline Blvd Arrival Forecourt & GBikes (X = -48)
+  // West glass curtain wall facing Elevated West Terrace & ADA Ramp Landing (X = -48)
   {
     id: 'wall-west-curtain',
     axis: 'z',
@@ -295,15 +511,15 @@ export const WALL_SPECS: WallSpec[] = [
     start: -20,
     end: 4,
     thickness: 0.34,
-    baseY: 0,
-    height: STANDARD_CEILING_Y,
+    baseY: TERRACE_Y,
+    height: GROUND_WALL_HEIGHT,
     kind: 'exterior-glass',
     openings: [
-      { id: 'door-concourse-west', label: 'West Concourse Arrival Portal', minSpan: -19.0, maxSpan: -15.0, height: 4.2 },
-      { id: 'door-store-west', label: 'Google Store West Arrival Portal', minSpan: -8.0, maxSpan: -2.0, height: 4.0 },
+      { id: 'door-concourse-west', label: 'West Discovery Gallery Entrance', minSpan: -19.0, maxSpan: -15.0, height: 4.2 },
+      { id: 'door-store-west', label: 'Google Store West Entrance', minSpan: -8.0, maxSpan: -2.0, height: 4.0 },
     ],
   },
-  // East glass curtain wall facing Native Oak Garden Terrace (X = +42)
+  // East glass curtain wall facing Elevated East Terrace & Oak Gardens (X = +42)
   {
     id: 'wall-east-curtain',
     axis: 'z',
@@ -311,15 +527,15 @@ export const WALL_SPECS: WallSpec[] = [
     start: -20,
     end: 4,
     thickness: 0.34,
-    baseY: 0,
-    height: STANDARD_CEILING_Y,
+    baseY: TERRACE_Y,
+    height: GROUND_WALL_HEIGHT,
     kind: 'exterior-glass',
     openings: [
-      { id: 'door-concourse-east', label: 'East Concourse Garden Portal', minSpan: -19.0, maxSpan: -15.0, height: 4.2 },
-      { id: 'door-huddle-east', label: 'The Huddle Garden Portal', minSpan: -8.0, maxSpan: -2.0, height: 4.0 },
+      { id: 'door-concourse-east', label: 'East Discovery Gallery Entrance', minSpan: -19.0, maxSpan: -15.0, height: 4.2 },
+      { id: 'door-huddle-east', label: 'The Huddle East Terrace Entrance', minSpan: -8.0, maxSpan: -2.0, height: 4.0 },
     ],
   },
-  // North architectural separation wall along Gradient Canvas Concourse (Z = -20)
+  // North architectural separation wall along Gradient Canvas Discovery Gallery (Z = -20)
   {
     id: 'wall-north-backdrop',
     axis: 'x',
@@ -327,12 +543,13 @@ export const WALL_SPECS: WallSpec[] = [
     start: -48,
     end: 42,
     thickness: 0.45,
-    baseY: 0,
-    height: CONCOURSE_CEILING_Y,
+    baseY: TERRACE_Y,
+    height: CONCOURSE_WALL_HEIGHT,
     kind: 'exterior-solid',
     openings: [],
   },
-  // Concourse interior spine wall (Z = -14) linking all 4 public spaces indoors
+  // Solid rear spine wall (Z = -14) keeping Store, Pop-Up, Café & Huddle disconnected from rear gallery
+  // (Discovery Gallery is accessed cleanly via its own West X=-48 and East X=+42 exterior terrace portals!)
   {
     id: 'wall-concourse-spine',
     axis: 'x',
@@ -340,17 +557,12 @@ export const WALL_SPECS: WallSpec[] = [
     start: -48,
     end: 42,
     thickness: 0.3,
-    baseY: 0,
-    height: STANDARD_CEILING_Y,
+    baseY: TERRACE_Y,
+    height: GROUND_WALL_HEIGHT,
     kind: 'interior-partition',
-    openings: [
-      { id: 'door-spine-store', label: 'Google Store Concourse Archway', minSpan: -37.0, maxSpan: -31.0, height: 4.2 },
-      { id: 'door-spine-popup', label: 'Pop-Up Shop Concourse Archway', minSpan: -16.0, maxSpan: -10.0, height: 4.2 },
-      { id: 'door-spine-cafe', label: 'Café Concourse Archway', minSpan: 4.0, maxSpan: 10.0, height: 4.2 },
-      { id: 'door-spine-huddle', label: 'The Huddle Concourse Archway', minSpan: 28.0, maxSpan: 34.0, height: 4.2 },
-    ],
+    openings: [],
   },
-  // Partition between Google Store & Pop-Up Shop (X = -20, Z: [-14, +4])
+  // Solid full dividing wall between Google Store & Pop-Up Shop (X = -20, Z: [-14, +4])
   {
     id: 'wall-store-popup',
     axis: 'z',
@@ -358,14 +570,12 @@ export const WALL_SPECS: WallSpec[] = [
     start: -14,
     end: 4,
     thickness: 0.3,
-    baseY: 0,
-    height: STANDARD_CEILING_Y,
+    baseY: TERRACE_Y,
+    height: GROUND_WALL_HEIGHT,
     kind: 'interior-partition',
-    openings: [
-      { id: 'door-store-popup', label: 'Store to Pop-Up Archway', minSpan: -8.5, maxSpan: -2.5, height: 4.2 },
-    ],
+    openings: [],
   },
-  // Partition between Pop-Up Shop & Café @ Mountain View (X = -6, Z: [-14, +4])
+  // Solid full dividing wall between Pop-Up Shop & Café @ Mountain View (X = -6, Z: [-14, +4])
   {
     id: 'wall-popup-cafe',
     axis: 'z',
@@ -373,14 +583,12 @@ export const WALL_SPECS: WallSpec[] = [
     start: -14,
     end: 4,
     thickness: 0.3,
-    baseY: 0,
-    height: STANDARD_CEILING_Y,
+    baseY: TERRACE_Y,
+    height: GROUND_WALL_HEIGHT,
     kind: 'interior-partition',
-    openings: [
-      { id: 'door-popup-cafe', label: 'Pop-Up to Café Archway', minSpan: -8.5, maxSpan: -2.5, height: 4.2 },
-    ],
+    openings: [],
   },
-  // Partition between Café @ Mountain View & The Huddle (X = +20, Z: [-14, +4])
+  // Solid full dividing wall between Café @ Mountain View & The Huddle (X = +20, Z: [-14, +4])
   {
     id: 'wall-cafe-huddle',
     axis: 'z',
@@ -388,19 +596,17 @@ export const WALL_SPECS: WallSpec[] = [
     start: -14,
     end: 4,
     thickness: 0.3,
-    baseY: 0,
-    height: STANDARD_CEILING_Y,
+    baseY: TERRACE_Y,
+    height: GROUND_WALL_HEIGHT,
     kind: 'interior-partition',
-    openings: [
-      { id: 'door-cafe-huddle', label: 'Café to Huddle Acoustic Archway', minSpan: -8.5, maxSpan: -2.5, height: 4.2 },
-    ],
+    openings: [],
   },
 ];
 
 /**
- * Splits a 1D wall interval [start, end] around all doorway openings,
+ * Splits a 1D wall interval [start, end] around all doorway/stair openings,
  * returning exact non-overlapping solid segments. Used identically by
- * 3D architectural wall builders AND collision AABB generation.
+ * 3D architectural wall/parapet builders AND collision AABB generation.
  */
 export function splitWallSegments(
   start: number,
@@ -428,8 +634,120 @@ export function splitWallSegments(
 }
 
 /**
- * Generates exact AABB colliders for all architectural walls and the
- * north corporate office wing — automatically leaving every doorway clear.
+ * Generates exact retaining-wall, parapet, and stair/ramp cheek colliders along the
+ * elevated terrace perimeter (`Z = 15.6..16.2` plus west/east edges), cleanly cut out
+ * around every entry in `STAIR_RAMPS` so visitors walk smoothly up & down all stairs
+ * and the West ADA ramp while never clipping through the 0.96m vertical retaining wall.
+ */
+export function buildTerraceRetainingColliders(): AABBCollider[] {
+  const colliders: AABBCollider[] = [];
+  const parapetTopY = TERRACE_Y + 0.48; // 1.44m (low concrete parapet / Café Deck bench edge)
+
+  // 1. South concrete retaining wall along Z = 15.6..16.2, cut out at every stair & ADA ramp
+  const southCutouts: DoorwayOpening[] = STAIR_RAMPS.map((sr) => ({
+    id: `cutout-${sr.id}`,
+    label: sr.label,
+    minSpan: sr.minX,
+    maxSpan: sr.maxX,
+    height: parapetTopY,
+  }));
+
+  const southSegments = splitWallSegments(
+    TERRACE_BOUNDS.minX,
+    TERRACE_BOUNDS.maxX,
+    southCutouts,
+  );
+
+  southSegments.forEach((seg, idx) => {
+    colliders.push({
+      type: 'aabb',
+      id: `terrace-south-retaining-${idx}`,
+      minX: seg.start,
+      maxX: seg.end,
+      minY: 0,
+      maxY: parapetTopY,
+      minZ: 15.6,
+      maxZ: 16.2,
+      tag: 'terrace-retaining-wall',
+    });
+  });
+
+  // 2. Slim side cheek / handrail colliders framing each concrete stair recess (strictly outside [minX, maxX])
+  for (const sr of STAIR_RAMPS) {
+    if (sr.kind === 'stairs') {
+      colliders.push(
+        {
+          type: 'aabb',
+          id: `${sr.id}-cheek-west`,
+          minX: sr.minX - 0.16,
+          maxX: sr.minX,
+          minY: 0,
+          maxY: TERRACE_Y + 0.52,
+          minZ: 14.5,
+          maxZ: 16.4,
+          tag: 'stair-cheek',
+        },
+        {
+          type: 'aabb',
+          id: `${sr.id}-cheek-east`,
+          minX: sr.maxX,
+          maxX: sr.maxX + 0.16,
+          minY: 0,
+          maxY: TERRACE_Y + 0.52,
+          minZ: 14.5,
+          maxZ: 16.4,
+          tag: 'stair-cheek',
+        },
+      );
+    }
+  }
+
+  // 3. ADA ramp inner cheek divider along X = -48.0 (separating sloping ramp from elevated terrace;
+  //    leaves Z: [4.0, 7.0] completely open so visitors turn smoothly off the top of the ramp!)
+  colliders.push({
+    type: 'aabb',
+    id: 'ramp-ada-west-inner-cheek',
+    minX: -48.14,
+    maxX: -47.88,
+    minY: 0,
+    maxY: TERRACE_Y + 0.52,
+    minZ: 7.0,
+    maxZ: 15.8,
+    tag: 'terrace-retaining-wall',
+  });
+
+  // 4. Outer West & East elevated terrace edge curbs (leave bottom of West ADA ramp Z:[14.5, 17] accessible)
+  colliders.push(
+    {
+      type: 'aabb',
+      id: 'terrace-west-retaining',
+      minX: TERRACE_BOUNDS.minX - 0.3,
+      maxX: TERRACE_BOUNDS.minX,
+      minY: 0,
+      maxY: parapetTopY,
+      minZ: -20.2,
+      maxZ: 14.5,
+      tag: 'terrace-retaining-wall',
+    },
+    {
+      type: 'aabb',
+      id: 'terrace-east-retaining',
+      minX: TERRACE_BOUNDS.maxX,
+      maxX: TERRACE_BOUNDS.maxX + 0.3,
+      minY: 0,
+      maxY: parapetTopY,
+      minZ: -20.2,
+      maxZ: 16.2,
+      tag: 'terrace-retaining-wall',
+    },
+  );
+
+  return colliders;
+}
+
+/**
+ * Generates exact AABB colliders for all architectural walls, the elevated terrace
+ * retaining edges (cut out for every stairway & ADA ramp), and the north office wing.
  */
 export function buildArchitecturalWallColliders(): AABBCollider[] {
   const colliders: AABBCollider[] = [];
@@ -466,6 +784,9 @@ export function buildArchitecturalWallColliders(): AABBCollider[] {
     });
   }
 
+  // Elevated terrace perimeter retaining walls (automatically clear of all STAIR_RAMPS)
+  colliders.push(...buildTerraceRetainingColliders());
+
   // North private office wing solid massing collider
   colliders.push({
     type: 'aabb',
@@ -483,12 +804,12 @@ export function buildArchitecturalWallColliders(): AABBCollider[] {
 }
 
 // ============================================================================
-// STRUCTURAL STEEL MAST & CRUCIFORM COLUMN GRID (CLEAR OF ALL DOORWAYS)
+// STRUCTURAL STEEL MAST & CRUCIFORM COLUMN GRID (CLEAR OF ALL DOORWAYS & RAMPS)
 // ============================================================================
 
 export const STRUCTURAL_COLUMNS: Array<{ id: string; x: number; z: number; radius: number }> = [
-  // South overhanging canopy steel masts (Z = +11, clear of all doorways & patio paths)
-  { id: 'mast-s1', x: -50, z: 11, radius: 0.52 },
+  // South overhanging canopy steel masts (mast-s1 clear west of ADA ramp; mast-s2/s3 on terrace; mast-s4 east)
+  { id: 'mast-s1', x: -53.4, z: 11, radius: 0.52 },
   { id: 'mast-s2', x: -21, z: 11, radius: 0.52 },
   { id: 'mast-s3', x: 22, z: 11, radius: 0.52 },
   { id: 'mast-s4', x: 48, z: 11, radius: 0.52 },
@@ -504,7 +825,7 @@ export const STRUCTURAL_COLUMNS: Array<{ id: string; x: number; z: number; radiu
 ];
 
 // ============================================================================
-// LANDMARK & 6 REAL PUBLIC ART ANCHOR PADS (BURNING MAN PROJECT CURATION)
+// LANDMARK & 6 REAL PUBLIC ART ANCHOR PADS (SOUTH OF VISITOR DRIVE STREET)
 // ============================================================================
 
 export const SITE_ANCHORS: Record<string, AnchorSpot> = {
@@ -513,7 +834,7 @@ export const SITE_ANCHORS: Record<string, AnchorSpot> = {
     id: 'art-the-orb',
     label: 'The Orb (Marc Fornes / THEVERYMANY)',
     zone: 'plaza',
-    position: [2, 0, 30],
+    position: [2, 0, 36],
     radius: 5.6,
   },
   // 2. Halo — SOFTlab (walk-in 6m cylindrical aluminum tube & dichroic acrylic geode)
@@ -521,7 +842,7 @@ export const SITE_ANCHORS: Record<string, AnchorSpot> = {
     id: 'art-halo',
     label: 'Halo (SOFTlab)',
     zone: 'art-walk',
-    position: [38, 0, 44],
+    position: [38, 0, 47],
     radius: 3.6,
   },
   // 3. Curious — Mr. & Mrs. Ferguson (>160,000 copper penny California grizzly bear)
@@ -529,7 +850,7 @@ export const SITE_ANCHORS: Record<string, AnchorSpot> = {
     id: 'art-curious',
     label: 'Curious (Mr. & Mrs. Ferguson)',
     zone: 'art-walk',
-    position: [-30, 0, 22],
+    position: [-30, 0, 29.5],
     radius: 2.2,
   },
   // 4. Rockspinner — Zachary Coffin (multi-ton fingertip-spinnable granite boulder)
@@ -537,7 +858,7 @@ export const SITE_ANCHORS: Record<string, AnchorSpot> = {
     id: 'art-rockspinner',
     label: 'Rockspinner (Zachary Coffin)',
     zone: 'art-walk',
-    position: [-36, 0, 38],
+    position: [-36, 0, 43],
     radius: 2.2,
   },
   // 5. Quantum Meditation II — Julian Voss-Andreae (vanishing sliced mirror-steel figure)
@@ -545,7 +866,7 @@ export const SITE_ANCHORS: Record<string, AnchorSpot> = {
     id: 'art-quantum-meditation',
     label: 'Quantum Meditation II (Julian Voss-Andreae)',
     zone: 'art-walk',
-    position: [16, 0, 44],
+    position: [16, 0, 48],
     radius: 1.9,
   },
   // 6. Go — Hou de Sousa (interactive 600 flippable black/white disc question wall)
@@ -553,10 +874,32 @@ export const SITE_ANCHORS: Record<string, AnchorSpot> = {
     id: 'art-go',
     label: 'Go (Hou de Sousa)',
     zone: 'art-walk',
-    position: [34, 0, 22],
+    position: [34, 0, 29.5],
     radius: 2.8,
   },
-  // Key interior experience anchors
+  // 3 Giant Kinetic Google Pinwheels on the elevated terrace in front of Google Store
+  pinwheelWest: {
+    id: 'pinwheel-west',
+    label: 'Google Kinetic Pinwheel (West)',
+    zone: 'entrance',
+    position: [-38.5, TERRACE_Y, 14.2],
+    radius: 0.6,
+  },
+  pinwheelCenter: {
+    id: 'pinwheel-center',
+    label: 'Google Kinetic Pinwheel (Center)',
+    zone: 'entrance',
+    position: [-34.0, TERRACE_Y, 14.2],
+    radius: 0.6,
+  },
+  pinwheelEast: {
+    id: 'pinwheel-east',
+    label: 'Google Kinetic Pinwheel (East)',
+    zone: 'entrance',
+    position: [-29.5, TERRACE_Y, 14.2],
+    radius: 0.6,
+  },
+  // Key interior experience anchors (elevated at INTERIOR_FLOOR_Y = 0.98m)
   concourseWelcomeDesk: {
     id: 'concourse-welcome',
     label: 'Visitor Information Desk',
@@ -593,18 +936,18 @@ export const SITE_ANCHORS: Record<string, AnchorSpot> = {
     zone: 'huddle',
     position: [31, INTERIOR_FLOOR_Y, -12.5],
   },
-  // Outdoor mobility & bikeway anchors
+  // Outdoor mobility & bikeway anchors (y = 0.0, clear of terrace & street)
   gbikeDockWest: {
     id: 'gbike-dock-west',
     label: 'N. Shoreline Blvd GBike Corral',
     zone: 'gardens',
-    position: [-53, 0, 12],
+    position: [-55.5, 0, 12],
   },
   gbikeDockSouth: {
     id: 'gbike-dock-south',
     label: 'Charleston Park GBike Rack',
     zone: 'gardens',
-    position: [-22, 0, 52],
+    position: [-22, 0, 56.5],
   },
   shorelineBikePath: {
     id: 'shoreline-bike-path',
@@ -616,7 +959,7 @@ export const SITE_ANCHORS: Record<string, AnchorSpot> = {
     id: 'charleston-bike-path',
     label: 'Charleston Rd Bikeway & Park Edge',
     zone: 'gardens',
-    position: [0, 0, 58],
+    position: [0, 0, 60],
   },
 };
 
@@ -630,21 +973,21 @@ export const LOCATIONS: Record<LocationId, LocationPreset> = {
     name: 'Visitor Entrance',
     shortName: 'Entrance',
     description:
-      'Southwest arrival forecourt facing Gradient Canopy’s sweeping dragonscale solar overhang and porous glass facade.',
-    position: [-14, 0, 18],
-    lookAt: [-4, 5.5, -8],
+      'Visitor Drive arrival crosswalk facing the elevated concrete terrace, wide stairs, 3 giant Google pinwheels, standalone storefronts, and Gradient Canopy.',
+    position: [-22, 0, 24.6],
+    lookAt: [-24, 5.6, 2],
     preferredMode: 'first-person',
     indoor: false,
-    bounds: { minX: -48, maxX: 42, minZ: -20, maxZ: 18 },
+    bounds: { minX: -52, maxX: 46, minZ: -20, maxZ: 25.5 },
   },
   plaza: {
     id: 'plaza',
     name: 'Main Outdoor Plaza',
     shortName: 'Plaza',
     description:
-      'Expansive sunlit Mountain View public plaza anchored by Marc Fornes’s 10m The Orb and framed by native oaks.',
-    position: [-12, 0, 42],
-    lookAt: [2, 6.5, 16],
+      'Expansive sunlit Mountain View Art Plaza south of Visitor Drive, anchored by Marc Fornes’s 10m The Orb and framed by native oaks.',
+    position: [-12, 0, 46],
+    lookAt: [2, 5.5, 34],
     preferredMode: 'first-person',
     indoor: false,
     bounds: ROOMS.plaza,
@@ -654,9 +997,9 @@ export const LOCATIONS: Record<LocationId, LocationPreset> = {
     name: 'Google Store',
     shortName: 'Google Store',
     description:
-      '5,840 sq ft Mountain View flagship store featuring Aidlin Darling’s sinuous oak Cabinet of Curiosities and Pixel/Nest hardware.',
+      '5,840 sq ft Mountain View flagship store on the elevated terrace featuring Aidlin Darling’s sinuous oak Cabinet of Curiosities and Pixel/Nest hardware.',
     position: [-24, INTERIOR_FLOOR_Y, -4.5],
-    lookAt: [-36, 1.5, -5.5],
+    lookAt: [-36, INTERIOR_FLOOR_Y + 1.5, -5.5],
     preferredMode: 'first-person',
     indoor: true,
     bounds: ROOMS['google-store'],
@@ -666,9 +1009,9 @@ export const LOCATIONS: Record<LocationId, LocationPreset> = {
     name: 'Pop-Up Shop',
     shortName: 'Pop-Up Shop',
     description:
-      'Rotating retail showcase celebrating independent Mountain View and Silicon Valley small businesses and artisans.',
+      'Standalone rotating retail showcase celebrating independent Mountain View and Silicon Valley small businesses and artisans.',
     position: [-13, INTERIOR_FLOOR_Y, 0.5],
-    lookAt: [-13, 1.5, -9],
+    lookAt: [-13, INTERIOR_FLOOR_Y + 1.5, -9],
     preferredMode: 'first-person',
     indoor: true,
     bounds: ROOMS['popup-shop'],
@@ -678,21 +1021,21 @@ export const LOCATIONS: Record<LocationId, LocationPreset> = {
     name: 'Café @ Mountain View',
     shortName: 'Café',
     description:
-      'All-electric sustainable California café featuring local roasts, fresh bowls, and John Patrick Thomas’s Farm to Table Roundtrip mural.',
+      'Standalone all-electric sustainable California café with its own front entrance onto the elevated dark-wood deck, local roasts, and Farm to Table Roundtrip mural.',
     position: [7, INTERIOR_FLOOR_Y, -1.5],
-    lookAt: [7, 1.7, -11],
+    lookAt: [7, INTERIOR_FLOOR_Y + 1.7, -11],
     preferredMode: 'first-person',
     indoor: true,
     bounds: ROOMS.cafe,
   },
   'cafe-patio': {
     id: 'cafe-patio',
-    name: 'Café Outdoor Patio',
+    name: 'Café Outdoor Deck',
     shortName: 'Café Patio',
     description:
-      'Teak-decked outdoor dining terrace under the canopy overhang with direct views onto The Orb and public art plaza.',
-    position: [7, INTERIOR_FLOOR_Y, 12.5],
-    lookAt: [3, 3.2, 28],
+      'Elevated dark-wood outdoor dining deck with shade umbrellas, built-in wood benches, and concrete stairs descending toward Visitor Drive and The Orb.',
+    position: [7, PATIO_DECK_Y, 12.2],
+    lookAt: [3, 2.8, 34],
     preferredMode: 'first-person',
     indoor: false,
     bounds: ROOMS['cafe-patio'],
@@ -702,9 +1045,9 @@ export const LOCATIONS: Record<LocationId, LocationPreset> = {
     name: 'The Huddle',
     shortName: 'The Huddle',
     description:
-      'Acoustic timber community venue hosting free Mountain View workshops, Bay Area talks, and local gatherings.',
+      'Standalone acoustic timber community venue on the elevated terrace hosting free Mountain View workshops, Bay Area talks, and local gatherings.',
     position: [26, INTERIOR_FLOOR_Y, -2.5],
-    lookAt: [32, 2.0, -12.5],
+    lookAt: [32, INTERIOR_FLOOR_Y + 2.0, -12.5],
     preferredMode: 'first-person',
     indoor: true,
     bounds: ROOMS.huddle,
@@ -714,9 +1057,9 @@ export const LOCATIONS: Record<LocationId, LocationPreset> = {
     name: 'Public Art Walk',
     shortName: 'Art Walk',
     description:
-      'Burning Man Project-curated outdoor sculpture trail: The Orb, Halo, Curious, Rockspinner, Quantum Meditation II, and Go.',
-    position: [26, 0, 34],
-    lookAt: [38, 3.0, 44],
+      'Burning Man Project-curated outdoor sculpture trail across the South Art Plaza: The Orb, Halo, Curious, Rockspinner, Quantum Meditation II, and Go.',
+    position: [26, 0, 39],
+    lookAt: [38, 3.0, 47],
     preferredMode: 'first-person',
     indoor: false,
     bounds: ROOMS['art-walk'],
@@ -727,8 +1070,8 @@ export const LOCATIONS: Record<LocationId, LocationPreset> = {
     shortName: 'Gardens',
     description:
       '4 vegetated acres of Coast live oaks, sycamores, milkweed pollinators, bioswales, and Shoreline/Charleston GBike paths.',
-    position: [-46, 0, 48],
-    lookAt: [-10, 6.0, 12],
+    position: [-46, 0, 58],
+    lookAt: [-10, 6.0, 14],
     preferredMode: 'first-person',
     indoor: false,
     bounds: ROOMS.gardens,
@@ -738,9 +1081,9 @@ export const LOCATIONS: Record<LocationId, LocationPreset> = {
     name: 'Canopy Overlook',
     shortName: 'Overlook',
     description:
-      'Elevated architectural panorama of BIG + Heatherwick Studio’s sweeping dragonscale solar roof and 64 smile skylights.',
-    position: [34, 28, 60],
-    lookAt: [0, 8.5, -14],
+      'Elevated architectural panorama of BIG + Heatherwick Studio’s sweeping dragonscale solar roof, elevated visitor terrace, Visitor Drive, and South Art Plaza.',
+    position: [34, 29, 64],
+    lookAt: [0, 9.0, -10],
     preferredMode: 'orbit',
     indoor: false,
     bounds: CANOPY_ROOF_BOUNDS,
@@ -768,10 +1111,10 @@ export const CINEMATIC_LAUNCH_KEYFRAMES: Array<{
   position: Vec3Tuple;
   lookAt: Vec3Tuple;
 }> = [
-  { position: [-52, 34, 72], lookAt: [0, 10, -14] },
-  { position: [36, 26, 58], lookAt: [0, 8, -8] },
-  { position: [14, 11, 36], lookAt: [-2, 5.5, 4] },
-  { position: [-14, 1.72, 18], lookAt: [-4, 4.2, -8] },
+  { position: [-54, 35, 76], lookAt: [0, 10, -12] },
+  { position: [38, 27, 62], lookAt: [0, 8, -4] },
+  { position: [12, 11, 40], lookAt: [-8, 5.5, 8] },
+  { position: [-22, 1.66, 24.6], lookAt: [-24, 5.6, 2] },
 ];
 
 export const GUIDED_TOUR_STOPS: GuidedTourStop[] = [
@@ -781,18 +1124,18 @@ export const GUIDED_TOUR_STOPS: GuidedTourStop[] = [
     subtitle: 'BIG + Heatherwick Studio',
     narration:
       'Spanning 18 acres at 2000 N. Shoreline Blvd, Gradient Canopy shelters visitors beneath ~40,000 silver prismatic dragonscale solar panels generating ~4 MW and 64 daylight-scooping smile skylights.',
-    cameraPosition: [36, 28, 60],
-    lookAt: [0, 9, -16],
+    cameraPosition: [36, 29, 64],
+    lookAt: [0, 9.5, -14],
     durationSec: 8,
   },
   {
     id: 'plaza',
-    title: 'The Orb & Main Art Plaza',
+    title: 'The Orb & South Art Plaza',
     subtitle: 'Marc Fornes / THEVERYMANY',
     narration:
-      'At the heart of the sunlit plaza rises The Orb—a 10-meter self-supporting perforated aluminum shell assembled from 6,441 parts and 217,847 rivets, curated with the Burning Man Project.',
-    cameraPosition: [-14, 4.8, 42],
-    lookAt: [2, 5.5, 30],
+      'Across Visitor Drive from the elevated terrace rises The Orb—a 10-meter self-supporting perforated aluminum shell assembled from 6,441 parts and 217,847 rivets, curated with the Burning Man Project.',
+    cameraPosition: [-14, 4.8, 48],
+    lookAt: [2, 5.5, 36],
     durationSec: 7,
   },
   {
@@ -801,8 +1144,8 @@ export const GUIDED_TOUR_STOPS: GuidedTourStop[] = [
     subtitle: 'SOFTlab · Southeast Oak Grove',
     narration:
       'Nestled among native Coast live oaks, Halo wraps over 1,400 anodized aluminum tubes around a walk-in dome of 200+ faceted dichroic acrylic modules that shift from golden-green by day to electric violet at twilight.',
-    cameraPosition: [26, 3.2, 36],
-    lookAt: [38, 3.0, 44],
+    cameraPosition: [26, 3.2, 39],
+    lookAt: [38, 3.0, 47],
     durationSec: 7,
   },
   {
@@ -810,9 +1153,9 @@ export const GUIDED_TOUR_STOPS: GuidedTourStop[] = [
     title: 'Google Store Mountain View',
     subtitle: 'Aidlin Darling Design',
     narration:
-      'Anchored by a sinuous 120-foot FSC-certified oak Cabinet of Curiosities, the Mountain View flagship store offers hands-on Pixel, Watch, Buds, and Nest experiences alongside campus exclusives.',
-    cameraPosition: [-24, 2.5, -2],
-    lookAt: [-36, 1.5, -6],
+      'Entered from the elevated terrace right behind the three giant Google pinwheels, the flagship store centers on a sinuous 120-foot FSC-certified oak Cabinet of Curiosities.',
+    cameraPosition: [-24, INTERIOR_FLOOR_Y + 2.5, -2],
+    lookAt: [-36, INTERIOR_FLOOR_Y + 1.5, -6],
     durationSec: 7,
   },
   {
@@ -820,19 +1163,19 @@ export const GUIDED_TOUR_STOPS: GuidedTourStop[] = [
     title: 'Pop-Up Shop',
     subtitle: 'Local Bay Area Makers',
     narration:
-      'Along the central promenade, the rotating Pop-Up Shop partners with Silicon Valley makers and small business collectives to spotlight local art, apparel, and ceramics.',
-    cameraPosition: [-13, 2.5, 1],
-    lookAt: [-13, 1.6, -9],
+      'With its own dedicated storefront along the elevated promenade, the rotating Pop-Up Shop partners with Silicon Valley makers and small business collectives to spotlight local art and craft.',
+    cameraPosition: [-13, INTERIOR_FLOOR_Y + 2.5, 1],
+    lookAt: [-13, INTERIOR_FLOOR_Y + 1.6, -9],
     durationSec: 6,
   },
   {
     id: 'cafe',
-    title: 'Café @ Mountain View & Patio',
+    title: 'Café @ Mountain View & Deck',
     subtitle: '100% All-Electric Kitchen',
     narration:
-      'Sustainably sourced espresso, seasonal pastries, and California-fresh bowls flow seamlessly out wide glass portals onto the shaded teak patio overlooking The Orb.',
-    cameraPosition: [7, 2.6, 0],
-    lookAt: [7, 1.8, -11],
+      'Accessed through its own standalone glass entrance off the elevated dark-wood Café Deck, Google’s first public café serves Sightglass espresso, fresh pastries, and California bowls overlooking The Orb.',
+    cameraPosition: [7, INTERIOR_FLOOR_Y + 2.6, 0],
+    lookAt: [7, INTERIOR_FLOOR_Y + 1.8, -11],
     durationSec: 7,
   },
   {
@@ -840,9 +1183,9 @@ export const GUIDED_TOUR_STOPS: GuidedTourStop[] = [
     title: 'The Huddle',
     subtitle: 'Mountain View Community Hub',
     narration:
-      'Wrapped in Red List Free acoustic timber slats, The Huddle welcomes up to 80 neighbors for free workshops, sustainability talks, and local nonprofit events.',
-    cameraPosition: [25, 2.6, -1.5],
-    lookAt: [32, 2.0, -12.5],
+      'Wrapped in Red List Free acoustic timber slats on the east end of the terrace, The Huddle welcomes up to 80 neighbors for free workshops, sustainability talks, and local nonprofit events.',
+    cameraPosition: [25, INTERIOR_FLOOR_Y + 2.6, -1.5],
+    lookAt: [32, INTERIOR_FLOOR_Y + 2.0, -12.5],
     durationSec: 7,
   },
   {
@@ -850,9 +1193,9 @@ export const GUIDED_TOUR_STOPS: GuidedTourStop[] = [
     title: 'Welcome to Gradient Canopy',
     subtitle: 'Free to Explore',
     narration:
-      'Explore freely with WASD, try 3rd-person or drone camera modes, toggle Architectural Discovery pins, spin Rockspinner, or place a coffee order at the Café!',
-    cameraPosition: [-14, 2.0, 18],
-    lookAt: [-4, 4.5, -8],
+      'Walk up the concrete stairs or west ADA ramp to visit the three giant pinwheels, Google Store, standalone Café Deck, and Gradient Canvas Gallery—or cross Visitor Drive to explore the Art Plaza!',
+    cameraPosition: [-22, 2.2, 24.6],
+    lookAt: [-24, 5.6, 2],
     durationSec: 6,
   },
 ];
@@ -870,10 +1213,55 @@ export function isPointIndoor(x: number, z: number): boolean {
 }
 
 /**
+ * Smooth continuous ground height query across the entire campus:
+ * - Linearly interpolates smoothly along every concrete stairway & ADA ramp in `STAIR_RAMPS` (0.0 -> 0.96m)
+ * - Returns `INTERIOR_FLOOR_Y` (0.98m) inside all ground-floor venues & Gradient Canvas Gallery
+ * - Returns `PATIO_DECK_Y` (0.98m) on the elevated dark-wood Café Deck
+ * - Returns `TERRACE_Y` (0.96m) on the elevated Visitor Concrete Terrace
+ * - Returns `0.0` on Visitor Drive street (Z >= 17.0), South Art Plaza, bikeways, and native gardens
+ */
+export function getGroundHeight(x: number, z: number): number {
+  // 1. Concrete stairways & West ADA ramp take precedence where they cut into terrace/deck edges
+  for (let i = 0; i < STAIR_RAMPS.length; i++) {
+    const sr = STAIR_RAMPS[i];
+    if (x >= sr.minX && x <= sr.maxX && z >= sr.minZ && z <= sr.maxZ) {
+      const span = sr.bottomZ - sr.topZ;
+      const t = span > 1e-4 ? Math.max(0, Math.min(1, (z - sr.topZ) / span)) : 0;
+      return sr.highY * (1 - t) + sr.lowY * t;
+    }
+  }
+
+  // 2. Elevated ground-floor buildings (Google Store, Pop-Up, Café, Huddle, Discovery Gallery)
+  if (isPointInRect(x, z, BUILDING_BOUNDS)) {
+    return INTERIOR_FLOOR_Y;
+  }
+
+  // 3. Elevated Dark-Wood Café Deck
+  if (isPointInRect(x, z, ROOMS['cafe-patio'])) {
+    return PATIO_DECK_Y;
+  }
+
+  // 4. Elevated Visitor Concrete Terrace (promenade, pinwheel forecourt, west/east walkways)
+  if (isPointInRect(x, z, TERRACE_BOUNDS)) {
+    return TERRACE_Y;
+  }
+
+  // 5. Lower Visitor Drive street (Z >= 17.0), South Art Plaza, bikeways, and native gardens
+  return 0;
+}
+
+/**
+ * Backward-compatible alias for `getGroundHeight(x, z)`.
+ */
+export function getGroundElevation(x: number, z: number): number {
+  return getGroundHeight(x, z);
+}
+
+/**
  * Resolves the visitor's current named LocationId from world (x, y, z).
  */
 export function getZoneAtPosition(x: number, y: number, z: number): LocationId {
-  if (y > 14) return 'canopy-overlook';
+  if (y > 15) return 'canopy-overlook';
 
   const indoorOrder: LocationId[] = [
     'google-store',
@@ -888,14 +1276,19 @@ export function getZoneAtPosition(x: number, y: number, z: number): LocationId {
 
   if (isPointInRect(x, z, ROOMS['cafe-patio'])) return 'cafe-patio';
 
-  // Southwest arrival court immediately south of Store & Pop-Up
-  if (x >= -46 && x <= -8 && z >= 4 && z <= 19) return 'entrance';
-
-  // Art-walk zones around the 6 Burning Man Project sculptures
+  // Elevated arrival terrace, pinwheel promenade, stairs, ADA ramp & Visitor Drive arrival zone
   if (
-    (x <= -22 && z >= 18 && z <= 48) ||
-    (x >= 24 && z >= 16 && z <= 50) ||
-    (x >= 8 && x <= 24 && z >= 38 && z <= 50)
+    (x >= -52 && x <= 46 && z >= -22 && z <= 24.4) ||
+    (x >= -48 && x <= -8 && z >= 24.0 && z <= 25.6)
+  ) {
+    return 'entrance';
+  }
+
+  // Art-walk zones around the 6 Burning Man Project sculptures on the South Art Plaza
+  if (
+    (x <= -20 && z >= 25.0 && z <= 54.0) ||
+    (x >= 24 && z >= 25.0 && z <= 55.0) ||
+    (x >= 8 && x <= 24 && z >= 42.0 && z <= 55.0)
   ) {
     return 'art-walk';
   }
@@ -908,8 +1301,18 @@ export function getZoneAtPosition(x: number, y: number, z: number): LocationId {
  * Returns the ground surface material for surface-aware footstep synthesis.
  */
 export function getSurfaceTypeAt(x: number, z: number): SurfaceType {
-  // N. Shoreline Blvd (West) & Charleston Rd (South) bike paths
-  if ((x >= -65 && x <= -58) || (z >= 55 && z <= 61)) return 'asphalt';
+  // Concrete stairways & West ADA ramp
+  for (let i = 0; i < STAIR_RAMPS.length; i++) {
+    if (isPointInRect(x, z, STAIR_RAMPS[i])) return 'stone';
+  }
+  // Visitor Drive street, N. Shoreline Blvd (West) & Charleston Rd (South) bikeways
+  if (
+    isPointInRect(x, z, STREET_BOUNDS) ||
+    (x >= -65 && x <= -58) ||
+    (z >= 58 && z <= 63)
+  ) {
+    return 'asphalt';
+  }
   if (isPointInRect(x, z, ROOMS.huddle) || isPointInRect(x, z, ROOMS['popup-shop'])) {
     return 'wood';
   }
@@ -919,18 +1322,8 @@ export function getSurfaceTypeAt(x: number, z: number): SurfaceType {
   if (isPointInRect(x, z, ROOMS['cafe-patio'])) {
     return 'wood';
   }
-  if (isPointInRect(x, z, ROOMS.plaza)) {
+  if (isPointInRect(x, z, TERRACE_BOUNDS) || isPointInRect(x, z, ROOMS.plaza)) {
     return 'stone';
   }
   return 'grass';
-}
-
-/**
- * Smooth ground elevation query (y = 0.0 outdoors, y = 0.02 indoors & teak patio).
- */
-export function getGroundElevation(x: number, z: number): number {
-  if (isPointInRect(x, z, BUILDING_BOUNDS) || isPointInRect(x, z, ROOMS['cafe-patio'])) {
-    return INTERIOR_FLOOR_Y;
-  }
-  return 0;
 }

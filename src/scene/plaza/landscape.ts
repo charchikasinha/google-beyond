@@ -4,7 +4,16 @@ import type {
   GraphicsQuality,
   SceneModuleContext,
 } from '../../types/world';
-import { SITE_ANCHORS, STRUCTURAL_COLUMNS } from '../siteLayout';
+import {
+  ROOMS,
+  SITE_ANCHORS,
+  STAIR_RAMPS,
+  STREET_BOUNDS,
+  STRUCTURAL_COLUMNS,
+  TERRACE_BOUNDS,
+  splitWallSegments,
+  type DoorwayOpening,
+} from '../siteLayout';
 import { createSeededRng, type PlazaTextureFactory } from './textures';
 
 export interface LandscapeBuildResult {
@@ -319,13 +328,73 @@ function buildMilkweedClusterGeo(): THREE.BufferGeometry {
   return mergeGeometries(parts);
 }
 
-/** Checks if a candidate (x, z) point avoids buildings, bikeways, artworks, portals & columns */
+/**
+ * Builds a fine, densely tufted California rosemary / coastal sage / native shrub cluster
+ * (varied deeper olive, rosemary green, and silvery coastal sage sprigs) for the street-side
+ * concrete retaining-wall planting beds (Photo 4 / 02cc91e7.jpg).
+ */
+function buildNativeShrubMoundGeo(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const palette = ['#2a3e22', '#344c2b', '#415b36', '#4f6841', '#5c7451', '#485f47'];
+
+  // 14 compact irregular tufted foliage sub-clusters (no oversized uniform sphere domes!)
+  const tufts: Array<{ x: number; y: number; z: number; rx: number; ry: number; rz: number; rot: number; ci: number }> = [
+    { x: 0.0, y: 0.14, z: 0.0, rx: 0.21, ry: 0.15, rz: 0.19, rot: 0.2, ci: 0 },
+    { x: 0.16, y: 0.13, z: 0.07, rx: 0.16, ry: 0.13, rz: 0.15, rot: 0.9, ci: 1 },
+    { x: -0.17, y: 0.12, z: -0.06, rx: 0.17, ry: 0.12, rz: 0.15, rot: 1.7, ci: 2 },
+    { x: 0.08, y: 0.11, z: -0.14, rx: 0.15, ry: 0.11, rz: 0.14, rot: 2.3, ci: 0 },
+    { x: -0.09, y: 0.12, z: 0.14, rx: 0.16, ry: 0.12, rz: 0.14, rot: 0.5, ci: 3 },
+    { x: 0.24, y: 0.09, z: -0.05, rx: 0.14, ry: 0.10, rz: 0.13, rot: 1.2, ci: 4 },
+    { x: -0.25, y: 0.09, z: 0.06, rx: 0.14, ry: 0.10, rz: 0.13, rot: 2.8, ci: 5 },
+    { x: 0.04, y: 0.23, z: 0.03, rx: 0.14, ry: 0.12, rz: 0.13, rot: 0.7, ci: 2 },
+    { x: -0.09, y: 0.21, z: -0.03, rx: 0.13, ry: 0.11, rz: 0.12, rot: 1.9, ci: 3 },
+    { x: 0.13, y: 0.20, z: -0.05, rx: 0.12, ry: 0.11, rz: 0.12, rot: 2.5, ci: 4 },
+    { x: -0.02, y: 0.19, z: 0.11, rx: 0.12, ry: 0.10, rz: 0.11, rot: 1.1, ci: 5 },
+    { x: 0.02, y: 0.29, z: -0.02, rx: 0.11, ry: 0.09, rz: 0.10, rot: 0.4, ci: 4 },
+    { x: -0.15, y: 0.16, z: 0.08, rx: 0.11, ry: 0.10, rz: 0.11, rot: 2.1, ci: 1 },
+    { x: 0.19, y: 0.16, z: 0.10, rx: 0.11, ry: 0.09, rz: 0.10, rot: 1.5, ci: 3 },
+  ];
+
+  for (const t of tufts) {
+    const g = new THREE.DodecahedronGeometry(1.0, 0);
+    g.scale(t.rx, t.ry, t.rz);
+    g.rotateY(t.rot);
+    g.rotateX((t.ci - 2.5) * 0.14);
+    g.translate(t.x, t.y, t.z);
+    parts.push(tintGeometry(g, palette[t.ci % palette.length]));
+  }
+
+  // 8 slender outward-arching rosemary / coastal sage leafy shoots for natural feathery edges
+  for (let s = 0; s < 8; s++) {
+    const ang = (s / 8) * Math.PI * 2 + 0.3;
+    const h = 0.22 + (s % 3) * 0.07;
+    const shoot = new THREE.ConeGeometry(0.032, h, 3);
+    shoot.translate(0, h * 0.5, 0);
+    shoot.rotateZ(0.32 + (s % 2) * 0.16);
+    shoot.rotateY(ang);
+    shoot.translate(Math.cos(ang) * 0.14, 0.12 + (s % 2) * 0.05, Math.sin(ang) * 0.14);
+    parts.push(tintGeometry(shoot, palette[(s + 2) % palette.length]));
+  }
+
+  return mergeGeometries(parts);
+}
+
+/** Checks if a candidate (x, z) point avoids buildings, terrace, Visitor Drive street, plaza, bikeways, artworks & columns */
 function isClearForTree(x: number, z: number): boolean {
-  // Building + North Office Wing + Café Patio + Main Plaza core
-  if (x >= -55 && x <= 49 && z >= -57 && z <= 51.5) return false;
-  // Shoreline Blvd & Charleston Rd bikeways
+  // North Office Wing + Elevated Concrete Terrace + South Outdoor Art Plaza core
+  if (x >= TERRACE_BOUNDS.minX - 2.5 && x <= TERRACE_BOUNDS.maxX + 3.0 && z >= -57 && z <= 16.8) {
+    return false;
+  }
+  if (x >= ROOMS.plaza.minX - 2.0 && x <= ROOMS.plaza.maxX + 2.0 && z >= 24.0 && z <= ROOMS.plaza.maxZ + 1.2) {
+    return false;
+  }
+  // Visitor Drive street & Shoreline/Alta road extensions (ZERO trees on street!)
+  if (z >= STREET_BOUNDS.minZ - 1.5 && z <= STREET_BOUNDS.maxZ + 1.8) return false;
+  // Shoreline Blvd & Charleston Rd (Z=60.5) bikeways
   if (x >= -66.8 && x <= -57.2) return false;
-  if (z >= 53.8 && z <= 62.6) return false;
+  if (z >= 56.8 && z <= 64.2) return false;
+  // West lower forecourt & GBike corral (X:[-58.5,-52], Z:[-20,17])
+  if (x >= -58.5 && x <= -51.5 && z >= -20 && z <= 17.0) return false;
   // Keep clear of all structural columns
   for (const col of STRUCTURAL_COLUMNS) {
     if (Math.hypot(x - col.x, z - col.z) < 4.0) return false;
@@ -343,9 +412,9 @@ function isClearForTree(x: number, z: number): boolean {
     if (Math.hypot(x - a.position[0], z - a.position[2]) < (a.radius ?? 3) + 4.2) return false;
   }
   // Keep clear of Charleston Park pedestrian entry paths
-  if (Math.abs(x - 2) < 4.5 && z > 46 && z < 63) return false;
-  if (Math.abs(x + 35) < 4.0 && z > 44 && z < 63) return false;
-  if (Math.abs(x - 36) < 4.2 && z > 48 && z < 63) return false;
+  if (Math.abs(x - 2) < 4.5 && z > 48 && z < 66) return false;
+  if (Math.abs(x + 35) < 4.0 && z > 46 && z < 66) return false;
+  if (Math.abs(x - 36) < 4.2 && z > 50 && z < 66) return false;
   return true;
 }
 
@@ -391,12 +460,31 @@ export function buildLandscape(
   );
 
   const planterIslands: Array<{ x: number; z: number; rx: number; rz: number; rot: number; hasOak?: boolean }> = [
-    { x: -44.5, z: 27.5, rx: 3.1, rz: 2.2, rot: 0.35, hasOak: true },
-    { x: -16.8, z: 14.2, rx: 2.7, rz: 1.7, rot: -0.18, hasOak: false },
-    { x: 25.5, z: 12.6, rx: 2.5, rz: 1.8, rot: 0.22, hasOak: false },
-    { x: 25.4, z: 45.8, rx: 3.0, rz: 2.1, rot: -0.32, hasOak: true },
-    { x: -19.8, z: 45.2, rx: 3.2, rz: 2.2, rot: 0.25, hasOak: true },
+    // All 5 sculpted planter islands cleanly south of Visitor Drive & clear of crosswalks & artworks!
+    { x: -45.2, z: 35.5, rx: 2.8, rz: 2.0, rot: 0.35, hasOak: true },
+    { x: -11.5, z: 28.5, rx: 2.4, rz: 1.7, rot: -0.18, hasOak: false },
+    { x: 18.5, z: 28.8, rx: 2.5, rz: 1.7, rot: 0.22, hasOak: false },
+    { x: 23.6, z: 52.0, rx: 2.6, rz: 1.8, rot: -0.32, hasOak: true },
+    { x: -21.5, z: 48.2, rx: 2.8, rz: 2.0, rot: 0.25, hasOak: true },
   ];
+
+  // Street-side retaining wall planter beds along Z:[16.08, 16.84] between stairs (Photo 1!)
+  const stairCutouts: DoorwayOpening[] = STAIR_RAMPS.map((sr) => ({
+    id: `plant-cut-${sr.id}`,
+    label: sr.label,
+    minSpan: sr.minX,
+    maxSpan: sr.maxX,
+    height: 1.4,
+  }));
+  const retainingPlanterBeds: Array<{ minX: number; maxX: number; minZ: number; maxZ: number }> =
+    splitWallSegments(TERRACE_BOUNDS.minX, TERRACE_BOUNDS.maxX, stairCutouts)
+      .filter((seg) => seg.end - seg.start >= 2.0)
+      .map((seg) => ({
+        minX: seg.start + 0.42,
+        maxX: seg.end - 0.42,
+        minZ: 16.18,
+        maxZ: 16.78,
+      }));
 
   for (let idx = 0; idx < planterIslands.length; idx++) {
     const p = planterIslands[idx];
@@ -456,36 +544,35 @@ export function buildLandscape(
   );
 
   const bioswaleCurves: Array<{ pts: Array<[number, number]>; width: number }> = [
-    // West Bioswale bordering Shoreline arrival & rock gardens
+    // West Bioswale bordering Shoreline arrival & rock gardens (strictly south of Visitor Drive!)
     {
       pts: [
-        [-54.5, 25],
-        [-53.2, 33],
-        [-54.4, 41],
-        [-52.0, 49],
+        [-54.5, 26.0],
+        [-53.2, 34.0],
+        [-54.4, 42.5],
+        [-52.0, 50.8],
+      ],
+      width: 3.2,
+    },
+    // South-West Bioswale along Charleston Rd border (clear of south GBike rack at X=-22 & bikeway Z=60.5)
+    {
+      pts: [
+        [-48.0, 56.6],
+        [-41.5, 56.4],
+        [-34.5, 56.6],
+        [-28.2, 56.5],
+      ],
+      width: 2.0,
+    },
+    // East Oak Grove Bioswale framing Halo & Go (starts cleanly south of Visitor Drive!)
+    {
+      pts: [
+        [53.0, 26.2],
+        [54.2, 35.0],
+        [52.8, 44.5],
+        [50.0, 53.5],
       ],
       width: 3.4,
-    },
-    // South-West Bioswale along Charleston Rd border (clear of south GBike rack at X=-22)
-    {
-      pts: [
-        [-47, 52.8],
-        [-41, 52.3],
-        [-34, 52.7],
-        [-27.5, 52.4],
-      ],
-      width: 2.8,
-    },
-    // East Oak Grove Bioswale framing Halo & Go
-    {
-      pts: [
-        [52.5, 16],
-        [54.2, 26],
-        [53.0, 36],
-        [51.5, 46],
-        [47.5, 52.4],
-      ],
-      width: 3.6,
     },
   ];
 
@@ -596,33 +683,33 @@ export function buildLandscape(
     }
   }
 
-  // Curated perimeter & Charleston Park native oak / sycamore groves
+  // Curated perimeter & Charleston Park native oak / sycamore groves (ZERO trees inside Visitor Drive!)
   const curatedOaks: Array<[number, number, number]> = [
-    // South Charleston Park lush border (Z: 63..67)
-    [-54, 65.0, 1.15],
-    [-42, 65.5, 1.25],
-    [-28, 65.8, 1.12],
-    [-14, 66.0, 1.28],
-    [8, 65.5, 1.18],
-    [24, 65.8, 1.24],
-    [42, 65.2, 1.16],
-    [58, 64.5, 1.22],
-    // East Coast Live Oak Woodland framing Halo & Go (X: 52..72)
-    [54, 46, 1.15],
-    [60, 50, 1.26],
-    [58, 36, 1.18],
-    [66, 40, 1.28],
-    [60, 22, 1.14],
-    [68, 26, 1.25],
-    [58, 8, 1.16],
+    // South Charleston Park lush border (Z: 66..68, cleanly south of Charleston Bikeway Z=60.5!)
+    [-54, 66.2, 1.15],
+    [-42, 66.8, 1.25],
+    [-28, 67.0, 1.12],
+    [-14, 67.2, 1.28],
+    [8, 66.8, 1.18],
+    [24, 67.0, 1.24],
+    [42, 66.5, 1.16],
+    [58, 66.0, 1.22],
+    // East Coast Live Oak Woodland framing Halo, Go & East Terrace (clear of Visitor Drive Z:[15.5,25.8]!)
+    [54, 48, 1.15],
+    [60, 52, 1.26],
+    [58, 37, 1.18],
+    [66, 41, 1.28],
+    [60, 29, 1.14],
+    [68, 29, 1.25],
+    [57, 11, 1.16],
     [66, 12, 1.22],
     [58, -8, 1.20],
     [66, -16, 1.15],
     [60, -32, 1.25],
-    // West Shoreline Blvd Oak Buffer (X: -72..-67)
+    // West Shoreline Blvd Oak Buffer (X: -72..-67, clear of Visitor Drive Z:[15.5,25.8]!)
     [-70, 48, 1.20],
-    [-70, 32, 1.18],
-    [-70, 16, 1.22],
+    [-70, 33, 1.18],
+    [-70, 12, 1.22],
     [-70, -2, 1.15],
     [-70, -22, 1.26],
     [-70, -40, 1.20],
@@ -632,11 +719,11 @@ export function buildLandscape(
     [0, -60, 1.25],
     [34, -60, 1.16],
     [62, -52, 1.24],
-    // Close Charleston Rd south garden fringe (between plaza edge Z=52 and bikeway Z=55)
-    [-48, 52.5, 0.92],
-    [-12, 52.6, 0.95],
-    [16, 52.6, 0.94],
-    [46, 52.5, 0.96],
+    // South Charleston Rd outer lawn fringe (Z = 64.8, cleanly south of bikeway!)
+    [-48, 64.8, 0.96],
+    [-12, 65.0, 0.98],
+    [16, 65.0, 0.96],
+    [48, 64.8, 0.98],
   ];
 
   for (const [x, z, sc] of curatedOaks) {
@@ -646,20 +733,20 @@ export function buildLandscape(
   }
 
   const curatedSycamores: Array<[number, number, number]> = [
-    // Tall graceful mottled-bark sycamores near bioswales & Charleston Park
+    // Tall graceful mottled-bark sycamores near bioswales & Charleston Park (clear of Visitor Drive!)
     [-55.0, 38.0, 1.08],
-    [-55.5, 22.0, 1.02],
-    [-54.5, 49.5, 1.12],
-    [-34, 65.5, 1.15],
-    [-4, 65.8, 1.18],
-    [16, 65.6, 1.12],
-    [34, 65.8, 1.15],
-    [50, 64.8, 1.10],
-    [55.5, 30.0, 1.08],
-    [55.0, 16.0, 1.04],
-    [56.0, 41.0, 1.14],
-    [64.0, 48.0, 1.18],
-    [64.0, 18.0, 1.12],
+    [-55.5, 29.0, 1.02],
+    [-54.5, 50.5, 1.12],
+    [-34, 66.8, 1.15],
+    [-4, 67.0, 1.18],
+    [16, 66.8, 1.12],
+    [34, 67.0, 1.15],
+    [50, 66.2, 1.10],
+    [55.5, 31.5, 1.08],
+    [54.5, 12.0, 1.04],
+    [56.0, 42.5, 1.14],
+    [64.0, 49.0, 1.18],
+    [64.0, 10.0, 1.12],
     [64.0, -4.0, 1.16],
     [-69.0, 40.0, 1.14],
     [-69.0, 6.0, 1.10],
@@ -795,23 +882,95 @@ export function buildLandscape(
   group.add(sycTrunksInst, sycCanopiesInst);
 
   // ============================================================================
-  // 4. INSTANCED WIND-SWAYING NATIVE MEADOW GRASSES & POLLINATOR WILDFLOWERS
+  // 4. STREET-SIDE RETAINING WALL SHRUBS + INSTANCED WIND-SWAYING MEADOW FLORA
   // ============================================================================
+  // 4.0 Lush California native shrubs planted densely along the base of the concrete retaining wall (Photo 1!)
+  const shrubMoundGeo = trackGeo(buildNativeShrubMoundGeo());
+  const shrubMoundMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.86,
+      metalness: 0.0,
+      flatShading: true,
+    }),
+  );
+  applyWindSway(shrubMoundMat, windUniform, 0.055, 1.9, 0.06, 'retaining-shrub-wind-v1');
+
+  const retainingShrubSpots: Array<{ x: number; z: number; sx: number; sy: number; sz: number; rot: number }> = [];
+  for (const bed of retainingPlanterBeds) {
+    const span = bed.maxX - bed.minX;
+    const count = Math.max(10, Math.floor(span * 2.25));
+    for (let i = 0; i < count; i++) {
+      const t = (i + 0.5) / count;
+      const sx = bed.minX + t * span + (rand() - 0.5) * 0.32;
+      const sz = bed.minZ + 0.08 + rand() * (bed.maxZ - bed.minZ - 0.16);
+      const scaleBase = 0.72 + rand() * 0.48;
+      retainingShrubSpots.push({
+        x: Math.max(bed.minX, Math.min(bed.maxX, sx)),
+        z: sz,
+        sx: scaleBase * (0.85 + rand() * 0.42),
+        sy: scaleBase * (0.68 + rand() * 0.62),
+        sz: scaleBase * (0.76 + rand() * 0.30),
+        rot: rand() * Math.PI * 2,
+      });
+    }
+  }
+  const retainingShrubsInst = new THREE.InstancedMesh(
+    shrubMoundGeo,
+    shrubMoundMat,
+    retainingShrubSpots.length,
+  );
+  retainingShrubsInst.castShadow = true;
+  retainingShrubsInst.receiveShadow = true;
+  retainingShrubSpots.forEach((s, i) => {
+    dummy.position.set(s.x, 0.10, s.z);
+    dummy.rotation.set(0, s.rot, 0);
+    dummy.scale.set(s.sx, s.sy, s.sz);
+    dummy.updateMatrix();
+    retainingShrubsInst.setMatrixAt(i, dummy.matrix);
+    // Rich deeper coastal California olive / silvery sage tint variation (prevents pale washout in noon sun!)
+    const hue = i % 4 === 0 ? 0.30 + (rand() - 0.5) * 0.03 : 0.24 + (rand() - 0.5) * 0.035;
+    const sat = i % 4 === 0 ? 0.18 + rand() * 0.12 : 0.26 + rand() * 0.14;
+    const lit = 0.74 + rand() * 0.22;
+    colorTmp.setHSL(hue, sat, lit);
+    retainingShrubsInst.setColorAt(i, colorTmp);
+  });
+  retainingShrubsInst.instanceMatrix.needsUpdate = true;
+  if (retainingShrubsInst.instanceColor) retainingShrubsInst.instanceColor.needsUpdate = true;
+  group.add(retainingShrubsInst);
+
+  const isInsideRetainingBed = (x: number, z: number): boolean => {
+    for (const bed of retainingPlanterBeds) {
+      if (x >= bed.minX && x <= bed.maxX && z >= bed.minZ && z <= bed.maxZ) return true;
+    }
+    return false;
+  };
+
   const isClearForMeadow = (x: number, z: number): boolean => {
-    // Allow planting inside the 5 plaza planter islands!
+    // Allow planting inside the 5 South Art Plaza planter islands!
     for (const p of planterIslands) {
       const dx = (x - p.x) / (p.rx * 0.84);
       const dz = (z - p.z) / (p.rz * 0.84);
       if (dx * dx + dz * dz < 1.0) return true;
     }
-    // Otherwise exclude paved plaza, building, bikeways, and walkways
-    if (x >= -50.5 && x <= 47.5 && z >= -55 && z <= 51.0) return false;
-    if (x >= -58.5 && x <= -48 && z >= -20 && z <= 16) return false; // West arrival forecourt
+    // Allow lush grasses & wildflowers inside the 4 street-side retaining wall planter beds!
+    if (isInsideRetainingBed(x, z)) return true;
+
+    // Exclude Elevated Terrace, North Office Wing, South Art Plaza, Visitor Drive Street & Bikeways!
+    if (x >= TERRACE_BOUNDS.minX - 0.8 && x <= TERRACE_BOUNDS.maxX + 0.8 && z >= -55 && z <= 16.5) {
+      return false;
+    }
+    if (z >= STREET_BOUNDS.minZ - 0.2 && z <= STREET_BOUNDS.maxZ + 0.6) return false; // Visitor Drive street!
+    if (x >= ROOMS.plaza.minX - 1.2 && x <= ROOMS.plaza.maxX + 1.2 && z >= 24.2 && z <= ROOMS.plaza.maxZ + 0.3) {
+      return false;
+    }
+    if (x >= -58.5 && x <= -51.8 && z >= -20 && z <= 17.0) return false; // West arrival forecourt
+    if (x >= 46.0 && x <= 51.8 && z >= -20 && z <= 17.0) return false; // East garden apron
     if (x >= -65.8 && x <= -58.2) return false; // Shoreline bikeway
-    if (z >= 54.6 && z <= 61.8) return false; // Charleston bikeway
-    if (Math.abs(x - 2) < 3.4 && z > 48 && z < 63) return false;
-    if (Math.abs(x + 35) < 2.8 && z > 48 && z < 63) return false;
-    if (Math.abs(x - 36) < 3.0 && z > 48 && z < 63) return false;
+    if (z >= 57.4 && z <= 63.6) return false; // Charleston bikeway (Z = 60.5)
+    if (Math.abs(x - 2) < 3.4 && z > 52 && z < 65) return false;
+    if (Math.abs(x + 35) < 2.8 && z > 52 && z < 65) return false;
+    if (Math.abs(x - 36) < 3.0 && z > 52 && z < 65) return false;
     return true;
   };
 
@@ -822,10 +981,19 @@ export function buildLandscape(
       const d2 = dx * dx + dz * dz;
       if (d2 < 1.0) return 0.42 + (1 - d2) * 0.16;
     }
+    if (isInsideRetainingBed(x, z)) return 0.12;
     return 0;
   };
 
-  // Sample clustered native California garden coordinates (belts + planter islands + bioswale edges)
+  const sampleRetainingBedPoint = (): [number, number] => {
+    const bed = retainingPlanterBeds[Math.floor(rand() * retainingPlanterBeds.length)];
+    return [
+      bed.minX + rand() * (bed.maxX - bed.minX),
+      bed.minZ + rand() * (bed.maxZ - bed.minZ),
+    ];
+  };
+
+  // Sample clustered native California garden coordinates (belts + planter islands + retaining beds + bioswale edges)
   const sampleGardenPoint = (clusterBias?: Array<[number, number, number]>): [number, number] | null => {
     for (let tries = 0; tries < 24; tries++) {
       let x: number;
@@ -838,25 +1006,28 @@ export function buildLandscape(
         z = cz + Math.sin(ang) * dist;
       } else {
         const zoneRoll = rand();
-        if (zoneRoll < 0.34) {
-          // South Charleston Park & south garden belt
+        if (zoneRoll < 0.30) {
+          // South Charleston Park & south garden belt (cleanly clear of Charleston Bikeway Z:[57.4,63.6])
           x = -56 + rand() * 116;
-          z = rand() < 0.45 ? 51.2 + rand() * 3.3 : 62.0 + rand() * 5.8;
-        } else if (zoneRoll < 0.66) {
+          z = rand() < 0.25 ? 56.6 + rand() * 0.7 : 63.8 + rand() * 4.8;
+        } else if (zoneRoll < 0.58) {
           // East native oak woodland & bioswale
-          x = 48.5 + rand() * 24;
-          z = -12 + rand() * 64;
-        } else if (zoneRoll < 0.86) {
-          // West Shoreline garden strip & bioswale
+          x = 49.5 + rand() * 23;
+          z = rand() < 0.7 ? 25.2 + rand() * 31 : -12 + rand() * 27;
+        } else if (zoneRoll < 0.76) {
+          // West Shoreline garden strip & bioswale (strictly south of Visitor Drive!)
           x = rand() < 0.55 ? -57.8 + rand() * 7.0 : -73.0 + rand() * 6.8;
-          z = 18 + rand() * 36;
-        } else {
+          z = 25.2 + rand() * 31;
+        } else if (zoneRoll < 0.89) {
           // Plaza planter islands
           const p = planterIslands[Math.floor(rand() * planterIslands.length)];
           const ang = rand() * Math.PI * 2;
           const dist = Math.sqrt(rand()) * 0.80;
           x = p.x + Math.cos(ang) * p.rx * dist;
           z = p.z + Math.sin(ang) * p.rz * dist;
+        } else {
+          // Street-side retaining wall planter troughs (Photo 1!)
+          [x, z] = sampleRetainingBedPoint();
         }
       }
       if (isClearForMeadow(x, z)) return [x, z];
@@ -864,8 +1035,8 @@ export function buildLandscape(
     return null;
   };
 
-  // 4a. Native Meadow Grasses (1,550 swaying California deergrass & purple needlegrass tufts)
-  const maxGrass = 1550;
+  // 4a. Native Meadow & Retaining-Wall Ornamental Grasses (1,620 swaying California deergrass & fountain grass tufts)
+  const maxGrass = 1620;
   const grassGeo = trackGeo(buildGrassTuftGeo());
   const grassMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -881,7 +1052,24 @@ export function buildLandscape(
   grassInst.receiveShadow = true;
   const grassPalette = ['#728a48', '#83944c', '#617a3f', '#a19b5a', '#7c9152', '#959054'];
   let grassPlaced = 0;
-  for (let i = 0; i < maxGrass; i++) {
+
+  // First guarantee lush ornamental fountain grasses along ALL 4 street-side concrete retaining-wall beds (Photo 4!)
+  const retainingGrassPalette = ['#4b6136', '#5a703e', '#6d7c4a', '#8e8959', '#445934', '#637846'];
+  for (let i = 0; i < 180 && grassPlaced < maxGrass; i++) {
+    const [x, z] = sampleRetainingBedPoint();
+    // Taller wispy fountain-grass plume cluster near the east end of the Pinwheel wall (matching Photo 4 right edge!)
+    const isFeaturePlume = x >= -27.6 && x <= -25.8;
+    const sc = isFeaturePlume ? 1.15 + rand() * 0.55 : 0.62 + rand() * 0.48;
+    dummy.position.set(x, 0.11, z);
+    dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+    dummy.scale.set(sc, sc * (isFeaturePlume ? 1.35 + rand() * 0.45 : 0.85 + rand() * 0.42), sc);
+    dummy.updateMatrix();
+    grassInst.setMatrixAt(grassPlaced, dummy.matrix);
+    colorTmp.set(retainingGrassPalette[Math.floor(rand() * retainingGrassPalette.length)]);
+    grassInst.setColorAt(grassPlaced, colorTmp);
+    grassPlaced++;
+  }
+  for (let i = grassPlaced; i < maxGrass; i++) {
     const pt = sampleGardenPoint();
     if (!pt) continue;
     const [x, z] = pt;
@@ -903,18 +1091,17 @@ export function buildLandscape(
 
   // 4b. California Golden Poppies (420 bright orange-gold wildflower clusters)
   const poppyPatches: Array<[number, number, number]> = [
-    [-44.5, 27.5, 2.4],
-    [-16.8, 14.2, 2.0],
-    [25.5, 12.6, 2.0],
-    [25.4, 45.8, 2.4],
-    [-19.8, 45.2, 2.4],
-    [-38, 52.8, 5.5],
-    [12, 52.8, 5.0],
-    [51.5, 32, 5.5],
-    [52.0, 44, 5.0],
-    [-53.5, 34, 4.5],
-    [-16, 63.5, 6.0],
-    [26, 63.8, 6.0],
+    [-45.2, 35.5, 2.2],
+    [-11.5, 28.5, 1.9],
+    [18.5, 28.8, 1.9],
+    [23.6, 52.0, 2.1],
+    [-21.5, 48.2, 2.2],
+    [-38, 56.6, 4.5],
+    [51.5, 34, 5.5],
+    [52.0, 45, 5.0],
+    [-53.5, 36, 4.5],
+    [-16, 65.2, 6.0],
+    [26, 65.5, 6.0],
   ];
   const maxPoppies = 420;
   const poppyGeo = trackGeo(buildPoppyGeo());
@@ -929,7 +1116,16 @@ export function buildLandscape(
 
   const poppyInst = new THREE.InstancedMesh(poppyGeo, poppyMat, maxPoppies);
   let poppyPlaced = 0;
-  for (let i = 0; i < maxPoppies; i++) {
+  for (let i = 0; i < 45; i++) {
+    const [x, z] = sampleRetainingBedPoint();
+    const sc = 0.80 + rand() * 0.50;
+    dummy.position.set(x, 0.12, z);
+    dummy.rotation.set((rand() - 0.5) * 0.18, rand() * Math.PI * 2, (rand() - 0.5) * 0.18);
+    dummy.scale.set(sc, sc, sc);
+    dummy.updateMatrix();
+    poppyInst.setMatrixAt(poppyPlaced++, dummy.matrix);
+  }
+  for (let i = poppyPlaced; i < maxPoppies; i++) {
     const pt = sampleGardenPoint(poppyPatches);
     if (!pt) continue;
     const [x, z] = pt;
@@ -945,19 +1141,18 @@ export function buildLandscape(
   poppyInst.instanceMatrix.needsUpdate = true;
   group.add(poppyInst);
 
-  // 4c. Purple Lavender & Cleveland Sage Spires (380 pollinator tufts)
+  // 4c. Purple Lavender & Cleveland Sage Spires (400 pollinator tufts — including retaining-wall beds!)
   const lavenderPatches: Array<[number, number, number]> = [
-    [-16.8, 14.2, 2.1],
-    [25.5, 12.6, 2.1],
-    [-44.5, 27.5, 2.4],
-    [50.8, 22, 5.0],
-    [52.5, 38, 5.0],
+    [-11.5, 28.5, 1.9],
+    [18.5, 28.8, 1.9],
+    [-45.2, 35.5, 2.2],
+    [51.2, 29, 4.5],
+    [52.5, 40, 5.0],
     [-53.0, 44, 4.2],
-    [-26, 52.8, 5.0],
-    [28, 52.8, 5.0],
-    [42, 63.5, 5.5],
+    [-34, 56.6, 4.0],
+    [42, 65.2, 5.5],
   ];
-  const maxLavender = 380;
+  const maxLavender = 400;
   const lavenderGeo = trackGeo(buildLavenderSpireGeo());
   const lavenderMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -969,7 +1164,16 @@ export function buildLandscape(
 
   const lavenderInst = new THREE.InstancedMesh(lavenderGeo, lavenderMat, maxLavender);
   let lavenderPlaced = 0;
-  for (let i = 0; i < maxLavender; i++) {
+  for (let i = 0; i < 85; i++) {
+    const [x, z] = sampleRetainingBedPoint();
+    const sc = 0.85 + rand() * 0.55;
+    dummy.position.set(x, 0.12, z);
+    dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+    dummy.scale.set(sc, sc, sc);
+    dummy.updateMatrix();
+    lavenderInst.setMatrixAt(lavenderPlaced++, dummy.matrix);
+  }
+  for (let i = lavenderPlaced; i < maxLavender; i++) {
     const pt = sampleGardenPoint(lavenderPatches);
     if (!pt) continue;
     const [x, z] = pt;
@@ -987,14 +1191,14 @@ export function buildLandscape(
 
   // 4d. Narrowleaf Milkweed & Yarrow Monarch Pollinator Patches (320 clusters)
   const milkweedPatches: Array<[number, number, number]> = [
-    [52.0, 34, 5.5],
-    [53.5, 24, 5.0],
-    [49.0, 48, 5.0],
-    [-53.5, 28, 4.5],
-    [-42, 52.8, 5.0],
-    [25.4, 45.8, 2.5],
-    [-19.8, 45.2, 2.5],
-    [-6, 63.8, 6.0],
+    [52.0, 35, 5.5],
+    [53.0, 29, 4.5],
+    [49.5, 49, 5.0],
+    [-53.5, 31, 4.5],
+    [-42, 56.6, 4.5],
+    [23.6, 52.0, 2.2],
+    [-21.5, 48.2, 2.2],
+    [-6, 65.4, 6.0],
   ];
   const maxMilkweed = 320;
   const milkweedGeo = trackGeo(buildMilkweedClusterGeo());

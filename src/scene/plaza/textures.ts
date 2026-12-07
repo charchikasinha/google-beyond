@@ -791,6 +791,312 @@ export class PlazaTextureFactory {
     return this.track(tex);
   }
 
+  /**
+   * Architectural board-formed / cast light-grey concrete PBR texture for the
+   * elevated Visitor Experience terrace retaining wall, low parapet, and stairs
+   * (matches real Google Visitor Experience architectural concrete).
+   */
+  createBoardFormedConcreteTexture(): PlazaPBRSet {
+    const size = 512;
+    const [cDiff, ctxD] = makeCanvas(size, size);
+    const [cRough, ctxR] = makeCanvas(size, size);
+    const [cBump, ctxB] = makeCanvas(size, size);
+    const rand = createSeededRng(20001600);
+
+    // Crisp cool light-grey cast architectural concrete base
+    ctxD.fillStyle = '#c4c6c8';
+    ctxD.fillRect(0, 0, size, size);
+    ctxR.fillStyle = '#c8c8c8';
+    ctxR.fillRect(0, 0, size, size);
+    ctxB.fillStyle = '#808080';
+    ctxB.fillRect(0, 0, size, size);
+
+    // Subtle horizontal board-formed concrete lifts & gentle tonal variation
+    const boardRows = 8;
+    const rowH = size / boardRows;
+    for (let r = 0; r < boardRows; r++) {
+      const y = r * rowH;
+      const shade = 192 + Math.floor((rand() - 0.5) * 14);
+      ctxD.fillStyle = `rgb(${shade}, ${shade + 1}, ${shade})`;
+      ctxD.fillRect(0, y, size, rowH);
+
+      const roughV = 190 + Math.floor((rand() - 0.5) * 24);
+      ctxR.fillStyle = `rgb(${roughV}, ${roughV}, ${roughV})`;
+      ctxR.fillRect(0, y, size, rowH);
+
+      // Subtle wood-form grain striations along each concrete lift
+      for (let g = 0; g < 6; g++) {
+        const gy = y + rand() * rowH;
+        ctxD.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.045)' : 'rgba(65,70,74,0.05)';
+        ctxD.fillRect(0, gy, size, 1.5);
+        ctxB.fillStyle = rand() > 0.5 ? '#8e8e8e' : '#737373';
+        ctxB.fillRect(0, gy, size, 1.5);
+      }
+
+      // Faint horizontal formwork seam line
+      ctxD.fillStyle = 'rgba(72, 76, 80, 0.22)';
+      ctxD.fillRect(0, y, size, 2);
+      ctxB.fillStyle = '#484848';
+      ctxB.fillRect(0, y, size, 2);
+    }
+
+    // Broad subtle water-cured concrete tonal mottling
+    for (let i = 0; i < 95; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const rad = 18 + rand() * 54;
+      ctxD.fillStyle = rand() > 0.5 ? 'rgba(235,237,238,0.09)' : 'rgba(110,115,120,0.08)';
+      ctxD.beginPath();
+      ctxD.arc(x, y, rad, 0, Math.PI * 2);
+      ctxD.fill();
+    }
+
+    // Fine mineral sand & cement aggregate micro-speckle
+    for (let i = 0; i < 6200; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const s = 1 + rand() * 1.4;
+      ctxD.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(60,64,68,0.08)';
+      ctxD.fillRect(x, y, s, s);
+      const bv = 112 + Math.floor(rand() * 34);
+      ctxB.fillStyle = `rgb(${bv},${bv},${bv})`;
+      ctxB.fillRect(x, y, s, s);
+    }
+
+    // Crisp architectural vertical pour-panel joint seam + circular snap-tie dimples
+    const jointXs = [0, size * 0.5];
+    for (const jx of jointXs) {
+      ctxD.fillStyle = 'rgba(68, 72, 76, 0.34)';
+      ctxD.fillRect(jx, 0, 2.5, size);
+      ctxB.fillStyle = '#383838';
+      ctxB.fillRect(jx, 0, 2.5, size);
+    }
+    const tieCoords: Array<[number, number]> = [
+      [size * 0.25, size * 0.25],
+      [size * 0.75, size * 0.25],
+      [size * 0.25, size * 0.75],
+      [size * 0.75, size * 0.75],
+    ];
+    for (const [tx, ty] of tieCoords) {
+      ctxD.fillStyle = 'rgba(78, 82, 86, 0.42)';
+      ctxD.beginPath();
+      ctxD.arc(tx, ty, 4.2, 0, Math.PI * 2);
+      ctxD.fill();
+      ctxD.fillStyle = 'rgba(182, 186, 190, 0.65)';
+      ctxD.beginPath();
+      ctxD.arc(tx, ty, 2.1, 0, Math.PI * 2);
+      ctxD.fill();
+      ctxB.fillStyle = '#323232';
+      ctxB.beginPath();
+      ctxB.arc(tx, ty, 4.2, 0, Math.PI * 2);
+      ctxB.fill();
+    }
+
+    const wrap = (canvas: HTMLCanvasElement, srgb: boolean): THREE.CanvasTexture => {
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(1, 1);
+      tex.anisotropy = 8;
+      tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      tex.needsUpdate = true;
+      return this.track(tex);
+    };
+
+    return {
+      map: wrap(cDiff, true),
+      roughnessMap: wrap(cRough, false),
+      bumpMap: wrap(cBump, false),
+    };
+  }
+
+  /**
+   * Authentic California asphalt street PBR texture for Visitor Drive / Joaquin Rd.
+   */
+  createVisitorDriveAsphaltTexture(): PlazaPBRSet {
+    const size = 512;
+    const [cDiff, ctxD] = makeCanvas(size, size);
+    const [cRough, ctxR] = makeCanvas(size, size);
+    const [cBump, ctxB] = makeCanvas(size, size);
+    const rand = createSeededRng(172400);
+
+    // Weathered dark charcoal-slate asphalt base
+    ctxD.fillStyle = '#3d4147';
+    ctxD.fillRect(0, 0, size, size);
+    ctxR.fillStyle = '#d6d6d6';
+    ctxR.fillRect(0, 0, size, size);
+    ctxB.fillStyle = '#7e7e7e';
+    ctxB.fillRect(0, 0, size, size);
+
+    // Subtle longitudinal traffic tire-wear sheen lanes
+    for (const laneY of [size * 0.24, size * 0.36, size * 0.64, size * 0.76]) {
+      const grad = ctxD.createLinearGradient(0, laneY - 26, 0, laneY + 26);
+      grad.addColorStop(0, 'rgba(38,41,46,0)');
+      grad.addColorStop(0.5, 'rgba(28,31,36,0.22)');
+      grad.addColorStop(1, 'rgba(38,41,46,0)');
+      ctxD.fillStyle = grad;
+      ctxD.fillRect(0, laneY - 26, size, 52);
+
+      const rGrad = ctxR.createLinearGradient(0, laneY - 24, 0, laneY + 24);
+      rGrad.addColorStop(0, 'rgba(180,180,180,0)');
+      rGrad.addColorStop(0.5, 'rgba(155,155,155,0.45)');
+      rGrad.addColorStop(1, 'rgba(180,180,180,0)');
+      ctxR.fillStyle = rGrad;
+      ctxR.fillRect(0, laneY - 24, size, 48);
+    }
+
+    // Crisp stone-chip aggregate grain
+    const chips = ['#5b6068', '#4e5259', '#2b2e33', '#6b7078', '#35383e'];
+    for (let i = 0; i < 11000; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const r = 1 + rand() * 1.9;
+      ctxD.fillStyle = chips[Math.floor(rand() * chips.length)];
+      ctxD.fillRect(x, y, r, r);
+
+      const bv = 92 + Math.floor(rand() * 76);
+      ctxB.fillStyle = `rgb(${bv},${bv},${bv})`;
+      ctxB.fillRect(x, y, r, r);
+    }
+
+    const wrap = (canvas: HTMLCanvasElement, srgb: boolean): THREE.CanvasTexture => {
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(16, 1.4);
+      tex.anisotropy = 8;
+      tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      tex.needsUpdate = true;
+      return this.track(tex);
+    };
+
+    return {
+      map: wrap(cDiff, true),
+      roughnessMap: wrap(cRough, false),
+      bumpMap: wrap(cBump, false),
+    };
+  }
+
+  /**
+   * Iconic California blue & white MUTCD "PASSENGER LOADING ZONE ONLY" ADA sign
+   * mounted at the street drop-off curb right in front of Google Store stairs.
+   */
+  createPassengerLoadingSignTexture(): THREE.CanvasTexture {
+    const w = 384;
+    const h = 576;
+    const [canvas, ctx] = makeCanvas(w, h);
+
+    // Official California highway-sign blue aluminum plate
+    ctx.fillStyle = '#0d56a6';
+    ctx.beginPath();
+    ctx.roundRect(0, 0, w, h, 26);
+    ctx.fill();
+
+    // Crisp reflective white rounded perimeter border
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 12;
+    ctx.beginPath();
+    ctx.roundRect(18, 18, w - 36, h - 36, 18);
+    ctx.stroke();
+
+    // Upper international ADA wheelchair symbol (crisp white)
+    ctx.strokeStyle = '#ffffff';
+    ctx.fillStyle = '#ffffff';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    // Head
+    ctx.beginPath();
+    ctx.arc(178, 96, 22, 0, Math.PI * 2);
+    ctx.fill();
+    // Wheel arc
+    ctx.lineWidth = 18;
+    ctx.beginPath();
+    ctx.arc(172, 222, 62, 0.18 * Math.PI, 1.44 * Math.PI);
+    ctx.stroke();
+    // Torso, arm, thigh & lower leg
+    ctx.lineWidth = 20;
+    ctx.beginPath();
+    ctx.moveTo(176, 126);
+    ctx.lineTo(182, 196);
+    ctx.lineTo(246, 196);
+    ctx.lineTo(270, 264);
+    ctx.lineTo(294, 256);
+    ctx.stroke();
+    // Arm forward bar
+    ctx.lineWidth = 16;
+    ctx.beginPath();
+    ctx.moveTo(180, 158);
+    ctx.lineTo(238, 158);
+    ctx.stroke();
+
+    // Bold condensed highway lettering
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '800 50px Inter, system-ui, sans-serif';
+    ctx.fillText('PASSENGER', w * 0.5, 356);
+    ctx.font = '800 52px Inter, system-ui, sans-serif';
+    ctx.fillText('LOADING', w * 0.5, 424);
+    ctx.font = '800 46px Inter, system-ui, sans-serif';
+    ctx.fillText('ZONE ONLY', w * 0.5, 492);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    tex.needsUpdate = true;
+    return this.track(tex);
+  }
+
+  /**
+   * Compact blue-and-white ADA route plaque mounted on the board-formed concrete
+   * terrace retaining wall beside the Google Store West concrete stairs.
+   */
+  createAdaWallPlaqueTexture(): THREE.CanvasTexture {
+    const w = 128;
+    const h = 192;
+    const [canvas, ctx] = makeCanvas(w, h);
+
+    ctx.fillStyle = '#0d56a6';
+    ctx.beginPath();
+    ctx.roundRect(0, 0, w, h, 10);
+    ctx.fill();
+
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.roundRect(7, 7, w - 14, h - 14, 6);
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(62, 46, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(58, 96, 23, 0.2 * Math.PI, 1.45 * Math.PI);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(60, 58);
+    ctx.lineTo(62, 86);
+    ctx.lineTo(86, 86);
+    ctx.lineTo(95, 114);
+    ctx.stroke();
+
+    // Left arrow pointing toward West ADA Ramp
+    ctx.font = '800 32px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('← RAMP', w * 0.5, 156);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    return this.track(tex);
+  }
+
   dispose(): void {
     for (const t of this.disposables) {
       t.dispose();

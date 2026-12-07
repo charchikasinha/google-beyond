@@ -7,8 +7,14 @@ import {
   CANOPY_ROOF_BOUNDS,
   LOCATIONS,
   NORTH_OFFICE_WING,
+  PINWHEEL_ANCHORS,
   ROOMS,
   SITE_ANCHORS,
+  STAIR_RAMPS,
+  STREET_BOUNDS,
+  STREET_CROSSWALKS,
+  TERRACE_BOUNDS,
+  TERRACE_Y,
 } from '../../scene/siteLayout';
 import { getHudTheme } from './hudTheme';
 
@@ -61,8 +67,8 @@ const ART_PINS: ArtPinSpec[] = [
     artist: 'Marc Fornes / THEVERYMANY',
     color: '#4285F4',
     anchor: SITE_ANCHORS.artOrb.position,
-    teleportPos: [-6.5, 0, 36.5],
-    lookAt: [2, 4.6, 30],
+    teleportPos: [-6.5, 0, 42.5],
+    lookAt: [2, 4.6, 36],
   },
   {
     id: 'art-halo',
@@ -70,8 +76,8 @@ const ART_PINS: ArtPinSpec[] = [
     artist: 'SOFTlab',
     color: '#A142F4',
     anchor: SITE_ANCHORS.artHalo.position,
-    teleportPos: [31.5, 0, 41.5],
-    lookAt: [38, 2.8, 44],
+    teleportPos: [31.5, 0, 44.5],
+    lookAt: [38, 2.8, 47],
   },
   {
     id: 'art-curious',
@@ -79,8 +85,8 @@ const ART_PINS: ArtPinSpec[] = [
     artist: 'Mr. & Mrs. Ferguson',
     color: '#D97706',
     anchor: SITE_ANCHORS.artCurious.position,
-    teleportPos: [-25.5, 0, 23.5],
-    lookAt: [-30, 1.4, 22],
+    teleportPos: [-25.5, 0, 31.0],
+    lookAt: [-30, 1.4, 29.5],
   },
   {
     id: 'art-rockspinner',
@@ -88,8 +94,8 @@ const ART_PINS: ArtPinSpec[] = [
     artist: 'Zachary Coffin',
     color: '#EA4335',
     anchor: SITE_ANCHORS.artRockspinner.position,
-    teleportPos: [-31.5, 0, 38.5],
-    lookAt: [-36, 1.5, 38],
+    teleportPos: [-31.5, 0, 43.5],
+    lookAt: [-36, 1.5, 43],
   },
   {
     id: 'art-quantum-meditation',
@@ -97,8 +103,8 @@ const ART_PINS: ArtPinSpec[] = [
     artist: 'Julian Voss-Andreae',
     color: '#0EA5E9',
     anchor: SITE_ANCHORS.artQuantum.position,
-    teleportPos: [16, 0, 49.5],
-    lookAt: [16, 1.6, 44],
+    teleportPos: [16, 0, 53.5],
+    lookAt: [16, 1.6, 48],
   },
   {
     id: 'art-go',
@@ -106,8 +112,8 @@ const ART_PINS: ArtPinSpec[] = [
     artist: 'Hou de Sousa',
     color: '#34A853',
     anchor: SITE_ANCHORS.artGo.position,
-    teleportPos: [28.5, 0, 22.5],
-    lookAt: [34, 1.8, 22],
+    teleportPos: [28.5, 0, 30.5],
+    lookAt: [34, 1.8, 29.5],
   },
 ];
 
@@ -243,6 +249,8 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
 
   // Precomputed architectural SVG footprints
   const roof = mapRect(CANOPY_ROOF_BOUNDS);
+  const terrace = mapRect(TERRACE_BOUNDS);
+  const street = mapRect(STREET_BOUNDS);
   const northWing = mapRect(NORTH_OFFICE_WING);
   const concourse = mapRect(ROOMS.entrance);
   const store = mapRect(ROOMS['google-store']);
@@ -349,9 +357,9 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
             {/* Charleston Park south green belt */}
             <rect
               x={PAD}
-              y={mapZ(52)}
+              y={mapZ(56.5)}
               width={SVG_W - PAD * 2}
-              height={SVG_H - PAD - mapZ(52)}
+              height={SVG_H - PAD - mapZ(56.5)}
               rx="6"
               fill={isDark ? 'rgba(52,168,83,0.14)' : 'rgba(52,168,83,0.18)'}
               className="cursor-pointer transition-opacity hover:opacity-85"
@@ -371,14 +379,14 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
             />
             <rect
               x={PAD}
-              y={mapZ(55)}
+              y={mapZ(58)}
               width={SVG_W - PAD * 2}
-              height={mapZ(61) - mapZ(55)}
+              height={mapZ(63) - mapZ(58)}
               rx="2"
               fill={isDark ? 'rgba(52,168,83,0.25)' : 'rgba(52,168,83,0.28)'}
             />
 
-            {/* Main Outdoor Plaza */}
+            {/* Repositioned South Outdoor Art Plaza (Z: 24.5..56.5) */}
             <rect
               x={plaza.x}
               y={plaza.y}
@@ -390,7 +398,78 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
               strokeWidth={currentZone === 'plaza' ? 1.4 : 0.75}
               className="cursor-pointer transition-all"
               onClick={() => handleTeleportZone('plaza')}
-              onMouseEnter={() => setHoveredLabel('Teleport · Main Outdoor Plaza')}
+              onMouseEnter={() => setHoveredLabel('Teleport · South Art Plaza')}
+              onMouseLeave={() => setHoveredLabel(null)}
+            />
+
+            {/* Visitor Drive Street separating Elevated Terrace & South Art Plaza (Z: 17..24) */}
+            <g>
+              <rect
+                x={street.x}
+                y={street.y}
+                width={street.w}
+                height={street.h}
+                rx="2"
+                fill={isDark ? '#252c38' : '#cbd2da'}
+                stroke={isDark ? 'rgba(148,163,184,0.28)' : 'rgba(71,85,105,0.34)'}
+                strokeWidth="0.6"
+              />
+              {/* Subtle dashed road centerline */}
+              <line
+                x1={street.x + 4}
+                y1={street.y + street.h * 0.5}
+                x2={street.x + street.w - 4}
+                y2={street.y + street.h * 0.5}
+                stroke={isDark ? 'rgba(226,232,240,0.28)' : 'rgba(255,255,255,0.7)'}
+                strokeWidth="0.65"
+                strokeDasharray="3 2.5"
+                className="pointer-events-none"
+              />
+              {/* Zebra crosswalks connecting stairs to South Art Plaza */}
+              {STREET_CROSSWALKS.map((cw) => {
+                const r = mapRect(cw);
+                return (
+                  <g key={cw.id} className="pointer-events-none">
+                    <rect
+                      x={r.x + 0.5}
+                      y={r.y + 0.6}
+                      width={Math.max(2, r.w - 1)}
+                      height={Math.max(2, r.h - 1.2)}
+                      fill={isDark ? 'rgba(226,232,240,0.22)' : 'rgba(255,255,255,0.68)'}
+                      strokeDasharray="1.5 1.2"
+                      stroke={isDark ? 'rgba(255,255,255,0.3)' : 'rgba(71,85,105,0.25)'}
+                      strokeWidth="0.4"
+                    />
+                  </g>
+                );
+              })}
+              <text
+                x={mapX(-10)}
+                y={street.y + street.h * 0.5 + 1.8}
+                textAnchor="middle"
+                fontSize="4.6"
+                fontWeight="700"
+                letterSpacing="0.1em"
+                fill={isDark ? 'rgba(226,232,240,0.72)' : 'rgba(51,65,85,0.82)'}
+                className="pointer-events-none"
+              >
+                VISITOR DRIVE
+              </text>
+            </g>
+
+            {/* Elevated Visitor Experience Concrete Terrace (+0.96m) */}
+            <rect
+              x={terrace.x}
+              y={terrace.y}
+              width={terrace.w}
+              height={terrace.h}
+              rx="4"
+              fill={isDark ? '#252f3e' : '#e6e2d8'}
+              stroke={isDark ? 'rgba(203,213,225,0.42)' : 'rgba(100,116,139,0.52)'}
+              strokeWidth="1.15"
+              className="cursor-pointer"
+              onClick={() => handleTeleportZone('entrance')}
+              onMouseEnter={() => setHoveredLabel('Elevated Visitor Terrace (+0.96m)')}
               onMouseLeave={() => setHoveredLabel(null)}
             />
 
@@ -405,6 +484,7 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
               stroke={isDark ? 'rgba(203,213,225,0.34)' : 'rgba(71,85,105,0.32)'}
               strokeWidth="1"
               strokeDasharray="3 2"
+              className="pointer-events-none"
             />
 
             {/* North Office Wing Massing (Gradient Canopy) */}
@@ -435,7 +515,7 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
               GRADIENT CANOPY
             </text>
 
-            {/* Indoor Gradient Canvas Concourse */}
+            {/* Rear Discovery Gallery (West/East terrace access, separate from storefronts) */}
             <rect
               x={concourse.x}
               y={concourse.y}
@@ -443,19 +523,19 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
               height={concourse.h}
               fill={roomFill('entrance', '#e9eef6', '#243043')}
               stroke={roomStroke('entrance')}
-              strokeWidth="0.7"
+              strokeWidth="0.85"
               className="cursor-pointer"
               onClick={() => handleTeleportZone('entrance')}
-              onMouseEnter={() => setHoveredLabel('Teleport · Visitor Entrance')}
+              onMouseEnter={() => setHoveredLabel('Discovery Gallery (West & East Entries)')}
               onMouseLeave={() => setHoveredLabel(null)}
             />
 
-            {/* Ground-Floor Public Rooms (West -> East) */}
+            {/* Separated Ground-Floor Public Storefronts (West -> East, solid dividing walls) */}
             {/* Google Store */}
             <g
               className="cursor-pointer"
               onClick={() => handleTeleportZone('google-store')}
-              onMouseEnter={() => setHoveredLabel('Teleport · Google Store')}
+              onMouseEnter={() => setHoveredLabel('Teleport · Google Store (Separate Entry)')}
               onMouseLeave={() => setHoveredLabel(null)}
             >
               <rect
@@ -463,16 +543,26 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
                 y={store.y}
                 width={store.w}
                 height={store.h}
-                rx="2"
+                rx="1.5"
                 fill={roomFill('google-store', '#ffffff', '#263348')}
                 stroke={roomStroke('google-store')}
-                strokeWidth={currentZone === 'google-store' ? 1.5 : 0.85}
+                strokeWidth={currentZone === 'google-store' ? 1.6 : 1.05}
+              />
+              {/* Separate front entrance notch */}
+              <line
+                x1={mapX(-37.5)}
+                y1={store.y + store.h}
+                x2={mapX(-31.5)}
+                y2={store.y + store.h}
+                stroke="#4285F4"
+                strokeWidth="1.8"
+                strokeLinecap="round"
               />
               <text
                 x={store.x + store.w / 2}
                 y={store.y + store.h / 2 + 2.5}
                 textAnchor="middle"
-                fontSize="6.8"
+                fontSize="6.6"
                 fontWeight="700"
                 fill={isDark ? '#e2e8f0' : '#202124'}
                 className="pointer-events-none"
@@ -485,7 +575,7 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
             <g
               className="cursor-pointer"
               onClick={() => handleTeleportZone('popup-shop')}
-              onMouseEnter={() => setHoveredLabel('Teleport · Pop-Up Shop')}
+              onMouseEnter={() => setHoveredLabel('Teleport · Pop-Up Shop (Separate Entry)')}
               onMouseLeave={() => setHoveredLabel(null)}
             >
               <rect
@@ -493,16 +583,25 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
                 y={popup.y}
                 width={popup.w}
                 height={popup.h}
-                rx="2"
+                rx="1.5"
                 fill={roomFill('popup-shop', '#fff8eb', '#2f2c3c')}
                 stroke={roomStroke('popup-shop')}
-                strokeWidth={currentZone === 'popup-shop' ? 1.5 : 0.85}
+                strokeWidth={currentZone === 'popup-shop' ? 1.6 : 1.05}
+              />
+              <line
+                x1={mapX(-15.5)}
+                y1={popup.y + popup.h}
+                x2={mapX(-10.5)}
+                y2={popup.y + popup.h}
+                stroke="#FBBC05"
+                strokeWidth="1.8"
+                strokeLinecap="round"
               />
               <text
                 x={popup.x + popup.w / 2}
                 y={popup.y + popup.h / 2 + 2}
                 textAnchor="middle"
-                fontSize="5.8"
+                fontSize="5.6"
                 fontWeight="700"
                 fill={isDark ? '#fde68a' : '#7c4a03'}
                 className="pointer-events-none"
@@ -511,11 +610,11 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
               </text>
             </g>
 
-            {/* Café @ Mountain View */}
+            {/* Café @ Mountain View (Standalone storefront opening onto Dark-Wood Café Deck) */}
             <g
               className="cursor-pointer"
               onClick={() => handleTeleportZone('cafe')}
-              onMouseEnter={() => setHoveredLabel('Teleport · Café @ Mountain View')}
+              onMouseEnter={() => setHoveredLabel('Teleport · Café (Standalone Entry)')}
               onMouseLeave={() => setHoveredLabel(null)}
             >
               <rect
@@ -523,16 +622,34 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
                 y={cafe.y}
                 width={cafe.w}
                 height={cafe.h}
-                rx="2"
+                rx="1.5"
                 fill={roomFill('cafe', '#fef3e7', '#352b29')}
                 stroke={roomStroke('cafe')}
-                strokeWidth={currentZone === 'cafe' ? 1.5 : 0.85}
+                strokeWidth={currentZone === 'cafe' ? 1.6 : 1.05}
+              />
+              <line
+                x1={mapX(0.5)}
+                y1={cafe.y + cafe.h}
+                x2={mapX(5.5)}
+                y2={cafe.y + cafe.h}
+                stroke="#EA4335"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              />
+              <line
+                x1={mapX(11.0)}
+                y1={cafe.y + cafe.h}
+                x2={mapX(15.5)}
+                y2={cafe.y + cafe.h}
+                stroke="#EA4335"
+                strokeWidth="1.8"
+                strokeLinecap="round"
               />
               <text
                 x={cafe.x + cafe.w / 2}
                 y={cafe.y + cafe.h / 2 + 2.5}
                 textAnchor="middle"
-                fontSize="6.8"
+                fontSize="6.6"
                 fontWeight="700"
                 fill={isDark ? '#fed7aa' : '#7c2d12'}
                 className="pointer-events-none"
@@ -545,7 +662,7 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
             <g
               className="cursor-pointer"
               onClick={() => handleTeleportZone('huddle')}
-              onMouseEnter={() => setHoveredLabel('Teleport · The Huddle')}
+              onMouseEnter={() => setHoveredLabel('Teleport · The Huddle (Separate Entry)')}
               onMouseLeave={() => setHoveredLabel(null)}
             >
               <rect
@@ -553,16 +670,25 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
                 y={huddle.y}
                 width={huddle.w}
                 height={huddle.h}
-                rx="2"
+                rx="1.5"
                 fill={roomFill('huddle', '#eef6ee', '#22352f')}
                 stroke={roomStroke('huddle')}
-                strokeWidth={currentZone === 'huddle' ? 1.5 : 0.85}
+                strokeWidth={currentZone === 'huddle' ? 1.6 : 1.05}
+              />
+              <line
+                x1={mapX(28.0)}
+                y1={huddle.y + huddle.h}
+                x2={mapX(34.0)}
+                y2={huddle.y + huddle.h}
+                stroke="#34A853"
+                strokeWidth="1.8"
+                strokeLinecap="round"
               />
               <text
                 x={huddle.x + huddle.w / 2}
                 y={huddle.y + huddle.h / 2 + 2.5}
                 textAnchor="middle"
-                fontSize="6.5"
+                fontSize="6.3"
                 fontWeight="700"
                 fill={isDark ? '#bbf7d0' : '#14532d'}
                 className="pointer-events-none"
@@ -571,11 +697,11 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
               </text>
             </g>
 
-            {/* Café Outdoor Teak Patio */}
+            {/* Elevated Dark-Wood Café Deck (X: -6..22, Z: 4..15.6) */}
             <g
               className="cursor-pointer"
               onClick={() => handleTeleportZone('cafe-patio')}
-              onMouseEnter={() => setHoveredLabel('Teleport · Café Outdoor Patio')}
+              onMouseEnter={() => setHoveredLabel('Teleport · Elevated Dark-Wood Café Deck')}
               onMouseLeave={() => setHoveredLabel(null)}
             >
               <rect
@@ -583,23 +709,140 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
                 y={patio.y}
                 width={patio.w}
                 height={patio.h}
-                rx="3"
-                fill={roomFill('cafe-patio', '#ebd8be', '#3e3325')}
-                stroke={roomStroke('cafe-patio')}
-                strokeWidth={currentZone === 'cafe-patio' ? 1.5 : 0.8}
+                rx="2.5"
+                fill={roomFill('cafe-patio', '#8a5d3b', '#4d3523')}
+                stroke={currentZone === 'cafe-patio' ? '#4285F4' : isDark ? '#b0845c' : '#5e3d23'}
+                strokeWidth={currentZone === 'cafe-patio' ? 1.5 : 0.9}
+              />
+              {/* Subtle timber deck plank lines */}
+              <line
+                x1={patio.x + 1.5}
+                y1={patio.y + patio.h * 0.35}
+                x2={patio.x + patio.w - 1.5}
+                y2={patio.y + patio.h * 0.35}
+                stroke="rgba(255,244,230,0.22)"
+                strokeWidth="0.45"
+                className="pointer-events-none"
+              />
+              <line
+                x1={patio.x + 1.5}
+                y1={patio.y + patio.h * 0.68}
+                x2={patio.x + patio.w - 1.5}
+                y2={patio.y + patio.h * 0.68}
+                stroke="rgba(255,244,230,0.22)"
+                strokeWidth="0.45"
+                className="pointer-events-none"
               />
               <text
                 x={patio.x + patio.w / 2}
-                y={patio.y + patio.h / 2 + 2.2}
+                y={patio.y + patio.h / 2 + 2}
                 textAnchor="middle"
-                fontSize="5.8"
-                fontWeight="600"
-                fill={isDark ? '#e7d2b5' : '#6b471e'}
+                fontSize="5.2"
+                fontWeight="700"
+                fill="#fef3e7"
                 className="pointer-events-none"
               >
-                PATIO
+                CAFÉ DECK
               </text>
             </g>
+
+            {/* Concrete Stairways & West ADA Ramp bridging Street (0m) <-> Terrace & Café Deck (+0.96m) */}
+            {STAIR_RAMPS.map((sr) => {
+              const r = mapRect(sr);
+              const isRamp = sr.kind === 'ramp';
+              return (
+                <g
+                  key={sr.id}
+                  className="cursor-pointer"
+                  onClick={() => handleTeleportZone('entrance')}
+                  onMouseEnter={() => setHoveredLabel(sr.label)}
+                  onMouseLeave={() => setHoveredLabel(null)}
+                >
+                  <rect
+                    x={r.x}
+                    y={r.y}
+                    width={r.w}
+                    height={r.h}
+                    rx="1"
+                    fill={
+                      isRamp
+                        ? isDark
+                          ? '#2b4358'
+                          : '#cfe1f5'
+                        : isDark
+                          ? '#39465a'
+                          : '#f8f6f0'
+                    }
+                    stroke={isDark ? 'rgba(226,232,240,0.55)' : 'rgba(71,85,105,0.65)'}
+                    strokeWidth="0.6"
+                  />
+                  {!isRamp ? (
+                    <>
+                      <line
+                        x1={r.x + 0.6}
+                        y1={r.y + r.h * 0.33}
+                        x2={r.x + r.w - 0.6}
+                        y2={r.y + r.h * 0.33}
+                        stroke={isDark ? 'rgba(226,232,240,0.45)' : 'rgba(71,85,105,0.48)'}
+                        strokeWidth="0.45"
+                      />
+                      <line
+                        x1={r.x + 0.6}
+                        y1={r.y + r.h * 0.67}
+                        x2={r.x + r.w - 0.6}
+                        y2={r.y + r.h * 0.67}
+                        stroke={isDark ? 'rgba(226,232,240,0.45)' : 'rgba(71,85,105,0.48)'}
+                        strokeWidth="0.45"
+                      />
+                    </>
+                  ) : (
+                    <path
+                      d={`M ${r.x + r.w * 0.5} ${r.y + r.h - 2} L ${r.x + r.w * 0.5} ${r.y + 2} M ${r.x + r.w * 0.25} ${r.y + 4.5} L ${r.x + r.w * 0.5} ${r.y + 2} L ${r.x + r.w * 0.75} ${r.y + 4.5}`}
+                      fill="none"
+                      stroke={isDark ? '#93c5fd' : '#1d4ed8'}
+                      strokeWidth="0.7"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  )}
+                </g>
+              );
+            })}
+
+            {/* 3 Giant Google-Colored Pinwheels in front of Google Store on Elevated Terrace */}
+            {PINWHEEL_ANCHORS.map((pw, idx) => {
+              const cx = mapX(pw.position[0]);
+              const cy = mapZ(pw.position[2]);
+              const colors = ['#4285F4', '#EA4335', '#FBBC05', '#34A853'];
+              const accent = colors[idx % colors.length];
+              return (
+                <g
+                  key={pw.id}
+                  className="cursor-pointer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!world) return;
+                    world.unlockAudio();
+                    world.playUiChime('click');
+                    world.teleportTo(
+                      [-34.0, TERRACE_Y, 10.2],
+                      [-34.0, TERRACE_Y + 3.4, 14.2],
+                      undefined,
+                      false,
+                    );
+                    showToast('Teleported to 3 Giant Pinwheels', 'Elevated Google Store Terrace');
+                  }}
+                  onMouseEnter={() => setHoveredLabel('3 Giant Google Pinwheels')}
+                  onMouseLeave={() => setHoveredLabel(null)}
+                >
+                  <circle cx={cx} cy={cy} r="2.7" fill="#ffffff" stroke={accent} strokeWidth="0.9" />
+                  <circle cx={cx - 0.8} cy={cy - 0.8} r="0.85" fill="#4285F4" />
+                  <circle cx={cx + 0.8} cy={cy - 0.8} r="0.85" fill="#34A853" />
+                  <circle cx={cx + 0.8} cy={cy + 0.8} r="0.85" fill="#FBBC05" />
+                  <circle cx={cx - 0.8} cy={cy + 0.8} r="0.85" fill="#EA4335" />
+                </g>
+              );
+            })}
 
             {/* Subtle Street & Plaza Labels */}
             <text

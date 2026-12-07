@@ -1,5 +1,11 @@
 import type { Hotspot, LocationId, Vec3Tuple } from '../types/world';
-import { GUIDED_TOUR_STOPS, SITE_ANCHORS } from '../scene/siteLayout';
+import {
+  GUIDED_TOUR_STOPS,
+  INTERIOR_FLOOR_Y,
+  PATIO_DECK_Y,
+  SITE_ANCHORS,
+  TERRACE_Y,
+} from '../scene/siteLayout';
 
 export { GUIDED_TOUR_STOPS };
 
@@ -801,7 +807,7 @@ export const PUBLIC_ARTWORKS: ArtworkItem[] = [
     year: '2023',
     zone: 'cafe',
     indoor: true,
-    position: [7, 2.4, -13.6],
+    position: [7, INTERIOR_FLOOR_Y + 2.4, -13.6],
     dimensions: 'Large-scale three-part narrative wall mural (~9 m × 2.8 m)',
     materials: 'Low-VOC Red List Free archival pigments on acoustic gallery wall panels.',
     lightInteraction:
@@ -830,7 +836,7 @@ export const PUBLIC_ARTWORKS: ArtworkItem[] = [
     year: '2023',
     zone: 'google-store',
     indoor: true,
-    position: [-47.4, 2.2, -5.0],
+    position: [-47.4, INTERIOR_FLOOR_Y + 2.2, -5.0],
     dimensions: 'Curated suite of framed fine-art monotype prints (~4.5 m gallery span)',
     materials: 'Hand-pulled archival monotype inks on sustainably milled cotton rag paper in FSC oak frames.',
     lightInteraction:
@@ -1651,7 +1657,7 @@ export const EASTER_EGGS: EasterEggItem[] = [
     id: 'egg-noogler-beanie',
     title: 'Noogler Propeller Beanie',
     zone: 'entrance',
-    position: [-19.5, 0.55, 8.0],
+    position: [-19.5, TERRACE_Y + 0.55, 8.0],
     hint: 'Look under the timber overhang near the transition between the Google Store and Pop-Up Shop.',
     fact: 'Every new Google employee (“Noogler”) traditionally receives a four-color propeller cap during orientation week!',
     accentColor: '#4285F4',
@@ -1660,7 +1666,7 @@ export const EASTER_EGGS: EasterEggItem[] = [
     id: 'egg-mini-dino',
     title: 'Mini Chrome Dino Figurine',
     zone: 'entrance',
-    position: [-39.0, 0.55, 7.5],
+    position: [-39.0, TERRACE_Y + 0.55, 7.5],
     hint: 'Check beside the southwest planter bordering the Google Store’s sunlit arrival court.',
     fact: 'The 8-bit Chrome offline T-Rex nods directly to “Stan,” the famous bronze Tyrannosaurus rex skeleton standing at nearby Googleplex.',
     accentColor: '#34A853',
@@ -1669,7 +1675,7 @@ export const EASTER_EGGS: EasterEggItem[] = [
     id: 'egg-copper-penny',
     title: 'The 160,001st Copper Penny',
     zone: 'art-walk',
-    position: [-26.2, 0.55, 24.4],
+    position: [-26.2, 0.55, 31.8],
     hint: 'Search the sunlit pavers just beside the copper grizzly bear sculpture, Curious.',
     fact: 'Robert and Lisa Ferguson hand-set more than 160,000 real copper pennies edge-on to create Curious’s shimmering bear fur.',
     accentColor: '#C87533',
@@ -1678,7 +1684,7 @@ export const EASTER_EGGS: EasterEggItem[] = [
     id: 'egg-dichroic-prism',
     title: 'Dichroic Soap-Bubble Prism',
     zone: 'art-walk',
-    position: [33.2, 0.55, 41.2],
+    position: [33.2, 0.55, 44.2],
     hint: 'Follow the native oak path approaching SOFTlab’s cylindrical Halo pavilion.',
     fact: 'Halo’s 200+ dichroic acrylic modules use thin-film optical interference—the exact same physics that makes soap bubbles glow iridescent.',
     accentColor: '#A855F7',
@@ -1687,7 +1693,7 @@ export const EASTER_EGGS: EasterEggItem[] = [
     id: 'egg-go-stone',
     title: 'The 601st Go Stone',
     zone: 'art-walk',
-    position: [37.8, 0.55, 25.5],
+    position: [37.8, 0.55, 32.5],
     hint: 'Inspect the eastern corner beside Hou de Sousa’s 600-disc interactive Go wall.',
     fact: 'Hou de Sousa’s Go wall holds 600 flippable question discs inspired by the 4,000-year-old board game and Google Search’s daily curiosity.',
     accentColor: '#1F2937',
@@ -1696,7 +1702,7 @@ export const EASTER_EGGS: EasterEggItem[] = [
     id: 'egg-gbike-bell',
     title: 'Vintage Four-Color GBike Bell',
     zone: 'gardens',
-    position: [-50.5, 0.65, 14.5],
+    position: [-54.5, 0.65, 14.5],
     hint: 'Stroll west toward the N. Shoreline Blvd GBike corral.',
     fact: 'Mountain View’s iconic unlocked four-color GBikes let Googlers cruise effortlessly between Gradient Canopy, Googleplex, and Bay View.',
     accentColor: '#FBBC05',
@@ -1705,7 +1711,7 @@ export const EASTER_EGGS: EasterEggItem[] = [
     id: 'egg-dragonscale-tile',
     title: 'Dragonscale BIPV Tile Sample',
     zone: 'plaza',
-    position: [10.5, 0.55, 27.5],
+    position: [10.5, 0.55, 33.5],
     hint: 'Pause on the open central plaza east of The Orb with a clear view of the sweeping silver roof.',
     fact: 'Gradient Canopy’s textured silver prismatic solar tiles capture low-angle morning and late-afternoon sun while preventing sky glare.',
     accentColor: '#94A3B8',
@@ -1714,7 +1720,7 @@ export const EASTER_EGGS: EasterEggItem[] = [
     id: 'egg-monarch-pin',
     title: 'Monarch Butterfly Field Pin',
     zone: 'gardens',
-    position: [46.5, 0.55, 34.0],
+    position: [46.5, 0.55, 36.0],
     hint: 'Explore the eastern Coast live oak grove and narrowleaf milkweed pollinator bioswale.',
     fact: 'Four vegetated acres at Gradient Canopy restore native Santa Clara Valley habitats for Monarch butterflies, native bees, and songbirds.',
     accentColor: '#F97316',
@@ -1723,7 +1729,7 @@ export const EASTER_EGGS: EasterEggItem[] = [
     id: 'egg-espresso-card',
     title: 'Sightglass Espresso Stamp Card',
     zone: 'cafe-patio',
-    position: [17.5, 0.65, 13.5],
+    position: [17.5, PATIO_DECK_Y + 0.65, 13.5],
     hint: 'Look along the sunny southeast corner of the Café @ Mountain View teak patio.',
     fact: 'Café @ Mountain View is Google’s very first public dining room, running 100% all-electric kitchens partnered with local California producers.',
     accentColor: '#92400E',
@@ -1732,7 +1738,7 @@ export const EASTER_EGGS: EasterEggItem[] = [
     id: 'egg-bugdroid-mini',
     title: 'Classic Green Bugdroid Figurine',
     zone: 'gardens',
-    position: [-18.0, 0.55, 49.5],
+    position: [-18.0, 0.55, 55.0],
     hint: 'Wander south toward the Charleston Park border near the south bike rack and native grasses.',
     fact: 'Android’s friendly green mascot (#3DDC84) has inspired beloved lawn statues across Mountain View campuses since 2008.',
     accentColor: '#3DDC84',
@@ -1749,7 +1755,7 @@ export const ARCHITECTURE_HOTSPOTS: ArchitectureHotspotItem[] = [
     title: 'Dragonscale Solar Canopy Roof',
     area: 'canopy-overlook',
     category: 'solar',
-    position: [0, 15.8, -6],
+    position: [0, 16.8, -6],
     summary:
       'Overlapping silver prismatic Building-Integrated Photovoltaic (BIPV) shingles drape the sweeping catenary roof, trapping morning-to-evening sunlight while minimizing glare.',
     stats: [
@@ -1779,7 +1785,7 @@ export const ARCHITECTURE_HOTSPOTS: ArchitectureHotspotItem[] = [
     title: '64 “Smile” Clerestory Skylights',
     area: 'canopy-overlook',
     category: 'structure',
-    position: [-18, 14.4, -10],
+    position: [-18, 15.4, -10],
     summary:
       'Sculpted arc-shaped clerestory windows peel open between sweeping canopy waves, flooding deep interior timber workspaces with soft, glare-free natural daylight.',
     stats: [
@@ -1806,7 +1812,7 @@ export const ARCHITECTURE_HOTSPOTS: ArchitectureHotspotItem[] = [
     title: 'Mass Timber & Steel Hangar Frame',
     area: 'entrance',
     category: 'structure',
-    position: [-21, 5.4, 11],
+    position: [-21, TERRACE_Y + 5.4, 11],
     summary:
       'Inspired by ultra-adaptable aircraft hangars, tapered steel masts and cruciform columns suspend an acoustic mass-timber soffit over Cross-Laminated Timber (CLT) floor plates.',
     stats: [
@@ -1833,7 +1839,7 @@ export const ARCHITECTURE_HOTSPOTS: ArchitectureHotspotItem[] = [
     title: 'Integrated Geoexchange Pile System',
     area: 'gardens',
     category: 'energy',
-    position: [-46, 2.2, 16],
+    position: [-54.5, 2.2, 16.5],
     summary:
       'Tapping stable underground temperatures via North America’s largest campus geothermal pile network slashes baseline HVAC energy and cooling-tower water evaporation.',
     stats: [
@@ -1860,7 +1866,7 @@ export const ARCHITECTURE_HOTSPOTS: ArchitectureHotspotItem[] = [
     title: '721,000-Gallon Rainwater Cistern',
     area: 'plaza',
     category: 'water',
-    position: [14, 1.9, 18],
+    position: [14, 1.9, 27.5],
     summary:
       'Stormwater collected across the vast undulating canopy drains into an underground basement cistern larger than an Olympic swimming pool for 100% non-potable campus reuse.',
     stats: [
@@ -1887,7 +1893,7 @@ export const ARCHITECTURE_HOTSPOTS: ArchitectureHotspotItem[] = [
     title: '100% All-Electric Operations & Kitchens',
     area: 'cafe',
     category: 'energy',
-    position: [7, 3.8, -8],
+    position: [7, INTERIOR_FLOOR_Y + 3.8, -8],
     summary:
       'Gradient Canopy runs completely fossil-fuel-free—including the all-electric commercial induction kitchens, ovens, and espresso equipment powering Café @ Mountain View.',
     stats: [
@@ -1914,7 +1920,7 @@ export const ARCHITECTURE_HOTSPOTS: ArchitectureHotspotItem[] = [
     title: 'Re-Oaking Silicon Valley Native Ecology',
     area: 'gardens',
     category: 'ecology',
-    position: [46, 2.4, 32],
+    position: [46, 2.4, 34],
     summary:
       'Landscape architects Hargreaves Jones dedicated 4 vegetated acres of the 18-acre site to restoring historic Santa Clara Valley Coast live oak woodlands and pollinator meadows.',
     stats: [
@@ -1941,7 +1947,7 @@ export const ARCHITECTURE_HOTSPOTS: ArchitectureHotspotItem[] = [
     title: 'Living Building Challenge & Porous Design',
     area: 'google-store',
     category: 'community',
-    position: [-34, 3.6, -2],
+    position: [-34, INTERIOR_FLOOR_Y + 3.6, -2],
     summary:
       'Certified LEED-NC v4 Platinum and ILFI Living Building Challenge Materials Petal, Gradient Canopy vets thousands of Red List Free finishes and invites the public straight inside.',
     stats: [
@@ -2244,7 +2250,7 @@ export const CAMPUS_WAYFINDING_SIGNS: CampusWayfindingSign[] = [
     title: 'West Arrival · N. Shoreline Blvd',
     subtitle: '2000 N. Shoreline Blvd · Mountain View',
     zone: 'entrance',
-    position: [-51.5, 0, 4.5],
+    position: [-54.5, 0, 6.0],
     facingYaw: Math.PI * 0.5,
     placementHint:
       'West arrival forecourt between N. Shoreline Blvd Bikeway and Google Store west curtain wall; faces cyclists and Googleplex pedestrians arriving from -X.',
@@ -2287,7 +2293,7 @@ export const CAMPUS_WAYFINDING_SIGNS: CampusWayfindingSign[] = [
     title: 'Google Visitor Experience Plaza',
     subtitle: 'Venues, Public Art & Campus Trailhead',
     zone: 'plaza',
-    position: [-14.5, 0, 24.5],
+    position: [-14.5, 0, 26.8],
     facingYaw: 0,
     placementHint:
       'Sunlit central arrival crossroads between the main Visitor Entrance, Curious, and The Orb; faces south (+Z) to greet plaza guests.',
@@ -2329,7 +2335,7 @@ export const CAMPUS_WAYFINDING_SIGNS: CampusWayfindingSign[] = [
     title: 'Charleston Park Gateway',
     subtitle: 'South Pedestrian & Bikeway Threshold',
     zone: 'plaza',
-    position: [-6.0, 0, 50.5],
+    position: [-6.0, 0, 55.2],
     facingYaw: Math.PI,
     placementHint:
       'South plaza threshold where Gradient Canopy meets Charleston Rd bike path & Charleston Park; faces north (-Z) toward exiting plaza guests.',
@@ -2372,7 +2378,7 @@ export const CAMPUS_WAYFINDING_SIGNS: CampusWayfindingSign[] = [
     title: 'East Oak Gardens & Trail Crossing',
     subtitle: 'Native Habitat, Alta Garage & Bayshore Trails',
     zone: 'gardens',
-    position: [46.5, 0, 18.0],
+    position: [48.0, 0, 26.5],
     facingYaw: -Math.PI * 0.5,
     placementHint:
       'Eastern native oak walkway beside The Huddle terrace and Go wall; faces west (-X) toward guests walking east from the plaza.',
@@ -2416,7 +2422,7 @@ export const CAMPUS_WAYFINDING_SIGNS: CampusWayfindingSign[] = [
     title: 'Gradient Canopy Concourse',
     subtitle: 'Public Visitor Experience · North Campus Access',
     zone: 'entrance',
-    position: [-45.5, 0.02, -16.2],
+    position: [-45.5, INTERIOR_FLOOR_Y, -16.2],
     facingYaw: Math.PI * 0.5,
     placementHint:
       'Inside the West Concourse arrival portal clarifying the public ground-floor promenade vs. employee-only north office tiers.',

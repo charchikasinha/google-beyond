@@ -9,7 +9,19 @@ import type {
   TimeOfDay,
   Vec3Tuple,
 } from '../../types/world';
-import { INTERIOR_FLOOR_Y, ROOMS, SITE_ANCHORS } from '../siteLayout';
+import {
+  BUILDING_BOUNDS,
+  ROOMS,
+  SITE_ANCHORS,
+  STAIR_RAMPS,
+  STREET_BOUNDS,
+  STREET_CROSSWALKS,
+  TERRACE_BOUNDS,
+  TERRACE_Y,
+  splitWallSegments,
+  type DoorwayOpening,
+  type StairRampSpec,
+} from '../siteLayout';
 import { useWorldStore } from '../../state/useWorldStore';
 import type { PlazaTextureFactory } from './textures';
 import { bakeGroupByMaterial } from './merge';
@@ -42,6 +54,37 @@ function createRoundedRectShape(width: number, height: number, radius: number): 
   return s;
 }
 
+/**
+ * Builds a BoxGeometry with world-meter tiled UVs so architectural concrete slabs,
+ * board-formed retaining walls, and stairs show uniform texture density everywhere.
+ */
+function createWorldUVBoxGeometry(
+  w: number,
+  h: number,
+  d: number,
+  tileU = 3.2,
+  tileV = 3.2,
+): THREE.BoxGeometry {
+  const geo = new THREE.BoxGeometry(w, h, d);
+  const uv = geo.attributes.uv;
+  const norm = geo.attributes.normal;
+  for (let i = 0; i < uv.count; i++) {
+    const nx = Math.abs(norm.getX(i));
+    const ny = Math.abs(norm.getY(i));
+    let spanU = w;
+    let spanV = h;
+    if (nx > 0.5) {
+      spanU = d;
+      spanV = h;
+    } else if (ny > 0.5) {
+      spanU = w;
+      spanV = d;
+    }
+    uv.setXY(i, (uv.getX(i) * spanU) / tileU, (uv.getY(i) * spanV) / tileV);
+  }
+  return geo;
+}
+
 /** Builds a smooth sweeping pedestrian ribbon geometry along 2D (x, z) waypoints */
 function createRibbonPathGeometry(
   pointsXZ: Array<[number, number]>,
@@ -68,7 +111,6 @@ function createRibbonPathGeometry(
       accumLen += p.distanceTo(pts[i - 1]);
     }
     const tangent = curve.getTangent(i / segments).normalize();
-    // Perpendicular in XZ plane
     const nx = -tangent.z;
     const nz = tangent.x;
 
@@ -94,11 +136,32 @@ function createRibbonPathGeometry(
   return geo;
 }
 
+/** Helper to append a straight tubular cylinder between two 3D points */
+function addCylinderBetween(
+  parent: THREE.Object3D,
+  p1: THREE.Vector3,
+  p2: THREE.Vector3,
+  radius: number,
+  mat: THREE.Material,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+  radialSegments = 10,
+): void {
+  const dist = p1.distanceTo(p2);
+  if (dist < 1e-4) return;
+  const geo = trackGeo(new THREE.CylinderGeometry(radius, radius, dist, radialSegments));
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.copy(p1).add(p2).multiplyScalar(0.5);
+  mesh.quaternion.setFromUnitVectors(
+    new THREE.Vector3(0, 1, 0),
+    p2.clone().sub(p1).normalize(),
+  );
+  mesh.castShadow = true;
+  parent.add(mesh);
+}
+
 /**
  * Builds a charming, recognizable Mountain View Google Campus GBike
  * (classic step-through single-speed cruiser with red front basket & Google 4-color accents).
- * Shares materials via `getMat` so `bakeGroupByMaterial` merges an entire bike corral
- * into ~7 single draw calls total!
  */
 function buildSingleGBike(
   frameHex: string,
@@ -123,7 +186,6 @@ function buildSingleGBike(
   const chromeMat = getMat('#d9dfe6', 0.88, 0.2);
   const saddleMat = getMat('#2b2623', 0.05, 0.72);
 
-  // Wheels (front at x=+0.56, rear at x=-0.56, radius 0.33m)
   const tireGeo = trackGeo(new THREE.TorusGeometry(0.32, 0.036, 10, 24));
   const rimGeo = trackGeo(new THREE.TorusGeometry(0.28, 0.016, 8, 22));
   const hubGeo = trackGeo(new THREE.CylinderGeometry(0.032, 0.032, 0.09, 10));
@@ -135,14 +197,9 @@ function buildSingleGBike(
     const wheel = new THREE.Group();
     wheel.position.set(wx, 0.35, 0);
 
-    const tire = new THREE.Mesh(tireGeo, tireMat);
-    wheel.add(tire);
-
-    const rim = new THREE.Mesh(rimGeo, rimMat);
-    wheel.add(rim);
-
-    const hub = new THREE.Mesh(hubGeo, chromeMat);
-    wheel.add(hub);
+    wheel.add(new THREE.Mesh(tireGeo, tireMat));
+    wheel.add(new THREE.Mesh(rimGeo, rimMat));
+    wheel.add(new THREE.Mesh(hubGeo, chromeMat));
 
     for (let s = 0; s < 5; s++) {
       const spoke = new THREE.Mesh(spokeGeo, chromeMat);
@@ -157,13 +214,7 @@ function buildSingleGBike(
     bike.add(wheel);
   }
 
-  // Helper for frame tubes between 3D points
-  const addTube = (
-    p1: THREE.Vector3,
-    p2: THREE.Vector3,
-    r: number,
-    mat: THREE.Material,
-  ) => {
+  const addTube = (p1: THREE.Vector3, p2: THREE.Vector3, r: number, mat: THREE.Material) => {
     const dist = p1.distanceTo(p2);
     const geo = trackGeo(new THREE.CylinderGeometry(r, r, dist, 8));
     const mesh = new THREE.Mesh(geo, mat);
@@ -183,7 +234,6 @@ function buildSingleGBike(
   const headTop = new THREE.Vector3(0.34, 0.84, 0);
   const midStep = new THREE.Vector3(0.06, 0.50, 0);
 
-  // Classic step-through cruiser tubes
   addTube(rearAxle, bb, 0.015, frameMat);
   addTube(rearAxle, seatCluster, 0.014, frameMat);
   addTube(bb, seatCluster, 0.019, frameMat);
@@ -192,19 +242,15 @@ function buildSingleGBike(
   addTube(seatCluster, new THREE.Vector3(0.06, 0.62, 0), 0.016, frameMat);
   addTube(new THREE.Vector3(0.06, 0.62, 0), headTop, 0.016, frameMat);
   addTube(headBottom, headTop, 0.022, frameMat);
-  // Fork legs
   addTube(headBottom, new THREE.Vector3(frontAxle.x, frontAxle.y, 0.045), 0.014, frameMat);
   addTube(headBottom, new THREE.Vector3(frontAxle.x, frontAxle.y, -0.045), 0.014, frameMat);
 
-  // Seatpost & cushioned beach cruiser saddle
   const saddleTop = new THREE.Vector3(-0.25, 0.89, 0);
   addTube(seatCluster, saddleTop, 0.013, chromeMat);
-  const saddleGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.065, 0.16));
-  const saddle = new THREE.Mesh(saddleGeo, saddleMat);
+  const saddle = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 0.065, 0.16)), saddleMat);
   saddle.position.set(-0.26, 0.91, 0);
   bike.add(saddle);
 
-  // Upright cruiser stem & swept handlebars
   const stemTop = new THREE.Vector3(0.30, 1.03, 0);
   addTube(headTop, stemTop, 0.013, chromeMat);
   addTube(stemTop, new THREE.Vector3(0.27, 1.06, 0.24), 0.012, chromeMat);
@@ -222,7 +268,7 @@ function buildSingleGBike(
     saddleMat,
   );
 
-  // Iconic Google Red front basket (open-top cage) — merged into a single mesh / draw call
+  // Iconic Google Red front basket (merged single mesh)
   const basketParts: THREE.BufferGeometry[] = [];
   const pushBasketBox = (w: number, h: number, d: number, x: number, y: number, z: number) => {
     const g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
@@ -253,9 +299,7 @@ function buildSingleGBike(
   basketMesh.castShadow = true;
   bike.add(basketMesh);
 
-  // Chain guard & crank
-  const guardGeo = trackGeo(new THREE.BoxGeometry(0.44, 0.12, 0.03));
-  const guard = new THREE.Mesh(guardGeo, accentMat);
+  const guard = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.44, 0.12, 0.03)), accentMat);
   guard.position.set(-0.30, 0.34, 0.045);
   bike.add(guard);
 
@@ -286,9 +330,14 @@ export function buildHardscape(
   };
 
   // ============================================================================
-  // 1. BASELINE CALIFORNIA EARTH / NATIVE MEADOW PLANE
+  // SHARED ARCHITECTURAL MATERIALS
   // ============================================================================
   const nativeTex = ctx.textures.getNativeGround();
+  const concreteTex = ctx.textures.getPlazaConcrete();
+  const deckTex = ctx.textures.getWoodDecking();
+  const boardConcreteTex = texFactory.createBoardFormedConcreteTexture();
+  const streetAsphaltTex = texFactory.createVisitorDriveAsphaltTexture();
+
   const earthMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: nativeTex.map,
@@ -299,16 +348,75 @@ export function buildHardscape(
       metalness: 0.0,
     }),
   );
-  const earthPlane = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(300, 280)), earthMat);
-  earthPlane.rotation.x = -Math.PI / 2;
-  earthPlane.position.set(0, -0.025, 4);
-  earthPlane.receiveShadow = true;
-  group.add(earthPlane);
 
-  // ============================================================================
-  // 2. SUNLIT ARCHITECTURAL TRAVERTINE / CONCRETE PLAZA PAVERS
-  // ============================================================================
-  const concreteTex = ctx.textures.getPlazaConcrete();
+  // Crisp light-grey cast architectural concrete for elevated terrace promenade & stairs
+  const terracePaverMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: concreteTex.map,
+      roughnessMap: concreteTex.roughnessMap,
+      bumpMap: concreteTex.bumpMap,
+      bumpScale: 0.015,
+      color: '#cfd1d3',
+      roughness: 0.84,
+      metalness: 0.03,
+    }),
+  );
+
+  // Recessed concrete structural sub-slab beneath interior & dark-wood Café Deck (zero Z-fighting!)
+  const subSlabConcreteMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#aeb2b6',
+      roughness: 0.9,
+      metalness: 0.02,
+    }),
+  );
+
+  // Board-formed light-grey architectural concrete for terrace retaining wall & low parapet (Photo 1)
+  const boardConcreteMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: boardConcreteTex.map,
+      roughnessMap: boardConcreteTex.roughnessMap,
+      bumpMap: boardConcreteTex.bumpMap,
+      bumpScale: 0.024,
+      color: '#c9cbcd',
+      roughness: 0.85,
+      metalness: 0.03,
+    }),
+  );
+
+  // Slightly crisper smooth precast coping cap & concrete stair treads
+  const copingConcreteMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: boardConcreteTex.map,
+      roughnessMap: boardConcreteTex.roughnessMap,
+      bumpMap: boardConcreteTex.bumpMap,
+      bumpScale: 0.012,
+      color: '#d4d6d8',
+      roughness: 0.78,
+      metalness: 0.04,
+    }),
+  );
+
+  // Brushed aluminum anti-slip stair nosing strips (Photo 2!)
+  const antiSlipMetalMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#6b727a',
+      metalness: 0.78,
+      roughness: 0.36,
+    }),
+  );
+
+  // Gleaming satin stainless steel for double-bar stair/ramp handrails & curb bollards (Photos 1, 2, 3!)
+  const stainlessSteelMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#e6ecf2',
+      metalness: 0.92,
+      roughness: 0.16,
+      envMapIntensity: 1.4,
+    }),
+  );
+
+  // Warm travertine / sunlit concrete pavers for South Outdoor Art Plaza (y = 0)
   const plazaMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: concreteTex.map,
@@ -321,46 +429,6 @@ export function buildHardscape(
     }),
   );
 
-  // Main South Outdoor Plaza Apron (X:[-53,49], Z:[4,52.5], rounded corners)
-  const plazaShape = createRoundedRectShape(102, 48.5, 6.5);
-  const plazaGeo = trackGeo(new THREE.ShapeGeometry(plazaShape, 18));
-  // Normalize UVs in world meters so concrete paver scale stays crisp everywhere
-  const pAttr = plazaGeo.attributes.position;
-  const pUv = plazaGeo.attributes.uv;
-  for (let i = 0; i < pAttr.count; i++) {
-    pUv.setXY(i, pAttr.getX(i) / 48, pAttr.getY(i) / 48);
-  }
-  plazaGeo.rotateX(-Math.PI / 2);
-  const mainPlaza = new THREE.Mesh(plazaGeo, plazaMat);
-  mainPlaza.position.set(-2, 0.0, 28.25);
-  mainPlaza.receiveShadow = true;
-  group.add(mainPlaza);
-
-  // West Arrival Forecourt (X:[-58.5,-48], Z:[-20,16]) — seamless outside Google Store West portal
-  const westCourtGeo = trackGeo(new THREE.PlaneGeometry(11, 36));
-  const wUv = westCourtGeo.attributes.uv;
-  for (let i = 0; i < wUv.count; i++) {
-    wUv.setXY(i, wUv.getX(i) * (11 / 48), wUv.getY(i) * (36 / 48));
-  }
-  westCourtGeo.rotateX(-Math.PI / 2);
-  const westCourt = new THREE.Mesh(westCourtGeo, plazaMat);
-  westCourt.position.set(-53.2, 0.0, -2);
-  westCourt.receiveShadow = true;
-  group.add(westCourt);
-
-  // East Garden Terrace (X:[42,51], Z:[-20,16]) — seamless outside The Huddle East portal
-  const eastCourtGeo = trackGeo(new THREE.PlaneGeometry(9.5, 36));
-  const eUv = eastCourtGeo.attributes.uv;
-  for (let i = 0; i < eUv.count; i++) {
-    eUv.setXY(i, eUv.getX(i) * (9.5 / 48), eUv.getY(i) * (36 / 48));
-  }
-  eastCourtGeo.rotateX(-Math.PI / 2);
-  const eastCourt = new THREE.Mesh(eastCourtGeo, plazaMat);
-  eastCourt.position.set(46.5, 0.0, -2);
-  eastCourt.receiveShadow = true;
-  group.add(eastCourt);
-
-  // Subtle dark-granite architectural expansion seam accents & art medallions
   const slateTrimMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: '#6b6f75',
@@ -376,7 +444,945 @@ export function buildHardscape(
     }),
   );
 
-  // Concentric architectural stone medallion framing *The Orb*
+  const curbMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#cfd0cc',
+      roughness: 0.84,
+    }),
+  );
+  const stripeMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#f4f6f8',
+      roughness: 0.72,
+    }),
+  );
+  const yellowStripeMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#f0c43c',
+      roughness: 0.68,
+    }),
+  );
+  const tactileMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#f2c12e',
+      roughness: 0.64,
+    }),
+  );
+
+  const precastMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#ddd7cc',
+      roughness: 0.78,
+      metalness: 0.04,
+    }),
+  );
+  const benchTeakMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: deckTex.map,
+      roughnessMap: deckTex.roughnessMap,
+      color: '#c99363',
+      roughness: 0.66,
+      metalness: 0.05,
+    }),
+  );
+  // Warm golden-cedar slatted finish for Photo 3's curved outdoor terrace benches
+  const curvedBenchCedarMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: deckTex.map,
+      roughnessMap: deckTex.roughnessMap,
+      color: '#c88248',
+      roughness: 0.58,
+      metalness: 0.04,
+    }),
+  );
+  const benchFrameMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#32353b',
+      metalness: 0.74,
+      roughness: 0.34,
+    }),
+  );
+  // Matte dark-bronze / espresso metal cylinders for Photos 2 & 3 planters
+  const darkBronzePlanterMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#2b221e',
+      metalness: 0.42,
+      roughness: 0.60,
+    }),
+  );
+  const soilMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#463425',
+      roughness: 0.96,
+    }),
+  );
+  const shrubMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#5a7844',
+      roughness: 0.86,
+    }),
+  );
+  const oliveDeepMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#2c4124',
+      roughness: 0.88,
+      flatShading: true,
+    }),
+  );
+  const oliveFoliageMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#3e5732',
+      roughness: 0.85,
+      flatShading: true,
+    }),
+  );
+  const oliveHighlightMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#5a7249',
+      roughness: 0.83,
+      flatShading: true,
+    }),
+  );
+  const woodyStemMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#4a3a2b',
+      roughness: 0.92,
+    }),
+  );
+
+  // ============================================================================
+  // 1. BASELINE CALIFORNIA EARTH / NATIVE MEADOW PLANE
+  // ============================================================================
+  const earthPlane = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(300, 280)), earthMat);
+  earthPlane.rotation.x = -Math.PI / 2;
+  earthPlane.position.set(0, -0.025, 4);
+  earthPlane.receiveShadow = true;
+  group.add(earthPlane);
+
+  // ============================================================================
+  // 2. ELEVATED BOARD-FORMED CONCRETE TERRACE PLINTH, RETAINING WALL & PLANTER BEDS
+  //    Spanning TERRACE_BOUNDS (X:[-52,46], Z:[-22,16.0], top y = TERRACE_Y = 0.96m)
+  //    - Recessed structural sub-slab (y = 0.94m) beneath Building & Café Wooden Deck
+  //    - Exact cutouts around ALL 4 concrete stairways + West ADA ramp
+  // ============================================================================
+  const terraceBakedGroup = new THREE.Group();
+  terraceBakedGroup.name = 'elevated-concrete-terrace-baked';
+
+  const addSlabBox = (
+    parent: THREE.Object3D,
+    minX: number,
+    maxX: number,
+    minZ: number,
+    maxZ: number,
+    minY: number,
+    maxY: number,
+    mat: THREE.Material,
+    tile = 6.0,
+    castShadow = true,
+  ) => {
+    const w = maxX - minX;
+    const d = maxZ - minZ;
+    const h = maxY - minY;
+    if (w < 0.02 || d < 0.02 || h < 0.01) return;
+    const mesh = new THREE.Mesh(trackGeo(createWorldUVBoxGeometry(w, h, d, tile, tile)), mat);
+    mesh.position.set((minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5);
+    mesh.castShadow = castShadow;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+  };
+
+  const patioSpec = ROOMS['cafe-patio']; // X:[-6,22], Z:[4.0,15.6]
+  const stairCutouts: DoorwayOpening[] = STAIR_RAMPS.map((sr) => ({
+    id: `terrace-cut-${sr.id}`,
+    label: sr.label,
+    minSpan: sr.minX,
+    maxSpan: sr.maxX,
+    height: 1.45,
+  }));
+
+  // 2A. North terrace apron & East/West terrace walks (top y = TERRACE_Y = 0.96m)
+  addSlabBox(
+    terraceBakedGroup,
+    TERRACE_BOUNDS.minX,
+    TERRACE_BOUNDS.maxX,
+    TERRACE_BOUNDS.minZ,
+    BUILDING_BOUNDS.minZ,
+    0,
+    TERRACE_Y,
+    terracePaverMat,
+    6.4,
+  );
+  // West terrace walk & ADA top landing (X:[-52,-48], Z:[-20, 6.0]) — stops cleanly at ADA ramp topZ=6.0!
+  addSlabBox(
+    terraceBakedGroup,
+    TERRACE_BOUNDS.minX,
+    BUILDING_BOUNDS.minX,
+    BUILDING_BOUNDS.minZ,
+    6.0,
+    0,
+    TERRACE_Y,
+    terracePaverMat,
+    6.4,
+  );
+  // East terrace walk outside The Huddle & Discovery Gallery (X:[42,46], Z:[-20, 4.0])
+  addSlabBox(
+    terraceBakedGroup,
+    BUILDING_BOUNDS.maxX,
+    TERRACE_BOUNDS.maxX,
+    BUILDING_BOUNDS.minZ,
+    BUILDING_BOUNDS.maxZ,
+    0,
+    TERRACE_Y,
+    terracePaverMat,
+    6.4,
+  );
+
+  // 2B. Building concrete structural sub-slab (top y = 0.94m -> 4cm cleanly beneath INTERIOR_FLOOR_Y = 0.98m)
+  addSlabBox(
+    terraceBakedGroup,
+    BUILDING_BOUNDS.minX,
+    BUILDING_BOUNDS.maxX,
+    BUILDING_BOUNDS.minZ,
+    BUILDING_BOUNDS.maxZ,
+    0,
+    0.94,
+    subSlabConcreteMat,
+    8.0,
+    false,
+  );
+
+  // 2C. South Elevated Promenade (Z:[4.0, 14.2]) split cleanly around Café Wooden Deck footprint
+  // West Promenade outside Google Store & Pop-Up Shop (X:[-48,-6], Z:[4.0, 14.2], top y = 0.96m)
+  addSlabBox(
+    terraceBakedGroup,
+    -48.0,
+    patioSpec.minX,
+    4.0,
+    14.2,
+    0,
+    TERRACE_Y,
+    terracePaverMat,
+    6.4,
+  );
+  // Recessed Café Deck Concrete Structural Sub-Slab (X:[-6,22], top y = 0.94m -> ZERO Z-fighting with @interiors-v3's 0.98m wood deck!)
+  addSlabBox(
+    terraceBakedGroup,
+    patioSpec.minX,
+    patioSpec.maxX,
+    patioSpec.minZ,
+    14.2,
+    0,
+    0.94,
+    subSlabConcreteMat,
+    6.4,
+    false,
+  );
+  // Café Deck recessed front sub-slab flanking stairs-cafe-deck (X:[-6,0] and X:[7.5,22], Z:[14.2,15.6])
+  addSlabBox(terraceBakedGroup, patioSpec.minX, 0.0, 14.2, 15.6, 0, 0.94, subSlabConcreteMat, 6.4, false);
+  addSlabBox(terraceBakedGroup, 7.5, patioSpec.maxX, 14.2, 15.6, 0, 0.94, subSlabConcreteMat, 6.4, false);
+
+  // East Promenade outside The Huddle (X:[22,46], Z:[4.0, 14.2], top y = 0.96m)
+  addSlabBox(
+    terraceBakedGroup,
+    patioSpec.maxX,
+    TERRACE_BOUNDS.maxX,
+    4.0,
+    14.2,
+    0,
+    TERRACE_Y,
+    terracePaverMat,
+    6.4,
+  );
+
+  // 2D. South Forecourt Terrace Fingers along Z:[14.2, 15.6] (cleanly split around all 4 stairs & Café Deck!)
+  // Supports the 3 Giant Pinwheels at [-38.5, 0.96, 14.2], [-34.0, 0.96, 14.2], [-29.5, 0.96, 14.2]!
+  const nonStairFrontSegments = splitWallSegments(-48.0, TERRACE_BOUNDS.maxX, stairCutouts);
+  for (const seg of nonStairFrontSegments) {
+    // West of Café Deck
+    const wStart = Math.max(seg.start, -48.0);
+    const wEnd = Math.min(seg.end, patioSpec.minX);
+    if (wEnd > wStart + 0.05) {
+      addSlabBox(terraceBakedGroup, wStart, wEnd, 14.2, 15.6, 0, TERRACE_Y, terracePaverMat, 6.4);
+    }
+    // East of Café Deck
+    const eStart = Math.max(seg.start, patioSpec.maxX);
+    const eEnd = Math.min(seg.end, TERRACE_BOUNDS.maxX);
+    if (eEnd > eStart + 0.05) {
+      addSlabBox(terraceBakedGroup, eStart, eEnd, 14.2, 15.6, 0, TERRACE_Y, terracePaverMat, 6.4);
+    }
+  }
+
+  // Subtle architectural concrete expansion score lines on the elevated promenade (Photo 3 detail)
+  for (let gx = -45; gx <= 45; gx += 5.0) {
+    if (gx >= patioSpec.minX - 0.1 && gx <= patioSpec.maxX + 0.1) continue;
+    const seam = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(0.03, 10.0)),
+      slateTrimMat,
+    );
+    seam.rotation.x = -Math.PI / 2;
+    seam.position.set(gx, TERRACE_Y + 0.002, 9.1);
+    seam.receiveShadow = true;
+    terraceBakedGroup.add(seam);
+  }
+
+  // 2E. Board-Formed Light-Grey Concrete Retaining Wall / Low Parapet (Z: 15.6..16.04, y: 0..1.35m, Photo 1!)
+  const southWallSegments = splitWallSegments(
+    TERRACE_BOUNDS.minX,
+    TERRACE_BOUNDS.maxX,
+    stairCutouts,
+  );
+  const parapetBodyTopY = 1.34;
+  const copingTopY = 1.40;
+
+  for (const seg of southWallSegments) {
+    // Primary cast board-formed retaining wall body
+    addSlabBox(
+      terraceBakedGroup,
+      seg.start,
+      seg.end,
+      15.60,
+      16.04,
+      0.0,
+      parapetBodyTopY,
+      boardConcreteMat,
+      3.2,
+    );
+    // Clean overhanging cast-concrete beveled coping cap (y: 1.34..1.40)
+    addSlabBox(
+      terraceBakedGroup,
+      seg.start - 0.02,
+      seg.end + 0.02,
+      15.58,
+      16.06,
+      parapetBodyTopY,
+      copingTopY,
+      copingConcreteMat,
+      3.2,
+    );
+    // Crisp dark architectural drip reveal line under coping on the street-facing side
+    addSlabBox(
+      terraceBakedGroup,
+      seg.start,
+      seg.end,
+      16.02,
+      16.05,
+      parapetBodyTopY - 0.03,
+      parapetBodyTopY,
+      slateTrimMat,
+      3.2,
+      false,
+    );
+  }
+
+  // West perimeter retaining wall (X: -52.28..-51.96, Z: [-22.0, 14.5], matches terrace-west-retaining collider)
+  addSlabBox(terraceBakedGroup, -52.28, -51.96, -22.0, 14.5, 0, parapetBodyTopY, boardConcreteMat, 3.2);
+  addSlabBox(terraceBakedGroup, -52.30, -51.94, -22.0, 14.52, parapetBodyTopY, copingTopY, copingConcreteMat, 3.2);
+
+  // Sloped West outer wing cheek descending smoothly beside the bottom of ramp-ada-west (Z: 14.5..16.9)
+  const westCheekShape = new THREE.Shape();
+  westCheekShape.moveTo(14.5, 0);
+  westCheekShape.lineTo(16.9, 0);
+  westCheekShape.lineTo(16.9, 0.18);
+  westCheekShape.lineTo(14.5, copingTopY);
+  westCheekShape.closePath();
+  const westCheekGeo = trackGeo(
+    new THREE.ExtrudeGeometry(westCheekShape, { depth: 0.30, bevelEnabled: false }),
+  );
+  // ExtrudeGeometry puts shapeX -> +X, shapeY -> +Y, depth -> +Z. RotateY(-PI/2) maps shapeX (+Z) and depth (-X)!
+  westCheekGeo.rotateY(-Math.PI / 2);
+  const westCheekMesh = new THREE.Mesh(westCheekGeo, boardConcreteMat);
+  westCheekMesh.position.set(-51.98, 0, 0);
+  westCheekMesh.castShadow = true;
+  westCheekMesh.receiveShadow = true;
+  terraceBakedGroup.add(westCheekMesh);
+
+  // Inner cheek retaining wall separating ramp-ada-west (X:[-52,-48]) from elevated terrace (Z: [7.0, 15.82])
+  // Leaves Z:[4.0, 7.0] completely open so wheelchair/foot traffic turns effortlessly onto the terrace!
+  addSlabBox(terraceBakedGroup, -48.14, -47.88, 7.0, 15.82, 0, parapetBodyTopY, boardConcreteMat, 3.2);
+  addSlabBox(terraceBakedGroup, -48.16, -47.86, 6.98, 15.84, parapetBodyTopY, copingTopY, copingConcreteMat, 3.2);
+
+  // East perimeter retaining wall (X: 45.96..46.28, Z: [-22.0, 16.04], matches terrace-east-retaining collider)
+  addSlabBox(terraceBakedGroup, 45.96, 46.28, -22.0, 16.04, 0, parapetBodyTopY, boardConcreteMat, 3.2);
+  addSlabBox(terraceBakedGroup, 45.94, 46.30, -22.0, 16.06, parapetBodyTopY, copingTopY, copingConcreteMat, 3.2);
+
+  // Slim board-formed concrete cheek walls framing every concrete stair recess (matches stair-cheek colliders)
+  for (const sr of STAIR_RAMPS) {
+    if (sr.kind !== 'stairs') continue;
+    const cheekShape = new THREE.Shape();
+    cheekShape.moveTo(14.5, 0);
+    cheekShape.lineTo(16.4, 0);
+    cheekShape.lineTo(16.4, 0.36);
+    cheekShape.lineTo(15.6, copingTopY);
+    cheekShape.lineTo(14.5, copingTopY);
+    cheekShape.closePath();
+
+    for (const sideX of [sr.minX, sr.maxX + 0.14]) {
+      const cGeo = trackGeo(
+        new THREE.ExtrudeGeometry(cheekShape, { depth: 0.14, bevelEnabled: false }),
+      );
+      cGeo.rotateY(-Math.PI / 2);
+      const cMesh = new THREE.Mesh(cGeo, boardConcreteMat);
+      cMesh.position.set(sideX, 0, 0);
+      cMesh.castShadow = true;
+      cMesh.receiveShadow = true;
+      terraceBakedGroup.add(cMesh);
+    }
+  }
+
+  // 2F. Street-Side Planter Bed Curbs & Dark Soil Troughs along Z: 16.04..16.96 (Photo 1!)
+  //     (Instanced swaying California grasses & native shrubs fill these beds in landscape.ts!)
+  for (const seg of southWallSegments) {
+    if (seg.end - seg.start < 2.0) continue; // skip tiny 1.5m stub between ADA ramp & store-west stairs
+    const pStart = seg.start + 0.18;
+    const pEnd = seg.end - 0.18;
+    // Low architectural concrete street-side planter curb bordering the sidewalk/street edge
+    addSlabBox(terraceBakedGroup, pStart, pEnd, 16.86, 17.00, 0, 0.16, curbMat, 3.2, false);
+    // Side return curbs closing each planter bed cleanly beside each stairway
+    addSlabBox(terraceBakedGroup, pStart, pStart + 0.14, 16.04, 16.86, 0, 0.16, curbMat, 3.2, false);
+    addSlabBox(terraceBakedGroup, pEnd - 0.14, pEnd, 16.04, 16.86, 0, 0.16, curbMat, 3.2, false);
+    // Dark organic redwood mulch soil bed
+    addSlabBox(terraceBakedGroup, pStart + 0.14, pEnd - 0.14, 16.04, 16.86, 0.0, 0.13, soilMat, 4.0, false);
+  }
+
+  // Small blue ADA ramp-direction plaque on the concrete retaining wall right beside Google Store West stairs (Photo 1!)
+  const adaWallPlaqueMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: texFactory.createAdaWallPlaqueTexture(),
+      roughness: 0.36,
+      metalness: 0.2,
+    }),
+  );
+  const adaWallPlaque = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(0.24, 0.36)),
+    adaWallPlaqueMat,
+  );
+  adaWallPlaque.position.set(-39.95, 0.86, 16.055);
+  group.add(adaWallPlaque);
+
+  bakeGroupByMaterial(terraceBakedGroup, trackGeo);
+  group.add(terraceBakedGroup);
+
+  // ============================================================================
+  // 3. ALL 4 WIDE CONCRETE STAIRWAYS + WEST ACCESSIBLE ADA RAMP (STAIR_RAMPS)
+  //    - 6 crisp concrete steps + 3 brushed-aluminum anti-slip nosings per tread (Photo 2!)
+  //    - Gleaming stainless-steel double-bar tubular handrails (sides + center rail!)
+  // ============================================================================
+  const stairsBakedGroup = new THREE.Group();
+  stairsBakedGroup.name = 'terrace-stairs-and-ramp-baked';
+
+  /**
+   * Builds one gleaming stainless-steel double-bar tubular handrail assembly along Z
+   * (top rail + lower parallel bar + 90-degree curved return bends + stanchions + floor flanges)
+   * matching Photos 1 & 2!
+   */
+  const addDoubleBarHandrail = (
+    railX: number,
+    zTop: number,
+    yTop: number,
+    zBot: number,
+    yBot: number,
+    postCount = 3,
+    addExtensions = true,
+  ) => {
+    const railR = 0.020;
+    const midRailR = 0.016;
+    const postR = 0.018;
+    const upperH = 0.94;
+    const lowerH = 0.68;
+
+    const topLandingExt = addExtensions ? 0.16 : 0.0;
+    const botLandingExt = addExtensions ? 0.24 : 0.0;
+
+    const pTopSlope = new THREE.Vector3(railX, yTop + upperH, zTop);
+    const pBotSlope = new THREE.Vector3(railX, yBot + upperH, zBot);
+    const pTopExt = new THREE.Vector3(railX, yTop + upperH, zTop - topLandingExt);
+    const pBotExt = new THREE.Vector3(railX, yBot + upperH, zBot + botLandingExt);
+
+    // Main sloped upper rail
+    addCylinderBetween(stairsBakedGroup, pTopSlope, pBotSlope, railR, stainlessSteelMat, trackGeo);
+    if (addExtensions) {
+      addCylinderBetween(stairsBakedGroup, pTopExt, pTopSlope, railR, stainlessSteelMat, trackGeo);
+      addCylinderBetween(stairsBakedGroup, pBotSlope, pBotExt, railR, stainlessSteelMat, trackGeo);
+    }
+
+    // Smooth spherical elbow joint caps so every rail bend looks seamlessly welded
+    const elbowGeo = trackGeo(new THREE.SphereGeometry(railR * 1.06, 10, 8));
+    for (const pt of addExtensions ? [pTopExt, pTopSlope, pBotSlope, pBotExt] : [pTopSlope, pBotSlope]) {
+      const cap = new THREE.Mesh(elbowGeo, stainlessSteelMat);
+      cap.position.copy(pt);
+      stairsBakedGroup.add(cap);
+    }
+
+    // Parallel lower mid-bar running cleanly between end stanchions (Photo 2!)
+    const pMidTop = new THREE.Vector3(railX, yTop + lowerH, zTop - topLandingExt * 0.9);
+    const pMidBot = new THREE.Vector3(railX, yBot + lowerH, zBot + botLandingExt * 0.9);
+    const pMidTopSlope = new THREE.Vector3(railX, yTop + lowerH, zTop);
+    const pMidBotSlope = new THREE.Vector3(railX, yBot + lowerH, zBot);
+    addCylinderBetween(stairsBakedGroup, pMidTopSlope, pMidBotSlope, midRailR, stainlessSteelMat, trackGeo);
+    if (addExtensions) {
+      addCylinderBetween(stairsBakedGroup, pMidTop, pMidTopSlope, midRailR, stainlessSteelMat, trackGeo);
+      addCylinderBetween(stairsBakedGroup, pMidBotSlope, pMidBot, midRailR, stainlessSteelMat, trackGeo);
+    }
+
+    // Vertical stanchion posts + bolted circular floor flange plates
+    const flangeGeo = trackGeo(new THREE.CylinderGeometry(0.056, 0.062, 0.016, 14));
+    for (let i = 0; i < postCount; i++) {
+      const t = postCount === 1 ? 0.5 : i / (postCount - 1);
+      let pz: number;
+      let pyBase: number;
+      if (i === 0 && addExtensions) {
+        pz = zTop - topLandingExt * 0.92;
+        pyBase = yTop;
+      } else if (i === postCount - 1 && addExtensions) {
+        pz = zBot + botLandingExt * 0.92;
+        pyBase = yBot;
+      } else {
+        pz = zTop + (zBot - zTop) * t;
+        pyBase = yTop + (yBot - yTop) * t;
+      }
+
+      addCylinderBetween(
+        stairsBakedGroup,
+        new THREE.Vector3(railX, pyBase, pz),
+        new THREE.Vector3(railX, pyBase + upperH, pz),
+        postR,
+        stainlessSteelMat,
+        trackGeo,
+      );
+
+      const flange = new THREE.Mesh(flangeGeo, stainlessSteelMat);
+      flange.position.set(railX, pyBase + 0.008, pz);
+      flange.receiveShadow = true;
+      stairsBakedGroup.add(flange);
+    }
+  };
+
+  const buildStairway = (sr: StairRampSpec) => {
+    const stairW = sr.maxX - sr.minX;
+    const cx = (sr.minX + sr.maxX) * 0.5;
+    const steps = Math.max(1, sr.steps);
+    const runZ = sr.bottomZ - sr.topZ;
+    const treadD = runZ / steps;
+    const riserH = (sr.highY - sr.lowY) / steps;
+
+    // 6 solid architectural concrete steps (step i=0 top tread at 0.96 -> step i=5 bottom tread at 0.16)
+    // Every front riser nosing lies cleanly along getGroundHeight(x, z)'s exact linear slope!
+    for (let i = 0; i < steps; i++) {
+      const z0 = sr.topZ + i * treadD;
+      const z1 = z0 + treadD;
+      const topY = sr.highY - i * riserH;
+
+      addSlabBox(
+        stairsBakedGroup,
+        sr.minX,
+        sr.maxX,
+        z0,
+        z1,
+        0.0,
+        topY,
+        copingConcreteMat,
+        4.0,
+      );
+
+      // 3 parallel brushed-aluminum anti-slip grooved nosing strips near front edge of EVERY tread (Photo 2!)
+      for (let g = 0; g < 3; g++) {
+        const stripZ = z1 - 0.042 - g * 0.036;
+        const strip = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(stairW - 0.12, 0.005, 0.018)),
+          antiSlipMetalMat,
+        );
+        strip.position.set(cx, topY + 0.0025, stripZ);
+        strip.receiveShadow = true;
+        stairsBakedGroup.add(strip);
+      }
+    }
+
+    // Crisp concrete bottom landing apron meeting the Visitor Drive zebra crosswalk flush at y = 0
+    const bottomApron = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(stairW + 0.36, 0.55)),
+      terracePaverMat,
+    );
+    bottomApron.rotation.x = -Math.PI / 2;
+    bottomApron.position.set(cx, 0.004, sr.bottomZ + 0.12);
+    bottomApron.receiveShadow = true;
+    stairsBakedGroup.add(bottomApron);
+
+    // Gleaming stainless-steel double-bar handrails (left + right + center divider on wide stairs!)
+    if (sr.handrails) {
+      const railXs: number[] = [sr.minX + 0.14, sr.maxX - 0.14];
+      if (stairW >= 5.5) {
+        railXs.push(cx);
+      }
+      for (const rx of railXs) {
+        addDoubleBarHandrail(rx, sr.topZ + 0.16, sr.highY, sr.bottomZ - 0.12, sr.lowY, 3, true);
+      }
+    }
+  };
+
+  const buildAdaRamp = (sr: StairRampSpec) => {
+    const rampW = sr.maxX - sr.minX;
+    const cx = (sr.minX + sr.maxX) * 0.5;
+
+    // Smooth continuous right-trapezoid concrete ramp matching getGroundHeight(x, z) to the millimeter
+    const rampShape = new THREE.Shape();
+    rampShape.moveTo(sr.topZ, 0);
+    rampShape.lineTo(sr.bottomZ, 0);
+    rampShape.lineTo(sr.bottomZ, 0.012);
+    rampShape.lineTo(sr.topZ, sr.highY);
+    rampShape.closePath();
+
+    const rampGeo = trackGeo(
+      new THREE.ExtrudeGeometry(rampShape, { depth: rampW, bevelEnabled: false }),
+    );
+    // RotateY(-PI/2) maps shapeX -> +Z, shapeY -> +Y, depth -> -X
+    rampGeo.rotateY(-Math.PI / 2);
+    const rampMesh = new THREE.Mesh(rampGeo, copingConcreteMat);
+    rampMesh.position.set(sr.maxX, 0, 0);
+    rampMesh.castShadow = true;
+    rampMesh.receiveShadow = true;
+    stairsBakedGroup.add(rampMesh);
+
+    // Yellow ADA tactile truncated-dome warning pad at the bottom landing meeting Visitor Drive
+    const rampTactile = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(rampW - 0.36, 0.012, 0.52)),
+      tactileMat,
+    );
+    rampTactile.position.set(cx, 0.012, sr.bottomZ - 0.26);
+    rampTactile.receiveShadow = true;
+    stairsBakedGroup.add(rampTactile);
+
+    // Continuous gleaming stainless-steel double-bar handrails on both sides of the West ADA ramp
+    if (sr.handrails) {
+      addDoubleBarHandrail(sr.minX + 0.18, sr.topZ + 0.2, sr.highY, sr.bottomZ - 0.2, sr.lowY, 5, false);
+      addDoubleBarHandrail(sr.maxX - 0.18, sr.topZ + 0.2, sr.highY, sr.bottomZ - 0.2, sr.lowY, 5, false);
+    }
+  };
+
+  for (const sr of STAIR_RAMPS) {
+    if (sr.kind === 'stairs') {
+      buildStairway(sr);
+    } else {
+      buildAdaRamp(sr);
+    }
+  }
+
+  bakeGroupByMaterial(stairsBakedGroup, trackGeo);
+  group.add(stairsBakedGroup);
+
+  // ============================================================================
+  // 4. REAL STREET — VISITOR DRIVE / JOAQUIN RD (STREET_BOUNDS: X:[-62,56], Z:[17,24], y=0)
+  //    Asphalt drop-off drive, concrete curbs, 4 crisp zebra crosswalks,
+  //    stainless protective bollards & iconic blue PASSENGER LOADING ZONE ONLY sign!
+  // ============================================================================
+  const streetBakedGroup = new THREE.Group();
+  streetBakedGroup.name = 'visitor-drive-street-baked';
+
+  const streetW = STREET_BOUNDS.maxX - STREET_BOUNDS.minX; // 118m
+  const streetD = STREET_BOUNDS.maxZ - STREET_BOUNDS.minZ; // 7.0m
+  const streetCX = (STREET_BOUNDS.minX + STREET_BOUNDS.maxX) * 0.5; // -3.0
+  const streetCZ = (STREET_BOUNDS.minZ + STREET_BOUNDS.maxZ) * 0.5; // 20.5
+
+  const streetAsphaltMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: streetAsphaltTex.map,
+      roughnessMap: streetAsphaltTex.roughnessMap,
+      bumpMap: streetAsphaltTex.bumpMap,
+      bumpScale: 0.025,
+      color: '#d4d8de',
+      roughness: 0.88,
+      metalness: 0.04,
+    }),
+  );
+
+  // Continuous asphalt street roadbed
+  const streetRoad = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(streetW, streetD)),
+    streetAsphaltMat,
+  );
+  streetRoad.rotation.x = -Math.PI / 2;
+  streetRoad.position.set(streetCX, 0.002, streetCZ);
+  streetRoad.receiveShadow = true;
+  group.add(streetRoad);
+
+  // Concrete storm gutter aprons framing north & south edges of Visitor Drive
+  for (const gz of [STREET_BOUNDS.minZ + 0.19, STREET_BOUNDS.maxZ - 0.19]) {
+    const gutter = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(streetW, 0.36)), curbMat);
+    gutter.rotation.x = -Math.PI / 2;
+    gutter.position.set(streetCX, 0.004, gz);
+    gutter.receiveShadow = true;
+    streetBakedGroup.add(gutter);
+  }
+
+  // California white passenger-loading curb stripe in front of Google Store drop-off zone (Photo 1!)
+  const loadingStripe = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(14.6, 0.14)),
+    stripeMat,
+  );
+  loadingStripe.rotation.x = -Math.PI / 2;
+  loadingStripe.position.set(-33.0, 0.006, STREET_BOUNDS.minZ + 0.08);
+  streetBakedGroup.add(loadingStripe);
+
+  // Concrete south street curb (Z = 24.08) cleanly split around all 4 STREET_CROSSWALKS!
+  const crosswalkCutouts: DoorwayOpening[] = STREET_CROSSWALKS.map((cw) => ({
+    id: `curb-cut-${cw.id}`,
+    label: cw.label,
+    minSpan: cw.minX - 0.2,
+    maxSpan: cw.maxX + 0.2,
+    height: 0.2,
+  }));
+  const southStreetCurbSegs = splitWallSegments(-58.2, 54.0, crosswalkCutouts);
+  for (const seg of southStreetCurbSegs) {
+    const len = seg.end - seg.start;
+    if (len < 0.2) continue;
+    const curb = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(len, 0.13, 0.22)), curbMat);
+    curb.position.set((seg.start + seg.end) * 0.5, 0.065, STREET_BOUNDS.maxZ + 0.11);
+    curb.receiveShadow = true;
+    streetBakedGroup.add(curb);
+  }
+
+  // Subtle dashed centerline along Visitor Drive (Z = 20.5, cleanly skipping all 4 zebra crosswalks!)
+  for (let x = -56.5; x <= 53.0; x += 6.0) {
+    const inCrosswalk = STREET_CROSSWALKS.some(
+      (cw) => x + 1.4 >= cw.minX - 1.1 && x - 1.4 <= cw.maxX + 1.1,
+    );
+    if (inCrosswalk) continue;
+    const dash = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(2.5, 0.14)), yellowStripeMat);
+    dash.rotation.x = -Math.PI / 2;
+    dash.position.set(x, 0.006, streetCZ);
+    streetBakedGroup.add(dash);
+  }
+
+  // 4 Crisp Painted White Continental Zebra Pedestrian Crosswalks (1:1 aligned to STREET_CROSSWALKS!)
+  for (const cw of STREET_CROSSWALKS) {
+    const cwW = cw.maxX - cw.minX;
+    const stripeCount = Math.max(4, Math.floor((cwW - 0.4) / 0.96));
+    const stepX = (cwW - 0.6) / Math.max(1, stripeCount - 1);
+    for (let s = 0; s < stripeCount; s++) {
+      const sx = cw.minX + 0.3 + s * stepX;
+      const bar = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.48, 5.4)), stripeMat);
+      bar.rotation.x = -Math.PI / 2;
+      bar.position.set(sx, 0.007, streetCZ);
+      bar.receiveShadow = true;
+      streetBakedGroup.add(bar);
+    }
+
+    // Subtle white driver stop-bar lines flanking each crosswalk
+    for (const [stopX, stopZ] of [
+      [cw.minX - 1.05, streetCZ + 1.65],
+      [cw.maxX + 1.05, streetCZ - 1.65],
+    ] as const) {
+      const stopBar = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.28, 2.7)), stripeMat);
+      stopBar.rotation.x = -Math.PI / 2;
+      stopBar.position.set(stopX, 0.007, stopZ);
+      streetBakedGroup.add(stopBar);
+    }
+
+    // Accessible yellow truncated-dome tactile ramp apron on the South Art Plaza threshold
+    const southPad = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(cwW - 0.4, 0.44)),
+      tactileMat,
+    );
+    southPad.rotation.x = -Math.PI / 2;
+    southPad.position.set((cw.minX + cw.maxX) * 0.5, 0.008, STREET_BOUNDS.maxZ + 0.24);
+    southPad.receiveShadow = true;
+    streetBakedGroup.add(southPad);
+  }
+
+  bakeGroupByMaterial(streetBakedGroup, trackGeo);
+  group.add(streetBakedGroup);
+
+  // 4B. Brushed Stainless-Steel Protective Street Bollards flanking curb drops (Photo 1!)
+  const steelBollardCoords: Array<[number, number]> = [
+    // Hero Photo 1 pair flanking Google Store West stairs & retaining wall planter
+    [-46.85, 16.92],
+    [-40.15, 16.92],
+    [-37.85, 16.92],
+    // Flanking Central Promenade stairs
+    [-25.85, 16.92],
+    [-18.15, 16.92],
+    // Flanking Café Deck stairs
+    [-0.35, 16.92],
+    [7.85, 16.92],
+    // Flanking The Huddle stairs
+    [25.65, 16.92],
+    [33.35, 16.92],
+    // Flanking West ADA Ramp bottom apron
+    [-52.25, 16.92],
+    [-47.75, 16.92],
+  ];
+
+  const ssBollardBodyGeo = trackGeo(new THREE.CylinderGeometry(0.105, 0.11, 0.94, 16));
+  const ssBollardCapGeo = trackGeo(new THREE.CylinderGeometry(0.095, 0.105, 0.035, 16));
+  const ssBollardCollarGeo = trackGeo(new THREE.CylinderGeometry(0.125, 0.132, 0.04, 16));
+
+  const ssBodyInst = new THREE.InstancedMesh(
+    ssBollardBodyGeo,
+    stainlessSteelMat,
+    steelBollardCoords.length,
+  );
+  const ssCapInst = new THREE.InstancedMesh(
+    ssBollardCapGeo,
+    stainlessSteelMat,
+    steelBollardCoords.length,
+  );
+  const ssCollarInst = new THREE.InstancedMesh(
+    ssBollardCollarGeo,
+    benchFrameMat,
+    steelBollardCoords.length,
+  );
+  ssBodyInst.castShadow = true;
+  ssBodyInst.receiveShadow = true;
+
+  const dummy = new THREE.Object3D();
+  steelBollardCoords.forEach(([bx, bz], i) => {
+    dummy.position.set(bx, 0.47, bz);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    ssBodyInst.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(bx, 0.957, bz);
+    dummy.updateMatrix();
+    ssCapInst.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(bx, 0.02, bz);
+    dummy.updateMatrix();
+    ssCollarInst.setMatrixAt(i, dummy.matrix);
+
+    colliders.push({
+      type: 'cylinder',
+      id: `curb-steel-bollard-${i}`,
+      x: bx,
+      z: bz,
+      radius: 0.14,
+      minY: 0,
+      maxY: 1.0,
+      tag: 'curb-bollard',
+    });
+  });
+  ssBodyInst.instanceMatrix.needsUpdate = true;
+  ssCapInst.instanceMatrix.needsUpdate = true;
+  ssCollarInst.instanceMatrix.needsUpdate = true;
+  group.add(ssBodyInst, ssCapInst, ssCollarInst);
+
+  // 4C. Iconic Blue "PASSENGER LOADING ZONE ONLY" ADA Street Sign (Photo 1!)
+  const loadingSignPos: Vec3Tuple = [-31.2, 0, 16.92];
+  const loadingSignGroup = new THREE.Group();
+  loadingSignGroup.name = 'passenger-loading-zone-sign';
+  loadingSignGroup.position.set(loadingSignPos[0], loadingSignPos[1], loadingSignPos[2]);
+
+  const galvanizedMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#a3acb5',
+      metalness: 0.78,
+      roughness: 0.34,
+    }),
+  );
+  const signPost = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.055, 2.58, 0.055)),
+    galvanizedMat,
+  );
+  signPost.position.y = 1.29;
+  signPost.castShadow = true;
+  loadingSignGroup.add(signPost);
+
+  const signPlateBacking = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.50, 0.74, 0.016)),
+    galvanizedMat,
+  );
+  signPlateBacking.position.set(0, 2.22, 0.036);
+  signPlateBacking.castShadow = true;
+  loadingSignGroup.add(signPlateBacking);
+
+  const loadingSignFaceMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: texFactory.createPassengerLoadingSignTexture(),
+      roughness: 0.34,
+      metalness: 0.18,
+    }),
+  );
+  const signFace = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(0.48, 0.72)),
+    loadingSignFaceMat,
+  );
+  signFace.position.set(0, 2.22, 0.046);
+  loadingSignGroup.add(signFace);
+
+  group.add(loadingSignGroup);
+
+  colliders.push({
+    type: 'cylinder',
+    id: 'passenger-loading-sign-col',
+    x: loadingSignPos[0],
+    z: loadingSignPos[2],
+    radius: 0.14,
+    minY: 0,
+    maxY: 2.6,
+    tag: 'street-sign',
+  });
+
+  interactables.push({
+    id: 'sign-passenger-loading-zone',
+    kind: 'info-kiosk',
+    label: 'Passenger Loading Zone',
+    subtitle: 'Visitor Drive Drop-Off · Accessible Ramp West',
+    promptText: 'Inspect Passenger Loading Zone Sign',
+    zone: 'entrance',
+    position: [loadingSignPos[0], 1.85, loadingSignPos[2]],
+    mesh: loadingSignGroup,
+    radius: 9.0,
+    onInteract: () => {
+      useWorldStore
+        .getState()
+        .showToast(
+          'Passenger Loading Zone Only',
+          'Accessible Visitor Drive curb drop-off right outside Google Store. Wide stairs lead up to the 3 Pinwheels; step-free ADA ramp is just west!',
+        );
+    },
+  });
+
+  // ============================================================================
+  // 5. SOUTH OUTDOOR ART PLAZA PAVERS (ROOMS.plaza: X:[-48,48], Z:[24.5,56.5], y=0)
+  //    + Lower West Arrival Forecourt & East Garden Apron (strictly outside terrace & street!)
+  // ============================================================================
+  const southPlazaShape = createRoundedRectShape(98.0, 32.2, 4.5);
+  const southPlazaGeo = trackGeo(new THREE.ShapeGeometry(southPlazaShape, 16));
+  const spAttr = southPlazaGeo.attributes.position;
+  const spUv = southPlazaGeo.attributes.uv;
+  for (let i = 0; i < spAttr.count; i++) {
+    spUv.setXY(i, spAttr.getX(i) / 48, spAttr.getY(i) / 48);
+  }
+  southPlazaGeo.rotateX(-Math.PI / 2);
+  const mainPlaza = new THREE.Mesh(southPlazaGeo, plazaMat);
+  mainPlaza.position.set(0.0, 0.0, 40.6); // spans X:[-49,49], Z:[24.5, 56.7] cleanly south of Visitor Drive!
+  mainPlaza.receiveShadow = true;
+  group.add(mainPlaza);
+
+  // Lower West Arrival Forecourt (X:[-58.5,-52.2], Z:[-20, 16.8], y=0) — connects Shoreline Bikeway, ADA Bay, GBike Dock & ADA Ramp!
+  const westCourtGeo = trackGeo(new THREE.PlaneGeometry(6.6, 36.8));
+  const wUv = westCourtGeo.attributes.uv;
+  for (let i = 0; i < wUv.count; i++) {
+    wUv.setXY(i, wUv.getX(i) * (6.6 / 48), wUv.getY(i) * (36.8 / 48));
+  }
+  westCourtGeo.rotateX(-Math.PI / 2);
+  const westCourt = new THREE.Mesh(westCourtGeo, plazaMat);
+  westCourt.position.set(-55.4, 0.0, -1.6);
+  westCourt.receiveShadow = true;
+  group.add(westCourt);
+
+  // Lower East Garden Apron (X:[46.2, 51.6], Z:[-20, 16.8], y=0) — cleanly east of elevated East Terrace wall
+  const eastCourtGeo = trackGeo(new THREE.PlaneGeometry(5.6, 36.8));
+  const eUv = eastCourtGeo.attributes.uv;
+  for (let i = 0; i < eUv.count; i++) {
+    eUv.setXY(i, eUv.getX(i) * (5.6 / 48), eUv.getY(i) * (36.8 / 48));
+  }
+  eastCourtGeo.rotateX(-Math.PI / 2);
+  const eastCourt = new THREE.Mesh(eastCourtGeo, plazaMat);
+  eastCourt.position.set(48.9, 0.0, -1.6);
+  eastCourt.receiveShadow = true;
+  group.add(eastCourt);
+
+  // Concentric architectural stone medallion framing *The Orb* ([2, 0, 36])
   const orbPadOuter = new THREE.Mesh(
     trackGeo(new THREE.RingGeometry(6.7, 7.15, 64)),
     slateTrimMat,
@@ -395,7 +1401,7 @@ export function buildHardscape(
   orbPadInner.receiveShadow = true;
   group.add(orbPadInner);
 
-  // Medallion rings under Halo, Curious, Rockspinner, and Quantum Meditation II
+  // Medallion rings under Halo, Curious, Rockspinner, and Quantum Meditation II (updated v3 SITE_ANCHORS!)
   const artMedallions: Array<{ pos: Vec3Tuple; r: number }> = [
     { pos: SITE_ANCHORS.artHalo.position, r: 4.5 },
     { pos: SITE_ANCHORS.artCurious.position, r: 3.4 },
@@ -413,9 +1419,9 @@ export function buildHardscape(
     group.add(ring);
   }
 
-  // Optical vanishing-axis brushed steel ground inlaid line leading straight to Quantum Meditation II
+  // Optical vanishing-axis brushed steel inlaid line leading straight to Quantum Meditation II ([16, 0, 48])
   const axisLine = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(0.14, 9.5)),
+    trackGeo(new THREE.PlaneGeometry(0.14, 9.6)),
     trackMat(
       new THREE.MeshStandardMaterial({
         color: '#9aa4b0',
@@ -425,61 +1431,16 @@ export function buildHardscape(
     ),
   );
   axisLine.rotation.x = -Math.PI / 2;
-  axisLine.position.set(16, 0.006, 39.2);
+  axisLine.position.set(
+    SITE_ANCHORS.artQuantum.position[0],
+    0.006,
+    SITE_ANCHORS.artQuantum.position[2] - 6.0,
+  );
   axisLine.receiveShadow = true;
   group.add(axisLine);
 
   // ============================================================================
-  // 3. SLIGHTLY RAISED WARM TEAK CAFÉ PATIO DECK (X:[-6,22], Z:[4,16], y=0.02)
-  // ============================================================================
-  const patioSpec = ROOMS['cafe-patio'];
-  const patioW = patioSpec.maxX - patioSpec.minX; // 28
-  const patioD = patioSpec.maxZ - patioSpec.minZ; // 12
-  const patioCX = (patioSpec.minX + patioSpec.maxX) * 0.5; // 8
-  const patioCZ = (patioSpec.minZ + patioSpec.maxZ) * 0.5; // 10
-
-  const deckTex = ctx.textures.getWoodDecking();
-  const patioMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      map: deckTex.map,
-      roughnessMap: deckTex.roughnessMap,
-      bumpMap: deckTex.bumpMap,
-      bumpScale: 0.02,
-      color: '#d4a87d',
-      roughness: 0.76,
-      metalness: 0.04,
-    }),
-  );
-
-  // Deck slab top sits precisely at INTERIOR_FLOOR_Y (0.02) matching getGroundElevation()
-  const deckGeo = trackGeo(new THREE.BoxGeometry(patioW, 0.024, patioD));
-  const patioDeck = new THREE.Mesh(deckGeo, patioMat);
-  patioDeck.position.set(patioCX, INTERIOR_FLOOR_Y - 0.012, patioCZ);
-  patioDeck.receiveShadow = true;
-  group.add(patioDeck);
-
-  // Crisp anodized bronze flush edge trim framing the teak deck
-  const trimMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#4a433d',
-      metalness: 0.65,
-      roughness: 0.38,
-    }),
-  );
-  const southTrim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(patioW + 0.16, 0.026, 0.12)), trimMat);
-  southTrim.position.set(patioCX, INTERIOR_FLOOR_Y - 0.011, patioSpec.maxZ + 0.04);
-  southTrim.receiveShadow = true;
-  group.add(southTrim);
-
-  for (const edgeX of [patioSpec.minX - 0.04, patioSpec.maxX + 0.04]) {
-    const sideTrim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.12, 0.026, patioD + 0.12)), trimMat);
-    sideTrim.position.set(edgeX, INTERIOR_FLOOR_Y - 0.011, patioCZ);
-    sideTrim.receiveShadow = true;
-    group.add(sideTrim);
-  }
-
-  // ============================================================================
-  // 4. SWEEPING CURVILINEAR PEDESTRIAN PATHWAYS (SHORELINE & CHARLESTON LINKS)
+  // 6. SWEEPING CURVILINEAR PEDESTRIAN PATHWAYS (CLEANLY CLEAR OF STREET & TERRACE)
   // ============================================================================
   const dgTex = texFactory.createDecomposedGraniteTexture();
   const dgPathMat = trackMat(
@@ -504,76 +1465,87 @@ export function buildHardscape(
     material: THREE.Material;
     y: number;
   }> = [
-    // Shoreline Blvd -> Southwest Arrival past Curious & Rockspinner into Plaza
+    // Shoreline Blvd -> Southwest Art Plaza past Curious & Rockspinner (strictly south of Visitor Drive!)
     {
       points: [
-        [-58.5, 22],
-        [-48, 22.5],
-        [-38, 26],
-        [-30, 31],
-        [-18, 34],
+        [-58.5, 29.0],
+        [-49.5, 29.5],
+        [-40.0, 32.0],
+        [-31.0, 36.0],
+        [-18.0, 37.5],
       ],
-      width: 4.0,
+      width: 3.8,
       material: concretePathMat,
       y: 0.005,
     },
-    // Shoreline Blvd -> West Arrival Forecourt & GBike Corral
+    // Shoreline Blvd -> West Arrival Forecourt, GBike Corral & West ADA Ramp bottom
     {
       points: [
-        [-58.5, 11],
-        [-52, 11.5],
-        [-44, 10],
-        [-34, 8],
+        [-58.5, 11.5],
+        [-55.5, 12.2],
+        [-53.2, 14.5],
+        [-50.2, 16.9],
       ],
-      width: 4.2,
+      width: 3.8,
       material: concretePathMat,
       y: 0.005,
     },
-    // Charleston Rd Central Gateway -> Plaza & The Orb
+    // Charleston Rd Central Gateway (Z=57.8) -> South Art Plaza & The Orb
     {
       points: [
-        [2, 55.5],
-        [2, 50.5],
-        [2, 43],
-        [2, 37.5],
+        [2, 57.8],
+        [2, 52.0],
+        [2, 46.5],
+        [2, 42.5],
       ],
-      width: 4.6,
+      width: 4.4,
       material: concretePathMat,
       y: 0.005,
     },
-    // Charleston Rd West Park Path -> Rockspinner & Curious
+    // Charleston Rd West Park Path -> Rockspinner
     {
       points: [
-        [-35, 55.5],
-        [-36, 49],
-        [-36, 42],
-      ],
-      width: 3.6,
-      material: dgPathMat,
-      y: 0.006,
-    },
-    // Charleston Rd Southeast Oak Garden Path -> Halo & East Loop
-    {
-      points: [
-        [36, 55.5],
-        [38.5, 50.5],
-        [45, 45],
-        [52, 36],
-        [52, 22],
-        [48, 10],
+        [-35, 57.8],
+        [-36, 51.5],
+        [-36, 46.2],
       ],
       width: 3.4,
       material: dgPathMat,
       y: 0.006,
     },
-    // Charleston Park South Stroll Loop (Z ~ 63.5)
+    // Charleston Rd Southeast Oak Garden Path -> Halo & South-East Loop (stops south of Visitor Drive!)
     {
       points: [
-        [-52, 64],
-        [-24, 64.5],
-        [4, 63.8],
-        [32, 64.5],
-        [56, 63.5],
+        [36, 57.8],
+        [40, 53.5],
+        [47, 48.0],
+        [52, 38.0],
+        [52, 27.5],
+        [48.5, 25.4],
+      ],
+      width: 3.4,
+      material: dgPathMat,
+      y: 0.006,
+    },
+    // North-East Oak Garden Stroll north of Visitor Drive along East Terrace
+    {
+      points: [
+        [49.2, 16.5],
+        [50.2, 8.0],
+        [49.5, -4.0],
+      ],
+      width: 3.0,
+      material: dgPathMat,
+      y: 0.006,
+    },
+    // Charleston Park South Stroll Loop (Z ≈ 65.5, cleanly south of Charleston Bikeway!)
+    {
+      points: [
+        [-52, 65.5],
+        [-24, 66.0],
+        [4, 65.4],
+        [32, 66.0],
+        [56, 65.2],
       ],
       width: 2.8,
       material: dgPathMat,
@@ -590,7 +1562,7 @@ export function buildHardscape(
   }
 
   // ============================================================================
-  // 5. SHORELINE BLVD (X≈-62) & CHARLESTON RD (Z≈58) ASPHALT BIKEWAYS + ADA BAY
+  // 7. SHORELINE BLVD (X≈-62) & CHARLESTON RD (Z≈60.5) BIKEWAYS + ADA BAY
   // ============================================================================
   const shorelineTex = texFactory.createBikewayTexture(1, 18);
   const shorelineMat = trackMat(
@@ -601,14 +1573,17 @@ export function buildHardscape(
     }),
   );
   const shorelineBikeway = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(6.8, 128)),
+    trackGeo(new THREE.PlaneGeometry(6.8, 130)),
     shorelineMat,
   );
   shorelineBikeway.rotation.x = -Math.PI / 2;
-  shorelineBikeway.position.set(-62, 0.003, 1);
+  shorelineBikeway.position.set(-62, 0.003, 2);
   shorelineBikeway.receiveShadow = true;
   group.add(shorelineBikeway);
 
+  // Charleston Rd Bikeway aligned to SITE_ANCHORS.charlestonBikePath (Z = 60.5, Z:[57.8, 63.2])
+  // Keeps ROOMS.plaza (maxZ=56.5), gbikeDockSouth (Z=56.5) & sign-south-charleston (Z=55.2) 100% clear!
+  const charlestonZ = 60.5;
   const charlestonTex = texFactory.createBikewayTexture(1, 20);
   const charlestonMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -618,78 +1593,76 @@ export function buildHardscape(
     }),
   );
   const charlestonBikeway = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(6.4, 150)),
+    trackGeo(new THREE.PlaneGeometry(5.4, 150)),
     charlestonMat,
   );
   charlestonBikeway.rotation.x = -Math.PI / 2;
   charlestonBikeway.rotation.z = Math.PI / 2;
-  charlestonBikeway.position.set(0, 0.004, 58.2);
+  charlestonBikeway.position.set(0, 0.004, charlestonZ);
   charlestonBikeway.receiveShadow = true;
   group.add(charlestonBikeway);
 
-  // Intersection green conflict box & crosswalk stripes at Shoreline × Charleston (-62, 58.2)
+  // Green bikeway conflict boxes at Shoreline × Visitor Drive (-62, 20.5) & Shoreline × Charleston (-62, 60.5)
   const greenBoxMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: '#2b9e5b',
       roughness: 0.82,
     }),
   );
-  const bikeBox = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(7.2, 6.8)), greenBoxMat);
-  bikeBox.rotation.x = -Math.PI / 2;
-  bikeBox.position.set(-62, 0.006, 58.2);
-  bikeBox.receiveShadow = true;
-  group.add(bikeBox);
+  for (const [bx, bz, bw, bd] of [
+    [-62, streetCZ, 7.0, 7.0],
+    [-62, charlestonZ, 7.0, 5.8],
+  ] as const) {
+    const bikeBox = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(bw, bd)), greenBoxMat);
+    bikeBox.rotation.x = -Math.PI / 2;
+    bikeBox.position.set(bx, 0.006, bz);
+    bikeBox.receiveShadow = true;
+    group.add(bikeBox);
+  }
 
-  const stripeMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#f4f6f8',
-      roughness: 0.72,
-    }),
-  );
-  // Crosswalks across Charleston Rd at Central Gateway (X=2) & Shoreline (X=-56)
+  // Crosswalks across Charleston Rd at Central Gateway (X=2) & Shoreline (X=-56.2)
   for (const cx of [-56.2, 2.0]) {
     for (let s = -2; s <= 2; s++) {
-      const bar = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.55, 4.6)), stripeMat);
+      const bar = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.55, 4.2)), stripeMat);
       bar.rotation.x = -Math.PI / 2;
-      bar.position.set(cx + s * 1.0, 0.008, 58.2);
+      bar.position.set(cx + s * 1.0, 0.008, charlestonZ);
       bar.receiveShadow = true;
       group.add(bar);
     }
   }
 
-  // Concrete road curbs (with clean gaps at every crosswalk, ADA bay & pathway!)
-  const curbMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#cfd0cc',
-      roughness: 0.84,
-    }),
-  );
+  // Concrete road curbs (with clean gaps at Visitor Drive Z:[16.8,24.2], ADA bay, crosswalks & pathways!)
+  const roadCurbsGroup = new THREE.Group();
   const addCurbSegment = (x: number, z: number, lenX: number, lenZ: number) => {
     const curb = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(lenX, 0.13, lenZ)), curbMat);
     curb.position.set(x, 0.065, z);
     curb.receiveShadow = true;
-    group.add(curb);
+    roadCurbsGroup.add(curb);
   };
 
-  // Shoreline Blvd curbs (east edge X = -58.5, leaving openings for ADA bay Z:[-10,2] & paths Z:[8,14], Z:[19,25])
+  // Shoreline Blvd east edge curb (X = -58.5, open at ADA bay Z:[-10,2], West path Z:[9,14], Visitor Drive Z:[16.8,24.2], SW path Z:[26.5,31.5])
   addCurbSegment(-58.5, -34, 0.24, 46);
-  addCurbSegment(-58.5, 5, 0.24, 5.5);
-  addCurbSegment(-58.5, 16.5, 0.24, 4.5);
-  addCurbSegment(-58.5, 39.5, 0.24, 28);
-  // Shoreline Blvd west outer curb
-  addCurbSegment(-65.5, -4, 0.24, 114);
-  // Charleston Rd north edge curb (Z = 54.9, gaps at X=-35, X=2, X=36)
-  addCurbSegment(-47.5, 54.9, 20, 0.24);
-  addCurbSegment(-16.5, 54.9, 31, 0.24);
-  addCurbSegment(19, 54.9, 28, 0.24);
-  addCurbSegment(55, 54.9, 32, 0.24);
-  // Charleston Rd south edge curb
-  addCurbSegment(5, 61.5, 126, 0.24);
+  addCurbSegment(-58.5, 5.5, 0.24, 6.5);
+  addCurbSegment(-58.5, 15.4, 0.24, 2.6);
+  addCurbSegment(-58.5, 25.3, 0.24, 2.2);
+  addCurbSegment(-58.5, 44.5, 0.24, 26.0);
+  // Shoreline Blvd west outer curb (open at Visitor Drive west connection Z:[16.8,24.2] & Charleston Z:[57.5,63.5])
+  addCurbSegment(-65.5, -22, 0.24, 77);
+  addCurbSegment(-65.5, 40.8, 0.24, 33.2);
+  // Charleston Rd north edge curb (Z = 57.7, gaps at X=-35, X=2, X=36)
+  addCurbSegment(-47.5, 57.7, 20, 0.24);
+  addCurbSegment(-16.5, 57.7, 31, 0.24);
+  addCurbSegment(19, 57.7, 28, 0.24);
+  addCurbSegment(55, 57.7, 32, 0.24);
+  // Charleston Rd south edge curb (Z = 63.3)
+  addCurbSegment(5, 63.3, 126, 0.24);
+  bakeGroupByMaterial(roadCurbsGroup, trackGeo);
+  group.add(roadCurbsGroup);
 
-  // ADA Passenger Drop-Off Bay right off Shoreline Blvd facing Google Store West Entrance
+  // ADA Passenger Drop-Off Bay right off Shoreline Blvd facing West Arrival Forecourt
   const adaTex = texFactory.createAdaBayTexture();
   const adaBay = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(4.8, 11.4)),
+    trackGeo(new THREE.PlaneGeometry(4.6, 11.4)),
     trackMat(
       new THREE.MeshStandardMaterial({
         map: adaTex,
@@ -698,27 +1671,18 @@ export function buildHardscape(
     ),
   );
   adaBay.rotation.x = -Math.PI / 2;
-  adaBay.position.set(-56.0, 0.006, -4.0);
+  adaBay.position.set(-56.1, 0.006, -4.0);
   adaBay.receiveShadow = true;
   group.add(adaBay);
 
-  // Tactile truncated-dome yellow warning strip along ADA curb edge
-  const tactileStrip = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(0.55, 10.6)),
-    trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#f2c12e',
-        roughness: 0.65,
-      }),
-    ),
-  );
+  const tactileStrip = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.50, 10.6)), tactileMat);
   tactileStrip.rotation.x = -Math.PI / 2;
-  tactileStrip.position.set(-53.25, 0.008, -4.0);
+  tactileStrip.position.set(-53.55, 0.008, -4.0);
   tactileStrip.receiveShadow = true;
   group.add(tactileStrip);
 
   // ============================================================================
-  // 6. SLEEK GBIKE DOCKING RACKS & PARKED COLORFUL GOOGLE BICYCLES
+  // 8. SLEEK GBIKE DOCKING RACKS & PARKED COLORFUL GOOGLE BICYCLES
   // ============================================================================
   const rackSteelMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -755,7 +1719,6 @@ export function buildHardscape(
     const spacing = 1.15;
     const totalLen = (rackCount - 1) * spacing + 1.4;
 
-    // Base steel mounting rail
     const rail = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(totalLen, 0.04, 0.14)),
       rackSteelMat,
@@ -764,7 +1727,6 @@ export function buildHardscape(
     rail.receiveShadow = true;
     corral.add(rail);
 
-    // Inverted-U sleek docking loops
     const legGeo = trackGeo(new THREE.CylinderGeometry(0.024, 0.024, 0.74, 10));
     const archGeo = trackGeo(new THREE.TorusGeometry(0.28, 0.024, 8, 16, Math.PI));
 
@@ -789,13 +1751,12 @@ export function buildHardscape(
       corral.add(loopGroup);
     }
 
-    // Authentic Google primary-color GBike palette combinations
     const gbikePalettes: Array<[string, string, string, string]> = [
-      ['#FBBC05', '#4285F4', '#EA4335', '#34A853'], // Iconic Yellow frame, Blue fenders, Red basket, Green rims
-      ['#4285F4', '#34A853', '#EA4335', '#FBBC05'], // Blue frame variant
-      ['#FBBC05', '#34A853', '#EA4335', '#4285F4'], // Yellow + Green
-      ['#34A853', '#FBBC05', '#EA4335', '#4285F4'], // Green frame variant
-      ['#EA4335', '#FBBC05', '#4285F4', '#34A853'], // Red frame variant
+      ['#FBBC05', '#4285F4', '#EA4335', '#34A853'],
+      ['#4285F4', '#34A853', '#EA4335', '#FBBC05'],
+      ['#FBBC05', '#34A853', '#EA4335', '#4285F4'],
+      ['#34A853', '#FBBC05', '#EA4335', '#4285F4'],
+      ['#EA4335', '#FBBC05', '#4285F4', '#34A853'],
     ];
 
     for (let i = 0; i < bikeCount; i++) {
@@ -807,20 +1768,20 @@ export function buildHardscape(
       corral.add(bike);
     }
 
-    // Bake entire bike corral (racks + all parked GBikes) into ~7 merged meshes!
     bakeGroupByMaterial(corral, trackGeo);
     group.add(corral);
 
-    // Collider sized around corral
-    const halfX = Math.abs(Math.cos(rotationY)) * (totalLen * 0.52) + Math.abs(Math.sin(rotationY)) * 0.95;
-    const halfZ = Math.abs(Math.sin(rotationY)) * (totalLen * 0.52) + Math.abs(Math.cos(rotationY)) * 0.95;
+    const halfX =
+      Math.abs(Math.cos(rotationY)) * (totalLen * 0.52) + Math.abs(Math.sin(rotationY)) * 0.95;
+    const halfZ =
+      Math.abs(Math.sin(rotationY)) * (totalLen * 0.52) + Math.abs(Math.cos(rotationY)) * 0.95;
     colliders.push({
       type: 'aabb',
       id: `${corralId}-col`,
       minX: origin[0] - halfX,
       maxX: origin[0] + halfX,
-      minY: 0,
-      maxY: 1.2,
+      minY: origin[1],
+      maxY: origin[1] + 1.2,
       minZ: origin[2] - halfZ,
       maxZ: origin[2] + halfZ,
       tag: 'gbike-rack',
@@ -833,7 +1794,7 @@ export function buildHardscape(
       subtitle: 'Iconic four-color Mountain View campus bicycles',
       promptText: `Ring GBike Bell · ${label}`,
       zone,
-      position: [origin[0], 0.85, origin[2]],
+      position: [origin[0], origin[1] + 0.85, origin[2]],
       mesh: corral,
       radius: 9,
       onInteract: () => {
@@ -865,45 +1826,326 @@ export function buildHardscape(
   );
 
   // ============================================================================
-  // 7. SCULPTED PLANTER BENCHES, AMPHITHEATER STEPS & OUTDOOR LOUNGE SEATING (11 SEATS!)
+  // 9. PHOTO-ACCURATE ELEVATED TERRACE CURVED WOODEN BENCHES & DARK-BRONZE PLANTERS
+  //    (Photos 2 & 3 — placed cleanly outside Google Store, Pop-Up, Café & Huddle!)
   // ============================================================================
-  const precastMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#ddd7cc',
-      roughness: 0.78,
-      metalness: 0.04,
-    }),
-  );
-  const benchTeakMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      map: deckTex.map,
-      roughnessMap: deckTex.roughnessMap,
-      color: '#c99363',
-      roughness: 0.66,
-      metalness: 0.05,
-    }),
-  );
-  const benchFrameMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#32353b',
-      metalness: 0.74,
-      roughness: 0.34,
-    }),
-  );
-  const soilMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#4c3a2a',
-      roughness: 0.96,
-    }),
-  );
-  const shrubMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#5a7844',
-      roughness: 0.86,
-    }),
-  );
+  const addCurvedTerraceBench = (cfg: {
+    id: string;
+    label: string;
+    zone: LocationId;
+    pos: Vec3Tuple;
+    rotY: number;
+    lookAt: Vec3Tuple;
+  }) => {
+    const benchGroup = new THREE.Group();
+    benchGroup.position.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
+    benchGroup.rotation.y = cfg.rotY;
 
-  /** Builds a sculpted organic timber-and-concrete planter bench and registers SeatSpot */
+    const arcRadius = 4.1;
+    const arcSpan = 0.72; // ~3.0m graceful curved arc
+    const slatCount = 22;
+    const seatY = 0.45;
+
+    // 22 radial warm cedar/teak wood slats along the curved arc (Photo 3!)
+    const slatGeo = trackGeo(new THREE.BoxGeometry(0.088, 0.044, 0.58));
+    for (let i = 0; i < slatCount; i++) {
+      const u = i / (slatCount - 1) - 0.5;
+      const ang = u * arcSpan;
+      const sx = Math.sin(ang) * arcRadius;
+      const sz = Math.cos(ang) * arcRadius - arcRadius;
+
+      const slat = new THREE.Mesh(slatGeo, curvedBenchCedarMat);
+      slat.position.set(sx, seatY - 0.022, sz);
+      slat.rotation.y = ang;
+      slat.castShadow = true;
+      slat.receiveShadow = true;
+      benchGroup.add(slat);
+    }
+
+    // Recessed dark-steel curved structural under-frame connecting slats to blade legs
+    const spineSegs = 10;
+    for (let i = 0; i < spineSegs; i++) {
+      const a0 = (i / spineSegs - 0.5) * (arcSpan * 0.92);
+      const a1 = ((i + 1) / spineSegs - 0.5) * (arcSpan * 0.92);
+      const am = (a0 + a1) * 0.5;
+      const chord = 2 * arcRadius * Math.sin((a1 - a0) * 0.5) + 0.02;
+      const bar = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(chord, 0.055, 0.32)),
+        benchFrameMat,
+      );
+      bar.position.set(Math.sin(am) * arcRadius, seatY - 0.072, Math.cos(am) * arcRadius - arcRadius);
+      bar.rotation.y = am;
+      benchGroup.add(bar);
+    }
+
+    // 2 sculpted angled brushed-stainless-steel pedestal blade legs bolted to concrete (Photo 3!)
+    for (const endFrac of [-0.34, 0.34]) {
+      const ang = endFrac * arcSpan;
+      const lx = Math.sin(ang) * arcRadius;
+      const lz = Math.cos(ang) * arcRadius - arcRadius;
+
+      const legHolder = new THREE.Group();
+      legHolder.position.set(lx, 0, lz);
+      legHolder.rotation.y = ang;
+
+      const blade = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.055, 0.42, 0.44)),
+        stainlessSteelMat,
+      );
+      blade.position.set(0, 0.21, 0);
+      blade.rotation.z = endFrac > 0 ? 0.14 : -0.14;
+      blade.castShadow = true;
+      legHolder.add(blade);
+
+      const footPlate = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.16, 0.022, 0.48)),
+        stainlessSteelMat,
+      );
+      footPlate.position.set(endFrac > 0 ? 0.03 : -0.03, 0.011, 0);
+      legHolder.add(footPlate);
+
+      benchGroup.add(legHolder);
+    }
+
+    bakeGroupByMaterial(benchGroup, trackGeo);
+    group.add(benchGroup);
+
+    const forwardX = Math.sin(cfg.rotY);
+    const forwardZ = Math.cos(cfg.rotY);
+    const seatPos: Vec3Tuple = [
+      cfg.pos[0] + forwardX * 0.05,
+      cfg.pos[1],
+      cfg.pos[2] + forwardZ * 0.05,
+    ];
+    const standPos: Vec3Tuple = [
+      cfg.pos[0] + forwardX * 1.15,
+      cfg.pos[1],
+      cfg.pos[2] + forwardZ * 1.15,
+    ];
+
+    const halfX = Math.abs(Math.cos(cfg.rotY)) * 1.52 + Math.abs(Math.sin(cfg.rotY)) * 0.48;
+    const halfZ = Math.abs(Math.sin(cfg.rotY)) * 1.52 + Math.abs(Math.cos(cfg.rotY)) * 0.48;
+    colliders.push({
+      type: 'aabb',
+      id: `${cfg.id}-col`,
+      minX: cfg.pos[0] - halfX,
+      maxX: cfg.pos[0] + halfX,
+      minY: cfg.pos[1],
+      maxY: cfg.pos[1] + 0.56,
+      minZ: cfg.pos[2] - halfZ,
+      maxZ: cfg.pos[2] + halfZ,
+      tag: 'bench',
+    });
+
+    seats.push({
+      id: cfg.id,
+      label: cfg.label,
+      zone: cfg.zone,
+      position: seatPos,
+      lookAt: cfg.lookAt,
+      standPosition: standPos,
+      seatHeight: 0.45,
+    });
+
+    interactables.push({
+      id: `interact-${cfg.id}`,
+      kind: 'seat',
+      label: cfg.label,
+      promptText: `Sit at ${cfg.label}`,
+      zone: cfg.zone,
+      position: [seatPos[0], cfg.pos[1] + 0.45, seatPos[2]],
+      mesh: benchGroup,
+      radius: 8.5,
+      seatId: cfg.id,
+    });
+  };
+
+  // 4 Photo-Accurate Curved Warm-Slatted Wooden Benches along the Elevated Concrete Promenade (y = TERRACE_Y = 0.96)
+  addCurvedTerraceBench({
+    id: 'seat-arrival-court',
+    label: 'Google Store Pinwheel Promenade Bench',
+    zone: 'entrance',
+    pos: [-26.8, TERRACE_Y, 8.8],
+    rotY: -0.15,
+    lookAt: [-34, 4.2, 14.2],
+  });
+  addCurvedTerraceBench({
+    id: 'seat-terrace-cafe-west',
+    label: 'Pop-Up & Café West Curved Bench',
+    zone: 'entrance',
+    pos: [-8.4, TERRACE_Y, 8.6],
+    rotY: 0.18,
+    lookAt: [2, 3.8, 36],
+  });
+  addCurvedTerraceBench({
+    id: 'seat-terrace-cafe-east',
+    label: 'Café East Promenade Curved Bench',
+    zone: 'huddle',
+    pos: [24.8, TERRACE_Y, 7.2],
+    rotY: -0.22,
+    lookAt: [34, 2.2, 29.5],
+  });
+  addCurvedTerraceBench({
+    id: 'seat-terrace-huddle-east',
+    label: 'The Huddle Overlook Curved Bench',
+    zone: 'huddle',
+    pos: [38.5, TERRACE_Y, 9.4],
+    rotY: -0.35,
+    lookAt: [38, 3.0, 47],
+  });
+
+  // Tall Matte Dark-Bronze Cylindrical Planters on the Elevated Terrace (Photos 2 & 3!)
+  const bronzePlantersGroup = new THREE.Group();
+  bronzePlantersGroup.name = 'terrace-dark-bronze-planters';
+
+  const bronzePlanterCoords: Array<{ x: number; z: number; h: number; r: number }> = [
+    // Outside Google Store & West promenade
+    { x: -44.5, z: 6.0, h: 0.94, r: 0.42 },
+    { x: -39.8, z: 10.6, h: 0.98, r: 0.44 },
+    { x: -29.2, z: 7.4, h: 0.92, r: 0.40 },
+    // Flanking Central Promenade stairs
+    { x: -26.5, z: 13.4, h: 0.96, r: 0.42 },
+    { x: -17.4, z: 13.4, h: 0.96, r: 0.42 },
+    // Outside Pop-Up / Café West transition (Photo 3!)
+    { x: -6.7, z: 6.4, h: 0.95, r: 0.41 },
+    // Outside Café East & The Huddle promenade (Photos 2 & 3!)
+    { x: 22.8, z: 5.6, h: 0.95, r: 0.41 },
+    { x: 24.4, z: 13.4, h: 0.98, r: 0.43 },
+    { x: 35.2, z: 13.4, h: 0.98, r: 0.43 },
+    { x: 41.2, z: 6.2, h: 0.92, r: 0.40 },
+  ];
+
+  bronzePlanterCoords.forEach((p, idx) => {
+    const pHolder = new THREE.Group();
+    pHolder.position.set(p.x, TERRACE_Y, p.z);
+
+    // Recessed shadow toe-kick base
+    const base = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(p.r * 0.92, p.r * 0.92, 0.04, 22)),
+      benchFrameMat,
+    );
+    base.position.y = 0.02;
+    pHolder.add(base);
+
+    // Tall matte dark-bronze metal cylinder body
+    const pot = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(p.r, p.r * 0.96, p.h, 24)),
+      darkBronzePlanterMat,
+    );
+    pot.position.y = 0.04 + p.h * 0.5;
+    pot.castShadow = true;
+    pot.receiveShadow = true;
+    pHolder.add(pot);
+
+    // Crisp rolled dark-bronze upper rim
+    const rim = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(p.r, 0.022, 8, 24)),
+      darkBronzePlanterMat,
+    );
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.04 + p.h;
+    pHolder.add(rim);
+
+    // Dark soil bed near top
+    const soilDisc = new THREE.Mesh(
+      trackGeo(new THREE.CircleGeometry(p.r * 0.95, 18)),
+      soilMat,
+    );
+    soilDisc.rotation.x = -Math.PI / 2;
+    soilDisc.position.y = 0.04 + p.h - 0.03;
+    pHolder.add(soilDisc);
+
+    // Dense, compact, multi-layered Mediterranean rosemary & California olive foliage clusters (Photos 2 & 3!)
+    const rimTopY = 0.04 + p.h;
+    const foliageMats = [oliveDeepMat, oliveFoliageMat, oliveHighlightMat];
+
+    // Inner shaded woody core & dark-olive basal bed tucked inside the bronze rim
+    for (let s = 0; s < 5; s++) {
+      const a = (s / 5) * Math.PI * 2 + idx * 0.61;
+      const stem = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.012, 0.020, 0.19, 5)),
+        woodyStemMat,
+      );
+      stem.position.set(Math.cos(a) * p.r * 0.28, rimTopY + 0.06, Math.sin(a) * p.r * 0.28);
+      stem.rotation.z = -Math.cos(a) * 0.32;
+      stem.rotation.x = Math.sin(a) * 0.32;
+      pHolder.add(stem);
+    }
+
+    // 22 varied, compact foliage clusters hugging and gently spilling over the dark-bronze rim
+    const sprigGeo = trackGeo(new THREE.DodecahedronGeometry(1.0, 0));
+    const shootGeo = trackGeo(new THREE.ConeGeometry(0.036, 0.16, 4));
+    for (let k = 0; k < 22; k++) {
+      const seed = idx * 31 + k * 13;
+      const fracA = ((k * 0.618034) % 1) * Math.PI * 2 + idx * 0.45;
+      const ringT = k < 6 ? 0.18 + (k % 3) * 0.09 : k < 15 ? 0.48 + (k % 4) * 0.08 : 0.78 + (k % 3) * 0.07;
+      const radDist = p.r * ringT;
+      const liftY =
+        k < 6
+          ? 0.14 + (k % 3) * 0.045
+          : k < 15
+            ? 0.09 + (k % 4) * 0.035
+            : 0.02 + (k % 3) * 0.028;
+      const clusterR = p.r * (k < 6 ? 0.24 : k < 15 ? 0.22 : 0.19) * (0.85 + ((seed % 7) / 20));
+      const mat = foliageMats[(k + idx) % foliageMats.length];
+
+      const tuft = new THREE.Mesh(sprigGeo, mat);
+      tuft.scale.set(
+        clusterR * (0.95 + ((seed % 5) * 0.08)),
+        clusterR * (0.68 + ((seed % 3) * 0.12)),
+        clusterR * (0.90 + (((seed + 2) % 5) * 0.08)),
+      );
+      tuft.position.set(
+        Math.cos(fracA) * radDist,
+        rimTopY + liftY,
+        Math.sin(fracA) * radDist,
+      );
+      tuft.rotation.set(
+        ((seed % 9) - 4) * 0.12,
+        fracA,
+        (((seed + 3) % 9) - 4) * 0.12,
+      );
+      tuft.castShadow = k < 10;
+      pHolder.add(tuft);
+
+      // Subtle rosemary/olive upright leafy shoots breaking up the silhouette naturally
+      if (k % 2 === 0) {
+        const shoot = new THREE.Mesh(shootGeo, k % 4 === 0 ? oliveHighlightMat : oliveFoliageMat);
+        shoot.position.set(
+          Math.cos(fracA + 0.15) * radDist * 0.92,
+          rimTopY + liftY + clusterR * 0.72,
+          Math.sin(fracA + 0.15) * radDist * 0.92,
+        );
+        shoot.rotation.set(
+          Math.sin(fracA) * 0.42,
+          fracA,
+          -Math.cos(fracA) * 0.42,
+        );
+        pHolder.add(shoot);
+      }
+    }
+
+    bronzePlantersGroup.add(pHolder);
+
+    colliders.push({
+      type: 'cylinder',
+      id: `terrace-bronze-planter-${idx}`,
+      x: p.x,
+      z: p.z,
+      radius: p.r + 0.06,
+      minY: TERRACE_Y,
+      maxY: TERRACE_Y + p.h + 0.45,
+      tag: 'planter',
+    });
+  });
+
+  bakeGroupByMaterial(bronzePlantersGroup, trackGeo);
+  group.add(bronzePlantersGroup);
+
+  // ============================================================================
+  // 10. SOUTH ART PLAZA PLANTER BENCHES, LOUNGE BENCHES & AMPHITHEATER STEPS
+  //     (All cleanly repositioned south of Visitor Drive at Z >= 29, y = 0!)
+  // ============================================================================
   const addPlanterBench = (cfg: {
     id: string;
     label: string;
@@ -918,7 +2160,6 @@ export function buildHardscape(
     benchGroup.position.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
     benchGroup.rotation.y = cfg.rotY;
 
-    // Rounded concrete plinth base
     const baseShape = createRoundedRectShape(w, 1.38, 0.38);
     const baseGeo = trackGeo(
       new THREE.ExtrudeGeometry(baseShape, {
@@ -935,7 +2176,6 @@ export function buildHardscape(
     baseMesh.receiveShadow = true;
     benchGroup.add(baseMesh);
 
-    // Warm slatted teak seating surface along front half (local +Z side)
     for (let s = 0; s < 5; s++) {
       const slat = new THREE.Mesh(
         trackGeo(new THREE.BoxGeometry(w - 0.28, 0.045, 0.11)),
@@ -947,7 +2187,6 @@ export function buildHardscape(
       benchGroup.add(slat);
     }
 
-    // Integrated raised planter trough along back half (local -Z side)
     const planterRim = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(w - 0.24, 0.26, 0.56)),
       precastMat,
@@ -957,14 +2196,10 @@ export function buildHardscape(
     planterRim.receiveShadow = true;
     benchGroup.add(planterRim);
 
-    const soil = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(w - 0.38, 0.06, 0.42)),
-      soilMat,
-    );
+    const soil = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w - 0.38, 0.06, 0.42)), soilMat);
     soil.position.set(0, 0.67, -0.34);
     benchGroup.add(soil);
 
-    // Decorative low California sage/ornamental tuft inside planter back
     const tufts = Math.max(3, Math.floor(w * 1.1));
     for (let t = 0; t < tufts; t++) {
       const tx = -w * 0.34 + (t / Math.max(1, tufts - 1)) * (w * 0.68);
@@ -981,7 +2216,6 @@ export function buildHardscape(
     bakeGroupByMaterial(benchGroup, trackGeo);
     group.add(benchGroup);
 
-    // Compute world seat & stand positions on the local +Z front seating edge
     const forwardX = Math.sin(cfg.rotY);
     const forwardZ = Math.cos(cfg.rotY);
     const seatPos: Vec3Tuple = [
@@ -1002,8 +2236,8 @@ export function buildHardscape(
       id: `${cfg.id}-col`,
       minX: cfg.pos[0] - halfX,
       maxX: cfg.pos[0] + halfX,
-      minY: 0,
-      maxY: 1.0,
+      minY: cfg.pos[1],
+      maxY: cfg.pos[1] + 1.0,
       minZ: cfg.pos[2] - halfZ,
       maxZ: cfg.pos[2] + halfZ,
       tag: 'bench',
@@ -1025,14 +2259,13 @@ export function buildHardscape(
       label: cfg.label,
       promptText: `Sit at ${cfg.label}`,
       zone: cfg.zone,
-      position: [seatPos[0], 0.52, seatPos[2]],
+      position: [seatPos[0], cfg.pos[1] + 0.52, seatPos[2]],
       mesh: benchGroup,
       radius: 8.5,
       seatId: cfg.id,
     });
   };
 
-  /** Builds a sleek teak-and-bronze outdoor lounge bench and registers SeatSpot */
   const addLoungeBench = (cfg: {
     id: string;
     label: string;
@@ -1047,7 +2280,6 @@ export function buildHardscape(
     bench.position.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
     bench.rotation.y = cfg.rotY;
 
-    // Sculpted bronze-steel leg frames
     for (const lx of [-w * 0.38, w * 0.38]) {
       const leg = new THREE.Mesh(
         trackGeo(new THREE.BoxGeometry(0.08, 0.44, 0.64)),
@@ -1057,7 +2289,6 @@ export function buildHardscape(
       leg.castShadow = true;
       bench.add(leg);
 
-      // Angled backrest support
       const post = new THREE.Mesh(
         trackGeo(new THREE.BoxGeometry(0.06, 0.46, 0.06)),
         benchFrameMat,
@@ -1068,7 +2299,6 @@ export function buildHardscape(
       bench.add(post);
     }
 
-    // Seat slats
     for (let s = 0; s < 4; s++) {
       const slat = new THREE.Mesh(
         trackGeo(new THREE.BoxGeometry(w, 0.045, 0.13)),
@@ -1080,7 +2310,6 @@ export function buildHardscape(
       bench.add(slat);
     }
 
-    // Backrest slats
     for (let b = 0; b < 3; b++) {
       const slat = new THREE.Mesh(
         trackGeo(new THREE.BoxGeometry(w, 0.095, 0.038)),
@@ -1097,8 +2326,16 @@ export function buildHardscape(
 
     const forwardX = Math.sin(cfg.rotY);
     const forwardZ = Math.cos(cfg.rotY);
-    const seatPos: Vec3Tuple = [cfg.pos[0] + forwardX * 0.08, cfg.pos[1], cfg.pos[2] + forwardZ * 0.08];
-    const standPos: Vec3Tuple = [cfg.pos[0] + forwardX * 1.15, cfg.pos[1], cfg.pos[2] + forwardZ * 1.15];
+    const seatPos: Vec3Tuple = [
+      cfg.pos[0] + forwardX * 0.08,
+      cfg.pos[1],
+      cfg.pos[2] + forwardZ * 0.08,
+    ];
+    const standPos: Vec3Tuple = [
+      cfg.pos[0] + forwardX * 1.15,
+      cfg.pos[1],
+      cfg.pos[2] + forwardZ * 1.15,
+    ];
 
     const halfX = Math.abs(Math.cos(cfg.rotY)) * (w * 0.5) + Math.abs(Math.sin(cfg.rotY)) * 0.42;
     const halfZ = Math.abs(Math.sin(cfg.rotY)) * (w * 0.5) + Math.abs(Math.cos(cfg.rotY)) * 0.42;
@@ -1107,8 +2344,8 @@ export function buildHardscape(
       id: `${cfg.id}-col`,
       minX: cfg.pos[0] - halfX,
       maxX: cfg.pos[0] + halfX,
-      minY: 0,
-      maxY: 0.9,
+      minY: cfg.pos[1],
+      maxY: cfg.pos[1] + 0.9,
       minZ: cfg.pos[2] - halfZ,
       maxZ: cfg.pos[2] + halfZ,
       tag: 'bench',
@@ -1130,103 +2367,93 @@ export function buildHardscape(
       label: cfg.label,
       promptText: `Sit at ${cfg.label}`,
       zone: cfg.zone,
-      position: [seatPos[0], 0.5, seatPos[2]],
+      position: [seatPos[0], cfg.pos[1] + 0.5, seatPos[2]],
       mesh: bench,
       radius: 8.5,
       seatId: cfg.id,
     });
   };
 
-  // 5 Sculpted Organic Planter Benches around Plaza & Public Art
+  // 5 Sculpted Organic Planter Benches framing The Orb, Curious & Rockspinner (all Z >= 31, cleanly south of Visitor Drive!)
   addPlanterBench({
     id: 'seat-plaza-orb-west',
     label: 'The Orb West Planter Bench',
     zone: 'plaza',
-    pos: [-8.8, 0, 29.5],
+    pos: [-9.2, 0, 36.0],
     rotY: Math.PI * 0.5,
-    lookAt: [2, 4.5, 30],
+    lookAt: [2, 4.5, 36],
     width: 4.0,
   });
   addPlanterBench({
     id: 'seat-plaza-orb-east',
     label: 'The Orb East Planter Bench',
     zone: 'plaza',
-    pos: [13.8, 0, 29.5],
+    pos: [13.8, 0, 35.8],
     rotY: -Math.PI * 0.5,
-    lookAt: [2, 4.5, 30],
+    lookAt: [2, 4.5, 36],
     width: 4.0,
   });
   addPlanterBench({
     id: 'seat-plaza-orb-south',
     label: 'Central Plaza Canopy Bench',
     zone: 'plaza',
-    pos: [2.0, 0, 41.2],
+    pos: [2.0, 0, 46.8],
     rotY: Math.PI,
-    lookAt: [2, 7.5, 10],
+    lookAt: [2, 7.5, 14],
     width: 4.2,
   });
   addPlanterBench({
     id: 'seat-plaza-curious',
     label: 'Curious Grizzly Overlook Bench',
     zone: 'art-walk',
-    pos: [-22.4, 0, 24.0],
-    rotY: -Math.PI * 0.42,
-    lookAt: [-30, 1.8, 22],
+    pos: [-21.8, 0, 31.2],
+    rotY: -Math.PI * 0.44,
+    lookAt: [-30, 1.8, 29.5],
     width: 3.4,
   });
   addPlanterBench({
     id: 'seat-plaza-rockspinner',
     label: 'Rockspinner Plaza Bench',
     zone: 'art-walk',
-    pos: [-28.8, 0, 38.2],
+    pos: [-28.5, 0, 43.2],
     rotY: -Math.PI * 0.5,
-    lookAt: [-36, 1.6, 38],
+    lookAt: [-36, 1.6, 43],
     width: 3.4,
   });
 
-  // 4 Architectural Lounge Benches overlooking Quantum Meditation II, Go, Halo & Arrival Court
+  // 3 Architectural Lounge Benches overlooking Quantum Meditation II, Go & Halo (all Z >= 30.8!)
   addLoungeBench({
     id: 'seat-plaza-quantum',
     label: 'Quantum Meditation Axis Bench',
     zone: 'art-walk',
-    pos: [16.0, 0, 36.2],
+    pos: [16.0, 0, 40.0],
     rotY: 0, // faces +Z straight down Quantum Meditation II's vanishing axis!
-    lookAt: [16, 1.8, 44],
+    lookAt: [16, 1.8, 48],
     width: 2.8,
   });
   addLoungeBench({
     id: 'seat-plaza-go',
     label: 'Go Art Wall Bench',
     zone: 'art-walk',
-    pos: [26.2, 0, 21.8],
-    rotY: Math.PI * 0.5,
-    lookAt: [34, 1.8, 22],
+    pos: [25.8, 0, 30.8],
+    rotY: Math.PI * 0.45,
+    lookAt: [34, 1.8, 29.5],
     width: 2.8,
   });
   addLoungeBench({
     id: 'seat-garden-halo',
     label: 'Halo Oak Grove Bench',
     zone: 'art-walk',
-    pos: [30.2, 0, 46.5],
+    pos: [29.8, 0, 49.5],
     rotY: Math.PI * 0.62,
-    lookAt: [38, 2.8, 44],
-    width: 2.8,
-  });
-  addLoungeBench({
-    id: 'seat-arrival-court',
-    label: 'Shoreline Arrival Bench',
-    zone: 'entrance',
-    pos: [-42.2, 0, 14.5],
-    rotY: 0.45,
-    lookAt: [-24, 4.5, 4],
+    lookAt: [38, 2.8, 47],
     width: 2.8,
   });
 
-  // Low Architectural Amphitheater Seating Steps (3 stepped warm-teak & travertine tiers)
-  // Positioned along South Plaza at X:[-14,-4], Z:[45.5,49.5] overlooking The Orb & Gradient Canopy!
+  // Low Architectural Amphitheater Seating Steps overlooking The Orb & Gradient Canopy (X:[-15.2,-4.8], Z:[49.0,52.6])
   const amphiGroup = new THREE.Group();
-  amphiGroup.position.set(-9.0, 0, 47.4);
-  amphiGroup.rotation.y = 0.22; // gently angled toward The Orb & Canopy peak
+  amphiGroup.position.set(-10.0, 0, 50.8);
+  amphiGroup.rotation.y = 0.22;
 
   const tierWidths = [9.2, 9.8, 10.4];
   for (let t = 0; t < 3; t++) {
@@ -1241,7 +2468,6 @@ export function buildHardscape(
     concreteStep.receiveShadow = true;
     amphiGroup.add(concreteStep);
 
-    // Teak seating cap atop each tier
     const teakCap = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(tierWidths[t] - 0.16, 0.055, 0.78)),
       benchTeakMat,
@@ -1257,16 +2483,15 @@ export function buildHardscape(
   colliders.push({
     type: 'aabb',
     id: 'amphitheater-steps-col',
-    minX: -14.2,
-    maxX: -3.8,
+    minX: -15.2,
+    maxX: -4.8,
     minY: 0,
     maxY: 1.2,
-    minZ: 45.6,
-    maxZ: 49.4,
+    minZ: 49.0,
+    maxZ: 52.6,
     tag: 'amphitheater',
   });
 
-  // Register 2 SeatSpots on the Amphitheater tiers
   const amphiSeats: Array<{
     id: string;
     label: string;
@@ -1277,15 +2502,15 @@ export function buildHardscape(
     {
       id: 'seat-amphitheater-lower',
       label: 'Plaza Amphitheater Lower Step',
-      pos: [-10.8, 0, 46.2],
-      stand: [-11.2, 0, 44.6],
+      pos: [-11.8, 0, 49.6],
+      stand: [-12.2, 0, 48.0],
       seatHeight: 0.42,
     },
     {
       id: 'seat-amphitheater-upper',
       label: 'Plaza Amphitheater Upper Step',
-      pos: [-6.4, 0, 48.0],
-      stand: [-6.0, 0, 44.6],
+      pos: [-7.4, 0, 51.4],
+      stand: [-7.0, 0, 48.0],
       seatHeight: 0.78,
     },
   ];
@@ -1296,12 +2521,11 @@ export function buildHardscape(
       label: aSeat.label,
       zone: 'plaza',
       position: aSeat.pos,
-      lookAt: [0, 7.2, 12],
+      lookAt: [0, 7.2, 14],
       standPosition: aSeat.stand,
       seatHeight: aSeat.seatHeight,
     });
 
-    // Dedicated subtle clickable cushion hitbox on each step
     const hitPad = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(2.6, 0.18, 0.85)),
       trackMat(new THREE.MeshBasicMaterial({ visible: false })),
@@ -1323,42 +2547,46 @@ export function buildHardscape(
   }
 
   // ============================================================================
-  // 8. ARCHITECTURAL BOLLARD PATH LIGHTS (28 INSTANCED BOLLARDS + DUSK/NIGHT POOLS)
+  // 11. ARCHITECTURAL BOLLARD PATH LIGHTS + STREET SITE LAMP POLES (ZERO IN STREET!)
   // ============================================================================
-  const bollardCoords: Array<[number, number]> = [
-    // Arrival & Shoreline approach
-    [-52, 4],
-    [-52, 18],
-    [-46, 20],
-    [-42, 32],
-    [-42, 45],
-    // Central Plaza & The Orb loop
-    [-16, 21],
-    [-16, 35],
-    [-16, 48],
-    [-2, 51],
-    [6, 51],
-    [16, 22],
-    [16, 32],
-    // South art-walk & Charleston Park transition
-    [-28, 51],
-    [-38, 51],
-    [12, 50],
-    [22, 50],
-    [32, 51],
-    [43, 51],
-    // East garden & Halo / Go border
-    [28, 16],
-    [41, 16],
-    [47, 24],
-    [49, 34],
-    [47, 44],
-    [48, 4],
-    // West ADA bay perimeter safety bollards
-    [-52.6, -8.5],
-    [-52.6, -5.5],
-    [-52.6, -2.5],
-    [-52.6, 0.5],
+  const bollardCoords: Array<[number, number, number]> = [
+    // Elevated Concrete Terrace Promenade bollards (y = TERRACE_Y = 0.96m)
+    [-47.0, TERRACE_Y, 8.2],
+    [-27.5, TERRACE_Y, 13.6],
+    [-16.8, TERRACE_Y, 13.6],
+    [23.8, TERRACE_Y, 11.2],
+    [36.2, TERRACE_Y, 13.6],
+    [44.6, TERRACE_Y, 8.0],
+    // Lower West Forecourt & ADA Bay perimeter safety bollards (y = 0)
+    [-53.2, 0, -8.5],
+    [-53.2, 0, -5.5],
+    [-53.2, 0, -2.5],
+    [-53.2, 0, 0.5],
+    [-53.2, 0, 14.5],
+    // South Art Plaza north edge framing the 4 crosswalk landings (Z = 25.2, cleanly south of street!)
+    [-47.2, 0, 25.2],
+    [-39.8, 0, 25.2],
+    [-17.8, 0, 25.2],
+    [-0.8, 0, 25.2],
+    [8.3, 0, 25.2],
+    [25.2, 0, 25.2],
+    [33.8, 0, 25.2],
+    // South Art Plaza & Sculpture Walk path bollards (Z >= 32, y = 0)
+    [-44.0, 0, 35.0],
+    [-44.0, 0, 47.0],
+    [-16.5, 0, 36.5],
+    [-16.5, 0, 47.5],
+    [16.0, 0, 32.0],
+    [44.5, 0, 35.0],
+    [46.5, 0, 46.0],
+    // South Charleston Park transition (Z = 54.8, cleanly north of Charleston Bikeway!)
+    [-39.0, 0, 54.8],
+    [-29.0, 0, 54.8],
+    [-2.0, 0, 54.8],
+    [6.0, 0, 54.8],
+    [20.0, 0, 54.8],
+    [32.0, 0, 54.8],
+    [43.0, 0, 54.8],
   ];
 
   const bollardBodyMat = trackMat(
@@ -1378,7 +2606,6 @@ export function buildHardscape(
     }),
   );
 
-  // Body stops below the lens so the glowing lens band is fully exposed (y: 0..0.65)
   const bBodyGeo = trackGeo(new THREE.CylinderGeometry(0.085, 0.095, 0.65, 12));
   const bLensGeo = trackGeo(new THREE.CylinderGeometry(0.084, 0.084, 0.14, 12));
   const bCapGeo = trackGeo(new THREE.CylinderGeometry(0.092, 0.092, 0.05, 12));
@@ -1389,19 +2616,18 @@ export function buildHardscape(
   bodyInst.castShadow = true;
   bodyInst.receiveShadow = true;
 
-  const dummy = new THREE.Object3D();
-  bollardCoords.forEach(([x, z], i) => {
-    dummy.position.set(x, 0.325, z);
+  bollardCoords.forEach(([x, y, z], i) => {
+    dummy.position.set(x, y + 0.325, z);
     dummy.rotation.set(0, 0, 0);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
     bodyInst.setMatrixAt(i, dummy.matrix);
 
-    dummy.position.set(x, 0.72, z);
+    dummy.position.set(x, y + 0.72, z);
     dummy.updateMatrix();
     lensInst.setMatrixAt(i, dummy.matrix);
 
-    dummy.position.set(x, 0.815, z);
+    dummy.position.set(x, y + 0.815, z);
     dummy.updateMatrix();
     capInst.setMatrixAt(i, dummy.matrix);
   });
@@ -1410,19 +2636,69 @@ export function buildHardscape(
   capInst.instanceMatrix.needsUpdate = true;
   group.add(bodyInst, lensInst, capInst);
 
-  // 6 strategic warm evening PointLight pools across plaza & pathways
-  const poolCoords: Array<[number, number]> = [
-    [-46, 20],
-    [-28, 34],
-    [-10, 44],
-    [16, 36],
-    [32, 26],
-    [44, 42],
+  // 6 Slim Dark-Charcoal Architectural Street Lamp Poles with Saucer-Cap LED Heads (Photo 2!)
+  // Positioned strictly along the south curb edge of Visitor Drive (Z = 24.75, clear of all 4 crosswalks!)
+  const lampPoleCoords: Array<[number, number]> = [
+    [-38.5, 24.75],
+    [-16.5, 24.75],
+    [-2.0, 24.75],
+    [13.5, 24.75],
+    [24.2, 24.75],
+    [39.5, 24.75],
+  ];
+  const lampPoleGeo = trackGeo(new THREE.CylinderGeometry(0.07, 0.095, 5.2, 12));
+  const lampHeadGeo = trackGeo(new THREE.CylinderGeometry(0.36, 0.20, 0.16, 16));
+  const lampGlowGeo = trackGeo(new THREE.CylinderGeometry(0.24, 0.24, 0.04, 14));
+
+  const poleInst = new THREE.InstancedMesh(lampPoleGeo, bollardBodyMat, lampPoleCoords.length);
+  const headInst = new THREE.InstancedMesh(lampHeadGeo, bollardBodyMat, lampPoleCoords.length);
+  const headGlowInst = new THREE.InstancedMesh(lampGlowGeo, bollardLensMat, lampPoleCoords.length);
+  poleInst.castShadow = true;
+
+  lampPoleCoords.forEach(([lx, lz], i) => {
+    dummy.position.set(lx, 2.6, lz);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    poleInst.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(lx, 5.26, lz);
+    dummy.updateMatrix();
+    headInst.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(lx, 5.16, lz);
+    dummy.updateMatrix();
+    headGlowInst.setMatrixAt(i, dummy.matrix);
+
+    colliders.push({
+      type: 'cylinder',
+      id: `street-lamp-pole-${i}`,
+      x: lx,
+      z: lz,
+      radius: 0.15,
+      minY: 0,
+      maxY: 5.3,
+      tag: 'lamp-pole',
+    });
+  });
+  poleInst.instanceMatrix.needsUpdate = true;
+  headInst.instanceMatrix.needsUpdate = true;
+  headGlowInst.instanceMatrix.needsUpdate = true;
+  group.add(poleInst, headInst, headGlowInst);
+
+  // 6 strategic warm evening PointLight pools illuminating stairs, Visitor Drive crosswalks & South Art Plaza
+  const poolCoords: Array<[number, number, number]> = [
+    [-34, 2.8, 17.5],
+    [-18, 2.8, 25.0],
+    [4, 2.8, 24.5],
+    [-28, 1.6, 36.0],
+    [16, 1.6, 42.0],
+    [35, 1.6, 34.0],
   ];
   const pathLights: THREE.PointLight[] = [];
-  for (const [lx, lz] of poolCoords) {
-    const pt = new THREE.PointLight('#ffbe73', 0, 14, 1.8);
-    pt.position.set(lx, 1.35, lz);
+  for (const [lx, ly, lz] of poolCoords) {
+    const pt = new THREE.PointLight('#ffbe73', 0, 16, 1.7);
+    pt.position.set(lx, ly, lz);
     pt.castShadow = false;
     group.add(pt);
     pathLights.push(pt);
@@ -1452,7 +2728,7 @@ export function buildHardscape(
 
     bollardLensMat.emissiveIntensity = 0.08 + currentGlow * 3.8;
     const enablePools = graphicsQuality !== 'low';
-    const lightIntensity = enablePools ? currentGlow * 5.2 : 0;
+    const lightIntensity = enablePools ? currentGlow * 5.6 : 0;
     for (let i = 0; i < pathLights.length; i++) {
       pathLights[i].intensity = lightIntensity;
     }

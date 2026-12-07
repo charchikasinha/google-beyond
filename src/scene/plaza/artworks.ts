@@ -483,7 +483,7 @@ export function buildArtworks(
   };
 
   // ============================================================================
-  // 1. THE ORB — MARC FORNES / THEVERYMANY ([2, 0, 30])
+  // 1. THE ORB — MARC FORNES / THEVERYMANY ([2, 0, 36])
   //    10m tall self-supporting white/silver cellular Voronoi perforated aluminum shell
   // ============================================================================
   const orbAnchor = SITE_ANCHORS.artOrb.position;
@@ -638,7 +638,7 @@ export function buildArtworks(
   });
 
   // ============================================================================
-  // 2. HALO — SOFTLAB / MICHAEL SZIVOS ([38, 0, 44])
+  // 2. HALO — SOFTLAB / MICHAEL SZIVOS ([38, 0, 47])
   //    Walk-in 6m cylindrical pavilion: 396 instanced aluminum tubes outside,
   //    faceted iridescent dichroic acrylic geode cavern + LED shift inside!
   // ============================================================================
@@ -817,8 +817,8 @@ export function buildArtworks(
     artist: 'SOFTlab (Michael Szivos)',
     year: '2023',
     subtitle: '1,400+ anodized aluminum tubes & 200+ faceted dichroic acrylic modules. Step inside!',
-    pos: [haloAnchor[0] - 3.8, 0, haloAnchor[2] - 3.7],
-    rotY: -0.82,
+    pos: [haloAnchor[0] - 3.2, 0, haloAnchor[2] - 4.4],
+    rotY: -0.76,
   });
 
   interactables.push({
@@ -841,7 +841,7 @@ export function buildArtworks(
     subtitle: 'SOFTlab · 2023',
     promptText: 'Read Halo Artist Story',
     zone: 'art-walk',
-    position: [haloAnchor[0] - 3.8, 0.95, haloAnchor[2] - 3.7],
+    position: [haloAnchor[0] - 3.2, 0.95, haloAnchor[2] - 4.4],
     mesh: haloPlaque,
     radius: 10,
     modalType: 'art-detail',
@@ -849,7 +849,7 @@ export function buildArtworks(
   });
 
   // ============================================================================
-  // 3. CURIOUS — MR. & MRS. FERGUSON ART ([-30, 0, 22])
+  // 3. CURIOUS — MR. & MRS. FERGUSON ART ([-30, 0, 29.5])
   //    Life-size (~2.4m x 3.2m) California grizzly bear in >160,000 hammered
   //    edge-set copper pennies playfully prying up the corner of its angled stone plinth!
   // ============================================================================
@@ -1065,7 +1065,7 @@ export function buildArtworks(
   });
 
   // ============================================================================
-  // 4. ROCKSPINNER — ZACHARY COFFIN ([-36, 0, 38])
+  // 4. ROCKSPINNER — ZACHARY COFFIN ([-36, 0, 43])
   //    Multi-ton sculpted Sierra granite boulder on a brushed-steel ball-bearing
   //    cradle pedestal — INTERACTIVE REALISTIC SPIN PHYSICS!
   // ============================================================================
@@ -1265,7 +1265,7 @@ export function buildArtworks(
   });
 
   // ============================================================================
-  // 5. QUANTUM MEDITATION II — JULIAN VOSS-ANDREAE ([16, 0, 44])
+  // 5. QUANTUM MEDITATION II — JULIAN VOSS-ANDREAE ([16, 0, 48])
   //    ~2.8m seated cross-legged figure of 36 parallel thin vertical mirror-polished
   //    stainless steel slabs — looks solid from the side, optically vanishes straight-on!
   // ============================================================================
@@ -1382,7 +1382,7 @@ export function buildArtworks(
   });
 
   // ============================================================================
-  // 6. GO — HOU DE SOUSA ([34, 0, 22])
+  // 6. GO — HOU DE SOUSA ([34, 0, 29.5])
   //    Architectural black-steel lattice wall frame filled with 600 instanced
   //    two-sided flippable black-and-white discs + interactive ripple wave!
   // ============================================================================

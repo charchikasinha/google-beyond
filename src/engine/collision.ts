@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import type { AABBCollider, Collider, CylinderCollider } from '../types/world';
 import {
   CAMPUS_BOUNDS,
-  getGroundElevation as layoutGroundElevation,
+  getGroundHeight as layoutGroundHeight,
   type Rect2D,
 } from '../scene/siteLayout';
 
 export const PLAYER_RADIUS = 0.42;
 export const PLAYER_HEIGHT = 1.75;
+const MAX_STEP_HEIGHT = 0.48;
 
 function clamp(v: number, min: number, max: number): number {
   return v < min ? min : v > max ? max : v;
@@ -51,14 +52,19 @@ export class CollisionSystem {
     return this.colliders;
   }
 
+  getGroundHeight(x: number, z: number): number {
+    return layoutGroundHeight(x, z);
+  }
+
   getGroundElevation(x: number, z: number): number {
-    return layoutGroundElevation(x, z);
+    return layoutGroundHeight(x, z);
   }
 
   /**
    * Moves a player capsule from `currentPos` toward `desiredPos` with smooth
-   * multi-pass sliding resolution against all AABB and Cylinder colliders
-   * plus outer campus bounds.
+   * multi-pass sliding resolution against all AABB and Cylinder colliders,
+   * outer campus bounds, and vertical step-height limits (guiding visitors cleanly
+   * onto stairways & the ADA ramp instead of clipping up/down 0.96m retaining edges).
    */
   resolveHorizontalMove(
     currentPos: THREE.Vector3,
@@ -71,8 +77,10 @@ export class CollisionSystem {
     out.x = clamp(out.x, this.bounds.minX + radius, this.bounds.maxX - radius);
     out.z = clamp(out.z, this.bounds.minZ + radius, this.bounds.maxZ - radius);
 
-    const footY = out.y;
-    const headY = out.y + this.playerHeight;
+    const prevGroundY = this.getGroundHeight(currentPos.x, currentPos.z);
+    const probeGroundY = this.getGroundHeight(out.x, out.z);
+    const footY = Math.min(currentPos.y, prevGroundY, probeGroundY);
+    const headY = Math.max(currentPos.y, prevGroundY, probeGroundY) + this.playerHeight;
 
     // 3-pass iterative push-out guarantees smooth corner sliding with zero snagging
     for (let pass = 0; pass < 3; pass++) {
@@ -94,7 +102,29 @@ export class CollisionSystem {
     // Re-clamp outer bounds after push-outs
     out.x = clamp(out.x, this.bounds.minX + radius, this.bounds.maxX - radius);
     out.z = clamp(out.z, this.bounds.minZ + radius, this.bounds.maxZ - radius);
-    out.y = this.getGroundElevation(out.x, out.z);
+
+    // Guard against sudden vertical drops/climbs off elevated terrace retaining edges (> MAX_STEP_HEIGHT)
+    let nextGroundY = this.getGroundHeight(out.x, out.z);
+    if (Math.abs(nextGroundY - prevGroundY) > MAX_STEP_HEIGHT) {
+      const tryXOnlyY = this.getGroundHeight(out.x, currentPos.z);
+      const tryZOnlyY = this.getGroundHeight(currentPos.x, out.z);
+      const canX = Math.abs(tryXOnlyY - prevGroundY) <= MAX_STEP_HEIGHT;
+      const canZ = Math.abs(tryZOnlyY - prevGroundY) <= MAX_STEP_HEIGHT;
+
+      if (canX && (!canZ || Math.abs(out.x - currentPos.x) >= Math.abs(out.z - currentPos.z))) {
+        out.z = currentPos.z;
+        nextGroundY = tryXOnlyY;
+      } else if (canZ) {
+        out.x = currentPos.x;
+        nextGroundY = tryZOnlyY;
+      } else {
+        out.x = currentPos.x;
+        out.z = currentPos.z;
+        nextGroundY = prevGroundY;
+      }
+    }
+
+    out.y = nextGroundY;
 
     // Guard against NaN
     if (!Number.isFinite(out.x) || !Number.isFinite(out.z)) {
@@ -112,7 +142,7 @@ export class CollisionSystem {
     const out = desiredPos.clone();
     out.x = clamp(out.x, this.bounds.minX - 18, this.bounds.maxX + 18);
     out.z = clamp(out.z, this.bounds.minZ - 18, this.bounds.maxZ + 18);
-    const ground = this.getGroundElevation(out.x, out.z);
+    const ground = this.getGroundHeight(out.x, out.z);
     out.y = clamp(out.y, ground + minAltitude, maxAltitude);
     return out;
   }

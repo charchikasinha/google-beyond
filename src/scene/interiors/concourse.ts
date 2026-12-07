@@ -574,7 +574,7 @@ export function buildConcourseAndDiscovery(ctx: InteriorBuildContext): void {
 
   for (const ap of artPanels) {
     const panel = new THREE.Group();
-    panel.position.set(ap.x, 5.45, -19.64);
+    panel.position.set(ap.x, INTERIOR_FLOOR_Y + 5.45, -19.64);
     gradientCanvasGallery.add(panel);
 
     const frame = new THREE.Mesh(
@@ -625,7 +625,7 @@ export function buildConcourseAndDiscovery(ctx: InteriorBuildContext): void {
     subtitle: 'Refik Anadol · Casey Reas · Alexandra Daisy Ginsberg · Sasha Stiles',
     promptText: 'Explore Gradient Canvas Digital Art',
     zone: 'entrance',
-    position: [9.5, 4.2, -19.0],
+    position: [9.5, INTERIOR_FLOOR_Y + 4.2, -19.0],
     mesh: gradientCanvasGallery,
     radius: 20,
     modalType: 'art-detail',
@@ -1181,8 +1181,8 @@ export function buildConcourseAndDiscovery(ctx: InteriorBuildContext): void {
   // 8. CONCOURSE GALLERY BENCHES (2 CLICKABLE SEATSPOTS) + HIGH GALLERY PENDANTS
   // =========================================================================
   const concBenchDefs: Array<{ id: string; label: string; x: number; look: [number, number, number] }> = [
-    { id: 'seat-concourse-west', label: 'Gradient Canvas Gallery Bench (West)', x: -31.2, look: [-31.2, 1.8, -6] },
-    { id: 'seat-concourse-east', label: 'Gradient Canvas Gallery Bench (East)', x: 10.2, look: [10.2, 1.8, -6] },
+    { id: 'seat-concourse-west', label: 'Gradient Canvas Gallery Bench (West)', x: -31.2, look: [-31.2, INTERIOR_FLOOR_Y + 1.8, -6] },
+    { id: 'seat-concourse-east', label: 'Gradient Canvas Gallery Bench (East)', x: 10.2, look: [10.2, INTERIOR_FLOOR_Y + 1.8, -6] },
   ];
 
   for (const b of concBenchDefs) {
@@ -1234,10 +1234,11 @@ export function buildConcourseAndDiscovery(ctx: InteriorBuildContext): void {
     });
   }
 
-  // Sculptural indoor olive/ficus planter accents flanking the West & East concourse ends
+  // Sculptural indoor olive/ficus planter accents tucked cleanly against south spine ends
+  // (leaving West X=-48 & East X=+42 Concourse Terrace Portals Z:[-19,-15] 100% wide open!)
   for (const [px, pz, id] of [
-    [-46.2, -18.9, 'concourse-planter-w'],
-    [40.4, -18.9, 'concourse-planter-e'],
+    [-45.6, -14.6, 'concourse-planter-w'],
+    [39.8, -14.6, 'concourse-planter-e'],
   ] as const) {
     const pot = new THREE.Mesh(
       ctx.registry.trackGeo(new THREE.CylinderGeometry(0.42, 0.34, 0.62, 16)),
@@ -1273,7 +1274,7 @@ export function buildConcourseAndDiscovery(ctx: InteriorBuildContext): void {
 
   // High architectural glass pendant fixtures running along the 90m Concourse promenade
   for (const px of [-36, -24, -13, -2, 10, 21.5, 34]) {
-    const pend = buildPendantLight(ctx, CONCOURSE_CEILING_Y, 6.1, 0.24);
+    const pend = buildPendantLight(ctx, CONCOURSE_CEILING_Y, INTERIOR_FLOOR_Y + 6.1, 0.24);
     pend.position.set(px, 0, -16.6);
     concGroup.add(pend);
   }

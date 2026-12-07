@@ -24,8 +24,12 @@ import type {
 import { useWorldStore } from '../state/useWorldStore';
 import {
   CAMPUS_BOUNDS,
+  INTERIOR_FLOOR_Y,
   LOCATION_ORDER,
+  PINWHEEL_ANCHORS,
+  STAIR_RAMPS,
   STRUCTURAL_COLUMNS,
+  TERRACE_Y,
   buildArchitecturalWallColliders,
   getZoneAtPosition,
 } from '../scene/siteLayout';
@@ -320,8 +324,20 @@ export class WorldApp implements WorldControllerHandle {
         z: col.z,
         radius: col.radius,
         minY: 0,
-        maxY: 14,
+        maxY: 15,
         tag: 'structural-column',
+      });
+    }
+    for (const pw of PINWHEEL_ANCHORS) {
+      this.collision.addCollider({
+        type: 'cylinder',
+        id: pw.id,
+        x: pw.position[0],
+        z: pw.position[2],
+        radius: pw.poleRadius,
+        minY: pw.position[1],
+        maxY: pw.position[1] + pw.poleHeight,
+        tag: 'pinwheel-pole',
       });
     }
 
@@ -677,7 +693,11 @@ export class WorldApp implements WorldControllerHandle {
             pt.x,
             lerpAlpha,
           );
-          this.groundTargetGroup.position.y = targetY;
+          this.groundTargetGroup.position.y = THREE.MathUtils.lerp(
+            this.groundTargetGroup.position.y,
+            targetY,
+            lerpAlpha,
+          );
           this.groundTargetGroup.position.z = THREE.MathUtils.lerp(
             this.groundTargetGroup.position.z,
             pt.z,
@@ -731,24 +751,69 @@ export class WorldApp implements WorldControllerHandle {
   private computeWalkableGroundPoint(ndc: THREE.Vector2): THREE.Vector3 | null {
     this.raycaster.setFromCamera(ndc, this.camera);
     const ray = this.raycaster.ray;
+    const ox = ray.origin.x;
+    const oy = ray.origin.y;
+    const oz = ray.origin.z;
+    const dx = ray.direction.x;
+    const dy = ray.direction.y;
+    const dz = ray.direction.z;
 
-    // Must look downward toward the ground surface
-    if (ray.direction.y >= -0.025) return null;
+    // Must look downward (or gently across toward an elevated stair/terrace surface)
+    if (dy >= -0.012) return null;
 
-    // Intersect outdoor plaza datum y = 0 first
-    const t0 = -ray.origin.y / ray.direction.y;
-    if (t0 <= 0.35 || t0 > 55) return null;
+    let bestT = Infinity;
+    let bestX = 0;
+    let bestY = 0;
+    let bestZ = 0;
 
-    const rawX = ray.origin.x + ray.direction.x * t0;
-    const rawZ = ray.origin.z + ray.direction.z * t0;
+    // 1. Exact analytic intersections with every inclined stairway & West ADA ramp plane
+    for (let i = 0; i < STAIR_RAMPS.length; i++) {
+      const sr = STAIR_RAMPS[i];
+      const span = sr.bottomZ - sr.topZ;
+      if (span <= 1e-4) continue;
+      // Plane equation: y = slope * z + intercept
+      const slope = (sr.lowY - sr.highY) / span;
+      const intercept = sr.highY - slope * sr.topZ;
+      const denom = dy - slope * dz;
+      if (Math.abs(denom) < 1e-5) continue;
 
-    // Refine height against interior terrazzo / café teak patio (y = 0.02)
-    const groundY = this.collision.getGroundElevation(rawX, rawZ);
-    const tGround = (groundY - ray.origin.y) / ray.direction.y;
-    if (tGround <= 0.35 || tGround > 52) return null;
+      const t = (slope * oz + intercept - oy) / denom;
+      if (t <= 0.35 || t > 55 || t >= bestT) continue;
 
-    const x = ray.origin.x + ray.direction.x * tGround;
-    const z = ray.origin.z + ray.direction.z * tGround;
+      const hx = ox + dx * t;
+      const hz = oz + dz * t;
+      if (hx >= sr.minX && hx <= sr.maxX && hz >= sr.minZ && hz <= sr.maxZ) {
+        bestT = t;
+        bestX = hx;
+        bestZ = hz;
+        bestY = this.collision.getGroundHeight(hx, hz);
+      }
+    }
+
+    // 2. Elevated horizontal planes (interiors / Café Deck at 0.98m, concrete terrace at 0.96m) & lower datum (0.0m)
+    const horizontalPlanes = [INTERIOR_FLOOR_Y, TERRACE_Y, 0];
+    for (let p = 0; p < horizontalPlanes.length; p++) {
+      const planeY = horizontalPlanes[p];
+      if (oy <= planeY + 0.02) continue;
+      const t = (planeY - oy) / dy;
+      if (t <= 0.35 || t > 55 || t >= bestT) continue;
+
+      const hx = ox + dx * t;
+      const hz = oz + dz * t;
+      const actualY = this.collision.getGroundHeight(hx, hz);
+      if (Math.abs(actualY - planeY) <= 0.03) {
+        bestT = t;
+        bestX = hx;
+        bestZ = hz;
+        bestY = actualY;
+      }
+    }
+
+    if (!Number.isFinite(bestT)) return null;
+
+    const x = bestX;
+    const z = bestZ;
+    const groundY = bestY;
 
     // Must lie within CAMPUS_BOUNDS with comfortable player clearance
     const pad = this.collision.playerRadius + 0.35;
@@ -764,21 +829,26 @@ export class WorldApp implements WorldControllerHandle {
     // Ignore clicks directly underfoot or excessively far toward horizon
     const pp = this.cameraController.playerPosition;
     const distFromPlayer = Math.hypot(x - pp.x, z - pp.z);
-    if (distFromPlayer < 0.55 || distFromPlayer > 46) return null;
+    if (distFromPlayer < 0.55 || distFromPlayer > 48) return null;
 
-    const segDirX = x - ray.origin.x;
-    const segDirY = groundY + 0.05 - ray.origin.y;
-    const segDirZ = z - ray.origin.z;
+    const segDirX = x - ox;
+    const segDirY = groundY + 0.05 - oy;
+    const segDirZ = z - oz;
+    const rayMinY = Math.min(oy, groundY);
+    const rayMaxY = Math.max(oy, groundY);
 
     const colliders = this.collision.getAll();
     const footMargin = this.collision.playerRadius * 0.9;
 
     for (let i = 0; i < colliders.length; i++) {
       const col = colliders[i];
-      if (col.maxY <= 0.18 || col.minY >= 2.4) continue;
+
+      const blocksStandingFootprint =
+        col.maxY > groundY + 0.18 && col.minY < groundY + 2.4;
 
       if (col.type === 'aabb') {
         if (
+          blocksStandingFootprint &&
           x >= col.minX - footMargin &&
           x <= col.maxX + footMargin &&
           z >= col.minZ - footMargin &&
@@ -787,16 +857,18 @@ export class WorldApp implements WorldControllerHandle {
           return null;
         }
         if (
-          col.maxY > 0.45 &&
+          col.maxY - col.minY > 0.38 &&
+          col.maxY > rayMinY + 0.08 &&
+          col.minY < rayMaxY + 0.2 &&
           this.raySegmentHitsAABB(ray.origin, segDirX, segDirY, segDirZ, col)
         ) {
           return null;
         }
-      } else {
-        const dx = x - col.x;
-        const dz = z - col.z;
+      } else if (blocksStandingFootprint) {
+        const cdx = x - col.x;
+        const cdz = z - col.z;
         const r = col.radius + footMargin;
-        if (dx * dx + dz * dz < r * r) {
+        if (cdx * cdx + cdz * cdz < r * r) {
           return null;
         }
       }

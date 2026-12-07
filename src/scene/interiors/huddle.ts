@@ -223,14 +223,11 @@ function buildDouglasFirAcousticWalls(
     start: number;
     end: number;
   }> = [
-    // West partition north & south segments (X = 20.22, facing +X, skipping portal Z:[-8.5,-2.5])
-    { axis: 'z', fixed: 20.22, inwardSign: 1, start: -13.65, end: -8.7 },
-    { axis: 'z', fixed: 20.22, inwardSign: 1, start: -2.25, end: 3.65 },
-    // North-West solid spine wall (Z = -13.74, facing +Z, skipping portal X:[28,34])
-    { axis: 'x', fixed: -13.74, inwardSign: 1, start: 20.4, end: 27.7 },
-    // North-East solid spine wall (Z = -13.74, facing +Z)
-    { axis: 'x', fixed: -13.74, inwardSign: 1, start: 34.3, end: 41.6 },
-    // East-North acoustic wall segment (X = 41.72, facing -X, clear of East Garden Portal Z:[-8,-2])
+    // Continuous West partition wall (X = 20.22, facing +X — solid wall in v3!)
+    { axis: 'z', fixed: 20.22, inwardSign: 1, start: -13.65, end: 3.65 },
+    // Continuous North solid spine wall (Z = -13.74, facing +Z — solid wall in v3!)
+    { axis: 'x', fixed: -13.74, inwardSign: 1, start: 20.4, end: 41.6 },
+    // East-North acoustic wall segment (X = 41.72, facing -X, clear of East Terrace Portal Z:[-8,-2])
     { axis: 'z', fixed: 41.72, inwardSign: -1, start: -13.6, end: -8.35 },
   ];
 
@@ -349,14 +346,14 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
     ctx.registry.trackGeo(new THREE.BoxGeometry(4.52, 1.18, 0.06)),
     ctx.materials.paleWhiteOak,
   );
-  huddleHeaderBack.position.set(24.0, 4.18, -13.62);
+  huddleHeaderBack.position.set(24.0, INTERIOR_FLOOR_Y + 4.18, -13.62);
   huddleGroup.add(huddleHeaderBack);
 
   const huddleHeader = new THREE.Mesh(
     ctx.registry.trackGeo(new THREE.PlaneGeometry(4.4, 1.08)),
     ctx.registry.trackMat(new THREE.MeshStandardMaterial({ map: huddleSignTex, roughness: 0.46 })),
   );
-  huddleHeader.position.set(24.0, 4.18, -13.584);
+  huddleHeader.position.set(24.0, INTERIOR_FLOOR_Y + 4.18, -13.584);
   huddleGroup.add(huddleHeader);
 
   // =========================================================================
@@ -831,7 +828,7 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
     'seat-huddle-tier-1',
     'The Huddle Timber Step (Front Row)',
     [22.4, INTERIOR_FLOOR_Y + 0.06, -9.55],
-    [37.4, 2.3, -11.4],
+    [37.4, INTERIOR_FLOOR_Y + 2.3, -11.4],
     [22.4, INTERIOR_FLOOR_Y, -8.55],
     0.48,
   );
@@ -840,20 +837,20 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
     huddleGroup,
     'seat-huddle-tier-2',
     'The Huddle Timber Step (Mid Tier)',
-    [24.3, INTERIOR_FLOOR_Y + 0.48, -10.48],
-    [37.4, 2.3, -11.4],
+    [24.3, INTERIOR_FLOOR_Y + 0.42, -10.48],
+    [37.4, INTERIOR_FLOOR_Y + 2.3, -11.4],
     [24.3, INTERIOR_FLOOR_Y, -8.55],
-    0.9,
+    0.48,
   );
   registerHuddleSeat(
     ctx,
     huddleGroup,
     'seat-huddle-tier-3',
     'The Huddle Timber Step (Upper Tier)',
-    [23.4, INTERIOR_FLOOR_Y + 0.9, -11.4],
-    [37.4, 2.3, -11.4],
+    [23.4, INTERIOR_FLOOR_Y + 0.84, -11.4],
+    [37.4, INTERIOR_FLOOR_Y + 2.3, -11.4],
     [23.4, INTERIOR_FLOOR_Y, -8.55],
-    1.32,
+    0.48,
   );
 
   // =========================================================================
@@ -994,7 +991,7 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
     'seat-huddle-lounge-1',
     'The Huddle Modular Lounge (South-West)',
     [22.8, INTERIOR_FLOOR_Y + 0.04, 2.25],
-    [37.4, 2.3, -11.4],
+    [37.4, INTERIOR_FLOOR_Y + 2.3, -11.4],
     [22.8, INTERIOR_FLOOR_Y, 1.45],
   );
   registerHuddleSeat(
@@ -1003,7 +1000,7 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
     'seat-huddle-lounge-2',
     'The Huddle Modular Lounge (South-East)',
     [24.8, INTERIOR_FLOOR_Y + 0.04, 2.25],
-    [37.4, 2.3, -11.4],
+    [37.4, INTERIOR_FLOOR_Y + 2.3, -11.4],
     [24.8, INTERIOR_FLOOR_Y, 1.45],
   );
   registerHuddleSeat(
@@ -1012,7 +1009,7 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
     'seat-huddle-lounge-3',
     'The Huddle Acoustic Ottoman',
     [25.6, INTERIOR_FLOOR_Y + 0.04, 0.35],
-    [37.4, 2.3, -11.4],
+    [37.4, INTERIOR_FLOOR_Y + 2.3, -11.4],
     [25.6, INTERIOR_FLOOR_Y, -0.55],
   );
 
@@ -1065,7 +1062,7 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
         `seat-huddle-chair-${wSeatIdx}`,
         `The Huddle Workshop Table Seat ${wSeatIdx}`,
         [cd.x, INTERIOR_FLOOR_Y + 0.04, cd.z],
-        [37.4, 2.3, -11.4],
+        [37.4, INTERIOR_FLOOR_Y + 2.3, -11.4],
         [cd.x, INTERIOR_FLOOR_Y, cd.z + 0.82],
       );
       wSeatIdx++;
@@ -1090,7 +1087,7 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
     [24.0, -8.8, 4.65],
     [34.0, -8.6, 4.65],
   ]) {
-    const pend = buildPendantLight(ctx, STANDARD_CEILING_Y, drop, 0.2);
+    const pend = buildPendantLight(ctx, STANDARD_CEILING_Y, INTERIOR_FLOOR_Y + drop, 0.2);
     pend.position.set(px, 0, pz);
     huddleGroup.add(pend);
   }

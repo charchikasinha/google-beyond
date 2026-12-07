@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import type { ActivityMode, TimeOfDay } from '../../types/world';
+import { SITE_ANCHORS, STREET_BOUNDS } from '../siteLayout';
+
+const SHORELINE_X = SITE_ANCHORS.shorelineBikePath.position[0]; // -62
+// Matches Charleston Rd bikeway deck center (Z = 60.5, Z:[57.8, 63.2]) anchored to charlestonBikePath
+const CHARLESTON_Z = SITE_ANCHORS.charlestonBikePath.position[2] + 0.5; // 60.5
+const VISITOR_DRIVE_CENTER_Z = (STREET_BOUNDS.minZ + STREET_BOUNDS.maxZ) * 0.5; // 20.5
 
 interface GBikeColorway {
   frame: string;
@@ -37,7 +43,7 @@ const BIKE_ROUTES: BikeRouteSpec[] = [
   // N. Shoreline Blvd Bikeway (X ≈ -62, North-South)
   {
     axis: 'z',
-    laneCoord: -63.0,
+    laneCoord: SHORELINE_X - 1.0,
     direction: 1,
     minCoord: -58,
     maxCoord: 64,
@@ -53,7 +59,7 @@ const BIKE_ROUTES: BikeRouteSpec[] = [
   },
   {
     axis: 'z',
-    laneCoord: -60.0,
+    laneCoord: SHORELINE_X + 2.0,
     direction: -1,
     minCoord: -58,
     maxCoord: 64,
@@ -69,7 +75,7 @@ const BIKE_ROUTES: BikeRouteSpec[] = [
   },
   {
     axis: 'z',
-    laneCoord: -63.0,
+    laneCoord: SHORELINE_X - 1.0,
     direction: 1,
     minCoord: -58,
     maxCoord: 64,
@@ -85,7 +91,7 @@ const BIKE_ROUTES: BikeRouteSpec[] = [
   },
   {
     axis: 'z',
-    laneCoord: -60.0,
+    laneCoord: SHORELINE_X + 2.0,
     direction: -1,
     minCoord: -58,
     maxCoord: 64,
@@ -99,10 +105,10 @@ const BIKE_ROUTES: BikeRouteSpec[] = [
     helmetColor: '#e85d52',
     hasBackpack: true,
   },
-  // Charleston Rd Bikeway (Z ≈ 58, West-East)
+  // Charleston Rd Bikeway (Z ≈ 60, aligned to SITE_ANCHORS.charlestonBikePath)
   {
     axis: 'x',
-    laneCoord: 59.5,
+    laneCoord: CHARLESTON_Z + 1.4,
     direction: 1,
     minCoord: -68,
     maxCoord: 70,
@@ -118,7 +124,7 @@ const BIKE_ROUTES: BikeRouteSpec[] = [
   },
   {
     axis: 'x',
-    laneCoord: 56.5,
+    laneCoord: CHARLESTON_Z - 1.3,
     direction: -1,
     minCoord: -68,
     maxCoord: 70,
@@ -134,7 +140,7 @@ const BIKE_ROUTES: BikeRouteSpec[] = [
   },
   {
     axis: 'x',
-    laneCoord: 59.5,
+    laneCoord: CHARLESTON_Z + 1.4,
     direction: 1,
     minCoord: -68,
     maxCoord: 70,
@@ -150,7 +156,7 @@ const BIKE_ROUTES: BikeRouteSpec[] = [
   },
   {
     axis: 'x',
-    laneCoord: 56.5,
+    laneCoord: CHARLESTON_Z - 1.3,
     direction: -1,
     minCoord: -68,
     maxCoord: 70,
@@ -163,6 +169,39 @@ const BIKE_ROUTES: BikeRouteSpec[] = [
     riderPants: '#2b313a',
     helmetColor: '#2d3440',
     hasBackpack: true,
+  },
+  // Visitor Drive Campus Street (Z ≈ 20.5, slow gentle campus cyclists between terrace & South Art Plaza)
+  {
+    axis: 'x',
+    laneCoord: VISITOR_DRIVE_CENTER_Z + 1.5,
+    direction: 1,
+    minCoord: STREET_BOUNDS.minX + 4,
+    maxCoord: STREET_BOUNDS.maxX - 2,
+    startFrac: 0.34,
+    speed: 3.1,
+    colorwayIndex: 1,
+    minActivity: 'lively',
+    riderSkin: '#ecc2a1',
+    riderTop: '#486e66',
+    riderPants: '#2c3440',
+    helmetColor: '#f5f6f8',
+    hasBackpack: true,
+  },
+  {
+    axis: 'x',
+    laneCoord: VISITOR_DRIVE_CENTER_Z - 1.5,
+    direction: -1,
+    minCoord: STREET_BOUNDS.minX + 4,
+    maxCoord: STREET_BOUNDS.maxX - 2,
+    startFrac: 0.72,
+    speed: 2.85,
+    colorwayIndex: 0,
+    minActivity: 'event',
+    riderSkin: '#bd835b',
+    riderTop: '#355c8a',
+    riderPants: '#3a3f47',
+    helmetColor: '#e6b43c',
+    hasBackpack: false,
   },
 ];
 
@@ -259,9 +298,9 @@ function addTubeBetween(
 }
 
 /**
- * Builds 8 detailed Google-colored GBikes with spinning spoked wheels,
+ * Builds 10 detailed Google-colored GBikes with spinning spoked wheels,
  * authentic primary color frames/baskets, and pedaling cyclists cruising
- * along N. Shoreline Blvd and Charleston Rd bikeways in both directions.
+ * along N. Shoreline Blvd, Charleston Rd (Z ≈ 60), and Visitor Drive (Z ≈ 20.5).
  */
 export function createGBikeFleet(): GBikeFleetHandle {
   const group = new THREE.Group();

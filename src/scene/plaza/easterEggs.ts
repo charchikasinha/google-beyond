@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Interactable } from '../../types/world';
 import { EASTER_EGGS, type EasterEggItem } from '../../data/siteContent';
+import { getGroundHeight } from '../siteLayout';
 import { useWorldStore } from '../../state/useWorldStore';
 
 export interface EasterEggsBuildResult {
@@ -453,13 +454,14 @@ export function buildEasterEggs(): EasterEggsBuildResult {
   EASTER_EGGS.forEach((egg, idx) => {
     const root = new THREE.Group();
     root.name = egg.id;
-    const baseY = egg.position[1];
+    const groundY = getGroundHeight(egg.position[0], egg.position[2]);
+    const baseY = Math.max(egg.position[1], groundY + 0.42);
     root.position.set(egg.position[0], baseY, egg.position[2]);
 
     const { model, propeller, wings } = buildEggSculpture(egg, trackGeo, trackMat);
     root.add(model);
 
-    // Subtle shimmering Google-colored aura ring hovering just above the ground
+    // Subtle shimmering Google-colored aura ring hovering cleanly 3cm above the local ground/terrace/deck!
     const ringMat = trackMat(
       new THREE.MeshBasicMaterial({
         color: egg.accentColor ?? GOOGLE_COLORS[idx % GOOGLE_COLORS.length],
@@ -470,7 +472,7 @@ export function buildEasterEggs(): EasterEggsBuildResult {
       }),
     );
     const haloRing = new THREE.Mesh(ringGeo, ringMat);
-    haloRing.position.y = -(baseY - 0.05);
+    haloRing.position.y = groundY + 0.03 - baseY;
     root.add(haloRing);
 
     // Generous invisible click sphere so small sculptures are joyful and easy to click
@@ -504,7 +506,7 @@ export function buildEasterEggs(): EasterEggsBuildResult {
       subtitle: egg.fact,
       promptText: `Collect Easter Egg · ${egg.title}`,
       zone: egg.zone,
-      position: [...egg.position],
+      position: [egg.position[0], baseY, egg.position[2]],
       mesh: root,
       radius: 9.5,
       payloadId: egg.id,
