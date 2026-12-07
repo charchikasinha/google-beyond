@@ -47,7 +47,7 @@ export class PlazaTextureFactory {
    * so alphaTest & customDepthMaterial cast real lacy dappled shadows on the plaza!
    */
   createOrbVoronoiTexture(): OrbVoronoiTextureSet {
-    const size = 1024;
+    const size = 512;
     const [cDiff, ctxD] = makeCanvas(size, size);
     const [cAlpha, ctxA] = makeCanvas(size, size);
     const [cBump, ctxB] = makeCanvas(size, size);
@@ -172,24 +172,24 @@ export class PlazaTextureFactory {
     }
 
     // Secondary delicate filigree perforations along thicker ribs
-    for (let i = 0; i < 190; i++) {
+    for (let i = 0; i < 110; i++) {
       const px = rand() * size;
       const py = rand() * size;
-      const r = 4.5 + rand() * 8.5;
+      const r = 2.5 + rand() * 4.5;
       drawPore(px, py, r, r * (0.7 + rand() * 0.5), rand() * Math.PI);
     }
 
     // Tiny metallic rivet dots along struts (nodding to the 217,847 hand-installed rivets)
     ctxD.fillStyle = 'rgba(160, 170, 184, 0.55)';
     ctxB.fillStyle = '#ffffff';
-    for (let i = 0; i < 620; i++) {
+    for (let i = 0; i < 240; i++) {
       const rx = rand() * size;
       const ry = rand() * size;
       ctxD.beginPath();
-      ctxD.arc(rx, ry, 1.4, 0, Math.PI * 2);
+      ctxD.arc(rx, ry, 1.0, 0, Math.PI * 2);
       ctxD.fill();
       ctxB.beginPath();
-      ctxB.arc(rx, ry, 1.5, 0, Math.PI * 2);
+      ctxB.arc(rx, ry, 1.0, 0, Math.PI * 2);
       ctxB.fill();
     }
 
@@ -198,7 +198,7 @@ export class PlazaTextureFactory {
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
       tex.repeat.set(5, 3);
-      tex.anisotropy = 8;
+      tex.anisotropy = 4;
       tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       tex.needsUpdate = true;
       return this.track(tex);
@@ -216,7 +216,7 @@ export class PlazaTextureFactory {
    * *Curious* (>160,000 real U.S. pennies standing edge-on in furry rows).
    */
   createCopperPennyTexture(): PlazaPBRSet {
-    const size = 512;
+    const size = 256;
     const [cDiff, ctxD] = makeCanvas(size, size);
     const [cRough, ctxR] = makeCanvas(size, size);
     const [cBump, ctxB] = makeCanvas(size, size);
@@ -237,64 +237,37 @@ export class PlazaTextureFactory {
       '#9c4e29',
       '#cd7948',
       '#a8623d',
-      '#7d4c32', // aged dark penny
+      '#7d4c32',
       '#bf7a4b',
     ];
 
-    const rows = 44;
-    const cols = 32;
+    const rows = 26;
+    const cols = 18;
     const rowH = size / rows;
     const colW = size / cols;
 
     for (let r = 0; r < rows; r++) {
       const offsetX = (r % 2) * (colW * 0.5);
       for (let c = -1; c <= cols; c++) {
-        const cx = c * colW + offsetX + (rand() - 0.5) * 2.5;
-        const cy = r * rowH + (rand() - 0.5) * 1.8;
-        const w = colW * (0.76 + rand() * 0.2);
-        const h = rowH * (0.68 + rand() * 0.25);
-        const tilt = (rand() - 0.5) * 0.22;
-
+        const cx = c * colW + offsetX + (rand() - 0.5) * 1.5;
+        const cy = r * rowH + (rand() - 0.5) * 1.1;
+        const w = colW * (0.78 + rand() * 0.18);
+        const h = rowH * (0.68 + rand() * 0.24);
         const baseColor = copperPalette[Math.floor(rand() * copperPalette.length)];
 
-        // Edge-on penny crescent/pill glint
-        ctxD.save();
-        ctxD.translate(cx, cy);
-        ctxD.rotate(tilt);
-        const grad = ctxD.createLinearGradient(0, -h * 0.5, 0, h * 0.5);
-        grad.addColorStop(0, '#f3b685');
-        grad.addColorStop(0.45, baseColor);
-        grad.addColorStop(1, '#582c16');
-        ctxD.fillStyle = grad;
-        ctxD.beginPath();
-        ctxD.roundRect(-w * 0.5, -h * 0.5, w, h, h * 0.45);
-        ctxD.fill();
-        ctxD.restore();
+        ctxD.fillStyle = baseColor;
+        ctxD.fillRect(cx - w * 0.5, cy - h * 0.5, w, h);
+        ctxD.fillStyle = 'rgba(248, 198, 152, 0.52)';
+        ctxD.fillRect(cx - w * 0.45, cy - h * 0.5, w * 0.9, h * 0.28);
 
-        // Varied roughness: bright newly minted pennies vs weathered bronze pennies
-        const rVal = 52 + Math.floor(rand() * 88);
-        ctxR.save();
-        ctxR.translate(cx, cy);
-        ctxR.rotate(tilt);
+        const rVal = 56 + Math.floor(rand() * 82);
         ctxR.fillStyle = `rgb(${rVal},${rVal},${rVal})`;
-        ctxR.beginPath();
-        ctxR.roundRect(-w * 0.5, -h * 0.5, w, h, h * 0.45);
-        ctxR.fill();
-        ctxR.restore();
+        ctxR.fillRect(cx - w * 0.5, cy - h * 0.5, w, h);
 
-        // Strong tactile edge ridge bump
-        ctxB.save();
-        ctxB.translate(cx, cy);
-        ctxB.rotate(tilt);
-        const bGrad = ctxB.createLinearGradient(0, -h * 0.5, 0, h * 0.5);
-        bGrad.addColorStop(0, '#f8f8f8');
-        bGrad.addColorStop(0.5, '#a8a8a8');
-        bGrad.addColorStop(1, '#262626');
-        ctxB.fillStyle = bGrad;
-        ctxB.beginPath();
-        ctxB.roundRect(-w * 0.5, -h * 0.5, w, h, h * 0.45);
-        ctxB.fill();
-        ctxB.restore();
+        ctxB.fillStyle = '#d8d8d8';
+        ctxB.fillRect(cx - w * 0.5, cy - h * 0.5, w, h * 0.55);
+        ctxB.fillStyle = '#525252';
+        ctxB.fillRect(cx - w * 0.5, cy + h * 0.05, w, h * 0.45);
       }
     }
 
@@ -303,7 +276,7 @@ export class PlazaTextureFactory {
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
       tex.repeat.set(4, 3);
-      tex.anisotropy = 8;
+      tex.anisotropy = 4;
       tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       tex.needsUpdate = true;
       return this.track(tex);
@@ -320,7 +293,7 @@ export class PlazaTextureFactory {
    * Rough-hewn Sierra Nevada speckled granite texture for Zachary Coffin's *Rockspinner*.
    */
   createGraniteTexture(): PlazaPBRSet {
-    const size = 512;
+    const size = 256;
     const [cDiff, ctxD] = makeCanvas(size, size);
     const [cRough, ctxR] = makeCanvas(size, size);
     const [cBump, ctxB] = makeCanvas(size, size);
@@ -335,18 +308,18 @@ export class PlazaTextureFactory {
 
     // Broad warm mineral & lichen patches
     const patches = ['#a79f92', '#7e7971', '#b4a58f', '#6d6963', '#9d8f7d'];
-    for (let i = 0; i < 160; i++) {
+    for (let i = 0; i < 80; i++) {
       ctxD.globalAlpha = 0.25;
       ctxD.fillStyle = patches[Math.floor(rand() * patches.length)];
       ctxD.beginPath();
-      ctxD.arc(rand() * size, rand() * size, 14 + rand() * 44, 0, Math.PI * 2);
+      ctxD.arc(rand() * size, rand() * size, 8 + rand() * 22, 0, Math.PI * 2);
       ctxD.fill();
     }
     ctxD.globalAlpha = 1;
 
     // Quartz, feldspar, and dark biotite mineral speckles
     const grains = ['#ece9e2', '#d7d2c8', '#3c3a37', '#55524d', '#baa78c', '#c9c4ba'];
-    for (let i = 0; i < 7500; i++) {
+    for (let i = 0; i < 1800; i++) {
       const x = rand() * size;
       const y = rand() * size;
       const r = 0.9 + rand() * 2.6;
@@ -391,7 +364,7 @@ export class PlazaTextureFactory {
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
       tex.repeat.set(3, 3);
-      tex.anisotropy = 8;
+      tex.anisotropy = 4;
       tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       tex.needsUpdate = true;
       return this.track(tex);
@@ -408,7 +381,7 @@ export class PlazaTextureFactory {
    * Smooth California river-cobble bed texture for rainwater bioswales.
    */
   createRiverCobbleTexture(): PlazaPBRSet {
-    const size = 512;
+    const size = 256;
     const [cDiff, ctxD] = makeCanvas(size, size);
     const [cRough, ctxR] = makeCanvas(size, size);
     const [cBump, ctxB] = makeCanvas(size, size);
@@ -431,11 +404,11 @@ export class PlazaTextureFactory {
       '#9c9284',
     ];
 
-    for (let i = 0; i < 420; i++) {
+    for (let i = 0; i < 170; i++) {
       const x = rand() * size;
       const y = rand() * size;
-      const rx = 8 + rand() * 14;
-      const ry = 6 + rand() * 11;
+      const rx = 4 + rand() * 7;
+      const ry = 3 + rand() * 6;
       const rot = rand() * Math.PI;
       const col = cobbleColors[Math.floor(rand() * cobbleColors.length)];
 
@@ -489,7 +462,7 @@ export class PlazaTextureFactory {
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
       tex.repeat.set(4, 10);
-      tex.anisotropy = 8;
+      tex.anisotropy = 4;
       tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       tex.needsUpdate = true;
       return this.track(tex);
@@ -513,7 +486,7 @@ export class PlazaTextureFactory {
     ctx.fillStyle = '#cfc1a9';
     ctx.fillRect(0, 0, size, size);
 
-    for (let i = 0; i < 4800; i++) {
+    for (let i = 0; i < 1400; i++) {
       const x = rand() * size;
       const y = rand() * size;
       const r = 1 + rand() * 1.8;
@@ -546,7 +519,7 @@ export class PlazaTextureFactory {
     ctx.fillRect(0, 0, w, h);
 
     // Fine aggregate speckle
-    for (let i = 0; i < 3600; i++) {
+    for (let i = 0; i < 900; i++) {
       const x = rand() * w;
       const y = rand() * h;
       ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.09)';
@@ -897,7 +870,7 @@ export class PlazaTextureFactory {
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
       tex.repeat.set(1, 1);
-      tex.anisotropy = 8;
+      tex.anisotropy = 4;
       tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       tex.needsUpdate = true;
       return this.track(tex);
@@ -964,7 +937,7 @@ export class PlazaTextureFactory {
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
       tex.repeat.set(16, 1.4);
-      tex.anisotropy = 8;
+      tex.anisotropy = 4;
       tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       tex.needsUpdate = true;
       return this.track(tex);

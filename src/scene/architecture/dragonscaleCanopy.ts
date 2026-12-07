@@ -1311,24 +1311,8 @@ export function buildDragonscaleCanopy(ctx: SceneModuleContext): DragonscaleCano
   dlInst.instanceMatrix.needsUpdate = true;
   group.add(dlInst);
 
-  const overhangLightCoords: Array<[number, number, number]> = [
-    [-34, 12.2, 8.2], // Above Google Store & Pinwheel Promenade
-    [-13, 12.6, 8.2], // Above Pop-Up Promenade
-    [7, 12.6, 8.6], // Above Café @ Mountain View & Dark-Wood Deck
-    [31, 12.2, 8.2], // Above The Huddle South Terrace
-    [-52, 11.4, -6.0], // West Arrival Court (ADA Ramp & Shoreline entrance)
-    [47, 11.4, -6.0], // East Native Oak Terrace
-  ];
-  const overhangLights: THREE.PointLight[] = [];
-  for (const [lx, ly, lz] of overhangLightCoords) {
-    const pl = new THREE.PointLight('#ffbf78', 0, 34, 1.5);
-    pl.position.set(lx, ly, lz);
-    pl.castShadow = false;
-    group.add(pl);
-    overhangLights.push(pl);
-  }
-
-  // Smoothly interpolated Day/Night lighting response state
+  // Smoothly interpolated Day/Night lighting response state (emissive downlights + soffit glow;
+  // nocturnal PointLight budget is consolidated into interiors + atmosphere lighting rig)
   const targetValues = {
     warmGlow: 0.0,
     roofSheen: 1.75,
@@ -1439,10 +1423,6 @@ export function buildDragonscaleCanopy(ctx: SceneModuleContext): DragonscaleCano
     dlMat.emissiveIntensity = fixtureGlow;
     eaveLedMat.emissiveIntensity = 0.08 + currentValues.warmGlow * 1.65;
     mastUplightMat.emissiveIntensity = 0.1 + currentValues.warmGlow * 1.8;
-
-    for (let i = 0; i < overhangLights.length; i++) {
-      overhangLights[i].intensity = currentValues.lightIntensity;
-    }
   }
 
   updateLighting(ctx.getTimeOfDay(), 1, 0);

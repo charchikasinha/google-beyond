@@ -13,58 +13,13 @@ interface NightFillSpec {
 
 const NIGHT_FILL_SPECS: NightFillSpec[] = [
   {
-    id: 'night-fill-google-store',
-    position: [-34, 4.8, -5],
-    color: '#ffd098',
-    maxIntensity: 16,
-    distance: 34,
-    decay: 1.55,
-    keepOnLow: false,
-  },
-  {
-    id: 'night-fill-popup-concourse',
-    position: [-13, 5.2, -8.5],
-    color: '#ffd7a8',
-    maxIntensity: 14,
-    distance: 30,
-    decay: 1.55,
-    keepOnLow: true,
-  },
-  {
-    id: 'night-fill-cafe',
-    position: [7, 4.8, -5],
-    color: '#ffc785',
-    maxIntensity: 18,
-    distance: 34,
-    decay: 1.55,
-    keepOnLow: false,
-  },
-  {
-    id: 'night-fill-huddle',
-    position: [31, 4.8, -5],
-    color: '#ffd094',
-    maxIntensity: 15,
-    distance: 32,
-    decay: 1.55,
-    keepOnLow: false,
-  },
-  {
-    id: 'night-fill-patio-overhang',
-    position: [6, 5.8, 10.5],
-    color: '#ffbe78',
-    maxIntensity: 16,
-    distance: 34,
-    decay: 1.55,
-    keepOnLow: true,
-  },
-  {
     id: 'night-fill-plaza-orb',
-    position: [2, 6.4, 30],
+    position: [2, 8.5, 28],
     color: '#ffd19c',
-    maxIntensity: 14,
-    distance: 40,
-    decay: 1.5,
-    keepOnLow: false,
+    maxIntensity: 24,
+    distance: 62,
+    decay: 1.45,
+    keepOnLow: true,
   },
 ];
 
@@ -104,7 +59,7 @@ export function createLightingRig(): LightingRigHandle {
   keyLight.target.position.set(0, 0, 6);
   keyLight.position.set(-45, 75, 58);
 
-  keyLight.shadow.mapSize.set(2048, 2048);
+  keyLight.shadow.mapSize.set(1024, 1024);
   keyLight.shadow.camera.left = -76;
   keyLight.shadow.camera.right = 76;
   keyLight.shadow.camera.top = 72;
@@ -113,7 +68,7 @@ export function createLightingRig(): LightingRigHandle {
   keyLight.shadow.camera.far = 235;
   keyLight.shadow.bias = -0.00032;
   keyLight.shadow.normalBias = 0.036;
-  keyLight.shadow.radius = 2.4;
+  keyLight.shadow.radius = 2.0;
 
   group.add(keyLight);
   group.add(keyLight.target);
@@ -125,18 +80,18 @@ export function createLightingRig(): LightingRigHandle {
   group.add(fillLight);
   group.add(fillLight.target);
 
-  // 4. Warm architectural interior & plaza nocturnal fill lights
+  // 4. Warm architectural plaza nocturnal fill light (always visible so toggling time never recompiles shaders)
   const nightFills: NightFillEntry[] = NIGHT_FILL_SPECS.map((spec) => {
     const light = new THREE.PointLight(spec.color, 0, spec.distance, spec.decay);
     light.position.set(spec.position[0], spec.position[1], spec.position[2]);
     light.name = spec.id;
-    light.visible = false;
+    light.visible = true;
     group.add(light);
     return { light, spec };
   });
 
-  let currentQuality: GraphicsQuality = 'high';
-  let currentShadowSize = 2048;
+  let currentQuality: GraphicsQuality = 'medium';
+  let currentShadowSize = 1024;
 
   const setQuality = (quality: GraphicsQuality) => {
     currentQuality = quality;
@@ -179,11 +134,8 @@ export function createLightingRig(): LightingRigHandle {
         const entry = nightFills[i];
         const allowed = currentQuality !== 'low' || entry.spec.keepOnLow;
         if (!active || !allowed) {
-          entry.light.visible = false;
           entry.light.intensity = 0;
         } else {
-          entry.light.visible = true;
-          // Very subtle organic architectural luminance warmth (almost imperceptible breathing)
           const microShimmer = 0.985 + 0.015 * Math.sin(elapsed * 0.7 + i * 1.9);
           entry.light.intensity = entry.spec.maxIntensity * factor * microShimmer;
         }

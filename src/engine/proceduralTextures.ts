@@ -35,7 +35,7 @@ function finalizeTexture(
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
-  tex.anisotropy = 8;
+  tex.anisotropy = 4;
   tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   tex.needsUpdate = true;
   return tex;
@@ -213,7 +213,7 @@ function buildTerrazzoFloor(): PBRTextureSet {
   }
 
   const chipColors = ['#d8d0c1', '#c7bfb0', '#9f988c', '#b7a896', '#f6f3ec', '#878b8e'];
-  for (let i = 0; i < 650; i++) {
+  for (let i = 0; i < 340; i++) {
     const cx = rand() * size;
     const cy = rand() * size;
     const rx = 1.5 + rand() * 5.2;
@@ -282,7 +282,7 @@ function buildPlazaConcrete(): PBRTextureSet {
   }
 
   // Fine mineral sand aggregate speckle
-  for (let i = 0; i < 2400; i++) {
+  for (let i = 0; i < 900; i++) {
     const x = rand() * size;
     const y = rand() * size;
     const dark = rand() > 0.5;
@@ -417,7 +417,7 @@ function buildTreeBark(): PBRTextureSet {
 }
 
 function buildNativeGround(): PBRTextureSet {
-  const size = 512;
+  const size = 256;
   const [cDiff, ctxD] = makeCanvas(size, size);
   const [cRough, ctxR] = makeCanvas(size, size);
   const [cBump, ctxB] = makeCanvas(size, size);
@@ -432,10 +432,10 @@ function buildNativeGround(): PBRTextureSet {
 
   // Warm California meadow patches (sage, olive grass, decomposed granite earth)
   const patches = ['#778c52', '#5f7342', '#8a9155', '#9d8c68', '#687a49'];
-  for (let i = 0; i < 320; i++) {
+  for (let i = 0; i < 140; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const rad = 10 + rand() * 34;
+    const rad = 6 + rand() * 18;
     ctxD.fillStyle = patches[Math.floor(rand() * patches.length)];
     ctxD.globalAlpha = 0.28;
     ctxD.beginPath();
@@ -445,7 +445,7 @@ function buildNativeGround(): PBRTextureSet {
   ctxD.globalAlpha = 1;
 
   // Blades & natural mulch noise
-  for (let i = 0; i < 4200; i++) {
+  for (let i = 0; i < 1100; i++) {
     const x = rand() * size;
     const y = rand() * size;
     const len = 3 + rand() * 6;
@@ -482,7 +482,7 @@ function buildAsphaltPath(): PBRTextureSet {
   ctxB.fillStyle = '#808080';
   ctxB.fillRect(0, 0, size, size);
 
-  for (let i = 0; i < 3200; i++) {
+  for (let i = 0; i < 950; i++) {
     const x = rand() * size;
     const y = rand() * size;
     const light = rand() > 0.5;
@@ -730,7 +730,7 @@ class ProceduralTexturesImpl implements ProceduralTextureLibrary {
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 8;
+    tex.anisotropy = 4;
     tex.needsUpdate = true;
     this.extraTextures.push(tex);
     return tex;

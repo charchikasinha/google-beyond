@@ -3030,26 +3030,8 @@ export function buildHardscape(
   headGlowInst.instanceMatrix.needsUpdate = true;
   group.add(poleInst, headInst, headGlowInst);
 
-  // 6 strategic warm evening PointLight pools illuminating stairs, Visitor Drive crosswalks & South Art Plaza
-  const poolCoords: Array<[number, number, number]> = [
-    [-34, 2.8, 17.5],
-    [-18, 2.8, 25.0],
-    [4, 2.8, 24.5],
-    [-28, 1.6, 36.0],
-    [16, 1.6, 42.0],
-    [35, 1.6, 34.0],
-  ];
-  const pathLights: THREE.PointLight[] = [];
-  for (const [lx, ly, lz] of poolCoords) {
-    const pt = new THREE.PointLight('#ffbe73', 0, 16, 1.7);
-    pt.position.set(lx, ly, lz);
-    pt.castShadow = false;
-    group.add(pt);
-    pathLights.push(pt);
-  }
-
+  // Bollards glow warmly via emissive lenses at dusk/night (consolidated PointLights live in lighting rig)
   let currentGlow = 0;
-  let graphicsQuality: GraphicsQuality = ctx.getGraphicsQuality();
 
   const targetGlowForTime = (t: TimeOfDay): number => {
     switch (t) {
@@ -3068,18 +3050,13 @@ export function buildHardscape(
 
   const update = (dt: number, _elapsed: number, timeOfDay: TimeOfDay) => {
     const target = targetGlowForTime(timeOfDay);
+    if (Math.abs(target - currentGlow) < 0.001) return;
     currentGlow += (target - currentGlow) * Math.min(1, dt * 3.5);
-
     bollardLensMat.emissiveIntensity = 0.08 + currentGlow * 3.8;
-    const enablePools = graphicsQuality !== 'low';
-    const lightIntensity = enablePools ? currentGlow * 5.6 : 0;
-    for (let i = 0; i < pathLights.length; i++) {
-      pathLights[i].intensity = lightIntensity;
-    }
   };
 
-  const setGraphicsQuality = (quality: GraphicsQuality) => {
-    graphicsQuality = quality;
+  const setGraphicsQuality = (_quality: GraphicsQuality) => {
+    // Kept for interface compatibility
   };
 
   const dispose = () => {

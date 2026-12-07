@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ArrowRight, Compass } from 'lucide-react';
 import type { WorldControllerHandle } from '../../types/world';
 import { useWorldStore } from '../../state/useWorldStore';
@@ -12,7 +12,7 @@ const CINEMATIC_DURATION_MS = 7800;
 
 export const CinematicLaunchOverlay: React.FC<CinematicLaunchOverlayProps> = ({ world }) => {
   const startGuidedTour = useWorldStore((s) => s.startGuidedTour);
-  const [progress, setProgress] = useState(0);
+  const progressBarRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     let raf = 0;
@@ -20,7 +20,9 @@ export const CinematicLaunchOverlay: React.FC<CinematicLaunchOverlayProps> = ({ 
 
     const tick = (now: number) => {
       const pct = Math.min(1, (now - start) / CINEMATIC_DURATION_MS);
-      setProgress(pct);
+      if (progressBarRef.current) {
+        progressBarRef.current.style.transform = `scaleX(${pct})`;
+      }
       if (pct < 1) {
         raf = requestAnimationFrame(tick);
       }
@@ -115,8 +117,9 @@ export const CinematicLaunchOverlay: React.FC<CinematicLaunchOverlayProps> = ({ 
           <div className="mt-4 flex w-60 flex-col items-center gap-1.5">
             <div className="h-[3px] w-full overflow-hidden rounded-full bg-white/15">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#4285F4] via-[#34A853] to-[#FBBC04] transition-[width] duration-75 ease-linear"
-                style={{ width: `${Math.round(progress * 100)}%` }}
+                ref={progressBarRef}
+                className="h-full w-full origin-left rounded-full bg-gradient-to-r from-[#4285F4] via-[#34A853] to-[#FBBC04]"
+                style={{ transform: 'scaleX(0)' }}
               />
             </div>
             <span className="text-[11px] text-slate-300/75">

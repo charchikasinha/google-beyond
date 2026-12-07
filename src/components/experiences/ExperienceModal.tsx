@@ -1,21 +1,52 @@
-import React, { useEffect } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import type { WorldControllerHandle } from '../../types/world';
 import { useWorldStore } from '../../state/useWorldStore';
-import { ProductInspector3D } from './ProductInspector3D';
-import { CafeMenuModal } from './CafeMenuModal';
-import { HuddleEventsModal } from './HuddleEventsModal';
-import { ArchitectureHotspotModal, ArtDetailModal } from './ArtAndArchModal';
-import { PopupMakersModal } from './PopupMakersModal';
-import { DoodleGalleryModal, GoogleHistoryModal } from './HistoryAndDoodlesModal';
-import { ChromeDinoModal } from './ChromeDinoModal';
-import { GeminiLiveModal } from './GeminiLiveModal';
-import { AndroidMascotModal } from './AndroidMascotModal';
-import {
-  AvatarCustomizerModal,
-  DiscoveryLogModal,
-  HelpControlsModal,
-  PhotoPreviewModal,
-} from './UtilityModals';
+
+const ProductInspector3D = lazy(() =>
+  import('./ProductInspector3D').then((m) => ({ default: m.ProductInspector3D })),
+);
+const CafeMenuModal = lazy(() =>
+  import('./CafeMenuModal').then((m) => ({ default: m.CafeMenuModal })),
+);
+const HuddleEventsModal = lazy(() =>
+  import('./HuddleEventsModal').then((m) => ({ default: m.HuddleEventsModal })),
+);
+const ArchitectureHotspotModal = lazy(() =>
+  import('./ArtAndArchModal').then((m) => ({ default: m.ArchitectureHotspotModal })),
+);
+const ArtDetailModal = lazy(() =>
+  import('./ArtAndArchModal').then((m) => ({ default: m.ArtDetailModal })),
+);
+const PopupMakersModal = lazy(() =>
+  import('./PopupMakersModal').then((m) => ({ default: m.PopupMakersModal })),
+);
+const DoodleGalleryModal = lazy(() =>
+  import('./HistoryAndDoodlesModal').then((m) => ({ default: m.DoodleGalleryModal })),
+);
+const GoogleHistoryModal = lazy(() =>
+  import('./HistoryAndDoodlesModal').then((m) => ({ default: m.GoogleHistoryModal })),
+);
+const ChromeDinoModal = lazy(() =>
+  import('./ChromeDinoModal').then((m) => ({ default: m.ChromeDinoModal })),
+);
+const GeminiLiveModal = lazy(() =>
+  import('./GeminiLiveModal').then((m) => ({ default: m.GeminiLiveModal })),
+);
+const AndroidMascotModal = lazy(() =>
+  import('./AndroidMascotModal').then((m) => ({ default: m.AndroidMascotModal })),
+);
+const AvatarCustomizerModal = lazy(() =>
+  import('./UtilityModals').then((m) => ({ default: m.AvatarCustomizerModal })),
+);
+const DiscoveryLogModal = lazy(() =>
+  import('./UtilityModals').then((m) => ({ default: m.DiscoveryLogModal })),
+);
+const HelpControlsModal = lazy(() =>
+  import('./UtilityModals').then((m) => ({ default: m.HelpControlsModal })),
+);
+const PhotoPreviewModal = lazy(() =>
+  import('./UtilityModals').then((m) => ({ default: m.PhotoPreviewModal })),
+);
 
 export interface ExperienceModalProps {
   world: WorldControllerHandle | null;
@@ -180,7 +211,15 @@ export const ExperienceModal: React.FC<ExperienceModalProps> = ({ world }) => {
       }}
     >
       <div className="max-h-full max-w-full" onMouseDown={(e) => e.stopPropagation()}>
-        {renderContent()}
+        <Suspense
+          fallback={
+            <div className="rounded-2xl border border-white/15 bg-[#121924]/95 px-6 py-4 text-sm text-slate-200 shadow-2xl">
+              Loading experience…
+            </div>
+          }
+        >
+          {renderContent()}
+        </Suspense>
       </div>
     </div>
   );

@@ -1491,13 +1491,9 @@ export function buildArtworks(
   orbGlowCone.position.y = 4.1;
   orbGroup.add(orbGlowCone);
 
-  const orbPointLight = new THREE.PointLight('#ffb76b', 0, 28, 1.4);
-  orbPointLight.position.set(0, 4.4, 0);
+  const orbPointLight = new THREE.PointLight('#ffb76b', 0, 32, 1.4);
+  orbPointLight.position.set(0, 5.4, 0);
   orbGroup.add(orbPointLight);
-
-  const orbCrownLight = new THREE.PointLight('#ffaa55', 0, 22, 1.4);
-  orbCrownLight.position.set(0, 7.8, 0);
-  orbGroup.add(orbCrownLight);
 
   group.add(orbGroup);
 
@@ -1642,12 +1638,12 @@ export function buildArtworks(
       iridescenceThicknessRange: [180, 640],
       clearcoat: 1.0,
       clearcoatRoughness: 0.06,
-      transmission: 0.28,
-      thickness: 0.18,
-      metalness: 0.16,
+      reflectivity: 0.92,
+      envMapIntensity: 1.5,
+      metalness: 0.18,
       roughness: 0.12,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.84,
       flatShading: true,
       side: THREE.DoubleSide,
     }),
@@ -2705,8 +2701,7 @@ export function buildArtworks(
     orbMat.emissiveIntensity = nightBlend * 0.34 * orbPulse;
     orbLuminaireMat.emissiveIntensity = 0.08 + nightBlend * 4.5 * orbPulse;
     orbGlowConeMat.opacity = nightBlend * 0.34 * orbPulse;
-    orbPointLight.intensity = graphicsQuality === 'low' ? 0 : nightBlend * 28.0 * orbPulse;
-    orbCrownLight.intensity = graphicsQuality === 'low' ? 0 : nightBlend * 16.0 * orbPulse;
+    orbPointLight.intensity = graphicsQuality === 'low' ? 0 : nightBlend * 34.0 * orbPulse;
 
     // Fade crisp daytime sun-projected ground shadows on *Go* & *The Orb* smoothly out at dusk/night
     const dayShadowFactor = Math.max(0, 1.0 - nightBlend * 1.55);

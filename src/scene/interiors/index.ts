@@ -100,11 +100,8 @@ export function buildInteriorsModule(ctx: SceneModuleContext): SceneModuleResult
   };
 
   const onGraphicsQualityChange = (quality: GraphicsQuality): void => {
-    qualityScale = quality === 'low' ? 0.72 : quality === 'medium' ? 0.9 : 1.0;
-    // On low quality, disable every second accent point light to trim fragment cost
-    for (let i = 0; i < lights.length; i++) {
-      lights[i].light.visible = quality !== 'low' || i % 2 === 0;
-    }
+    qualityScale = quality === 'low' ? 0.78 : quality === 'medium' ? 0.92 : 1.0;
+    // Keep light visibility constant so Three.js never triggers a full PBR shader recompile
     applyLightingWarmth(currentWarmth);
   };
 

@@ -622,7 +622,7 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
   drawHuddleLedCanvas(ledCtx, activeEvent, 0, 0);
   ledTexture.needsUpdate = true;
 
-  ctx.updatables.push((dt) => {
+  ctx.updatables.push((dt, _elapsed, state) => {
     const storeEventId = useWorldStore.getState().activeHuddleEventId;
     if (storeEventId !== lastStoreEventId) {
       lastStoreEventId = storeEventId;
@@ -640,8 +640,10 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
 
     slideTimer += dt;
     redrawAccum += dt;
+    let slideChanged = false;
     if (slideTimer >= SLIDE_DURATION) {
       slideTimer = 0;
+      slideChanged = true;
       const slideCount = activeEvent.slides?.length ?? 1;
       if (slideIdx + 1 < slideCount) {
         slideIdx += 1;
@@ -652,10 +654,13 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
       } else {
         slideIdx = 0;
       }
-      redrawAccum = 1;
     }
 
-    if (redrawAccum >= 0.25) {
+    // Only upload periodic LED progress bar frames when camera is near The Huddle
+    const dx = state.cameraPosition.x - 31.0;
+    const dz = state.cameraPosition.z - -6.0;
+    const isNearHuddle = dx * dx + dz * dz <= 32 * 32;
+    if (slideChanged || (isNearHuddle && redrawAccum >= 0.5)) {
       redrawAccum = 0;
       drawHuddleLedCanvas(ledCtx, activeEvent, slideIdx, slideTimer / SLIDE_DURATION);
       ledTexture.needsUpdate = true;

@@ -2276,10 +2276,10 @@ function buildStudioModel(itemId: string): SculptureHandles {
     const glassMat = new THREE.MeshPhysicalMaterial({
       color: '#ffffff',
       roughness: 0.06,
-      metalness: 0.02,
-      transmission: 0.15,
+      metalness: 0.04,
+      reflectivity: 0.9,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.16,
       clearcoat: 1.0,
     });
 
@@ -2741,8 +2741,8 @@ function buildStudioModel(itemId: string): SculptureHandles {
       emissive: '#0369a1',
       emissiveIntensity: 0.15,
       roughness: 0.08,
-      metalness: 0.06,
-      transmission: 0.35,
+      metalness: 0.08,
+      reflectivity: 0.9,
       transparent: true,
       opacity: 0.78,
       clearcoat: 1.0,
@@ -3130,7 +3130,7 @@ export const ArtSculpturePreview3D: React.FC<ArtSculpturePreview3DProps> = ({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.1;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 
     const w = Math.max(1, container.clientWidth);
     const h = Math.max(1, container.clientHeight);

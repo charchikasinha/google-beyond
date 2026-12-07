@@ -1399,26 +1399,29 @@ export function createSharedInteriorMaterials(
     ),
     glassClear: track(
       new THREE.MeshPhysicalMaterial({
-        color: '#eef6fc',
+        color: '#e8f4fc',
         roughness: 0.06,
-        metalness: 0.02,
-        transmission: 0.84,
-        thickness: 0.06,
-        ior: 1.5,
+        metalness: 0.08,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.06,
+        reflectivity: 0.92,
+        envMapIntensity: 1.65,
         transparent: true,
-        opacity: 0.44,
+        opacity: 0.34,
+        depthWrite: false,
       }),
     ),
     glassFrosted: track(
       new THREE.MeshPhysicalMaterial({
-        color: '#f0f5f9',
+        color: '#eef4f8',
         roughness: 0.34,
-        metalness: 0.02,
-        transmission: 0.52,
-        thickness: 0.08,
-        ior: 1.46,
+        metalness: 0.05,
+        clearcoat: 0.45,
+        reflectivity: 0.75,
+        envMapIntensity: 1.2,
         transparent: true,
-        opacity: 0.66,
+        opacity: 0.58,
+        depthWrite: false,
       }),
     ),
     fabricOatmeal: track(
@@ -2240,22 +2243,13 @@ export function buildFlooringCeilingsAndLighting(ctx: InteriorBuildContext): voi
     { material: ctx.materials.accentBlueGlow, dayIntensity: 0.55, nightIntensity: 1.65 },
   );
 
-  // 4. Carefully budgeted warm architectural interior PointLights (elevated to INTERIOR_FLOOR_Y = 0.98m)
-  addWarmInteriorLight(ctx, shellGroup, -41.5, INTERIOR_FLOOR_Y + 4.9, -6.5, '#ffefd8', 24, 5.8, 22);
-  addWarmInteriorLight(ctx, shellGroup, -31.8, INTERIOR_FLOOR_Y + 4.2, -4.2, '#ffebd0', 20, 5.2, 20);
-  addWarmInteriorLight(ctx, shellGroup, -23.5, INTERIOR_FLOOR_Y + 4.9, -7.8, '#eef6ff', 22, 5.4, 20);
-  addWarmInteriorLight(ctx, shellGroup, -13, INTERIOR_FLOOR_Y + 4.7, -5.0, '#ffeed8', 20, 4.8, 19);
-  addWarmInteriorLight(ctx, shellGroup, 2, INTERIOR_FLOOR_Y + 4.4, -3.5, '#ffe4c2', 22, 5.5, 23);
-  addWarmInteriorLight(ctx, shellGroup, 13, INTERIOR_FLOOR_Y + 4.2, -9.8, '#ffe6c6', 22, 5.8, 24);
-  // Warm golden accents for Hidden Back-Right Ochre Alcove & Back-Left Restrooms/Mural Arch
-  addWarmInteriorLight(ctx, shellGroup, 15.0, INTERIOR_FLOOR_Y + 3.4, -5.5, '#ffdaa0', 14, 4.4, 18);
-  addWarmInteriorLight(ctx, shellGroup, -3.4, INTERIOR_FLOOR_Y + 3.6, -11.4, '#ffe8c8', 14, 3.8, 16);
-  addWarmInteriorLight(ctx, shellGroup, 31, INTERIOR_FLOOR_Y + 4.8, -5.0, '#ffe6c6', 24, 5.5, 21);
-  // Concourse gallery uplights
-  addWarmInteriorLight(ctx, shellGroup, -24, INTERIOR_FLOOR_Y + 7.2, -17.0, '#fff0dc', 28, 4.0, 18);
-  addWarmInteriorLight(ctx, shellGroup, 12, INTERIOR_FLOOR_Y + 7.2, -17.0, '#fff0dc', 28, 4.0, 18);
+  // 4. Consolidated warm architectural interior PointLights (5 zone lights instead of 12 for fast PBR shaders)
+  addWarmInteriorLight(ctx, shellGroup, -33.5, INTERIOR_FLOOR_Y + 4.9, -6.5, '#ffefd8', 36, 7.2, 26);
+  addWarmInteriorLight(ctx, shellGroup, -14.5, INTERIOR_FLOOR_Y + 5.6, -10.5, '#ffeed8', 36, 6.2, 23);
+  addWarmInteriorLight(ctx, shellGroup, 7.5, INTERIOR_FLOOR_Y + 4.5, -6.8, '#ffe4c2', 34, 7.4, 28);
+  addWarmInteriorLight(ctx, shellGroup, 31.0, INTERIOR_FLOOR_Y + 4.8, -6.5, '#ffe6c6', 32, 6.5, 24);
   // Outdoor Elevated Dark-Wood Café Deck warm evening overhead accent
-  addWarmInteriorLight(ctx, shellGroup, 7, PATIO_DECK_Y + 4.4, 9.5, '#ffd8a8', 26, 1.8, 18);
+  addWarmInteriorLight(ctx, shellGroup, 6.5, PATIO_DECK_Y + 5.0, 9.5, '#ffd8a8', 34, 2.2, 22);
 }
 
 /**
@@ -2971,6 +2965,7 @@ export function optimizeInteriorDrawCalls(ctx: InteriorBuildContext): void {
   }
 
   const buckets = new Map<string, MergeBucket>();
+  const worldPos = new THREE.Vector3();
 
   ctx.root.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return;
@@ -2980,6 +2975,15 @@ export function optimizeInteriorDrawCalls(ctx: InteriorBuildContext): void {
     const mat = obj.material;
     if (!mat || !mat.visible) return;
     if (mat.transparent && mat.opacity <= 0.01) return;
+
+    // Trim shadow-casting overhead for interior props tucked fully beneath the opaque canopy roof
+    if (obj.castShadow) {
+      obj.getWorldPosition(worldPos);
+      if (worldPos.z < 5.0) {
+        obj.castShadow = false;
+      }
+    }
+
     if (isProtected(obj)) return;
 
     const owner = nodeToOwner.get(obj) ?? ctx.root;

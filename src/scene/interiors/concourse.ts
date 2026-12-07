@@ -804,9 +804,13 @@ export function buildConcourseAndDiscovery(ctx: InteriorBuildContext): void {
   dinoTex.needsUpdate = true;
 
   let dinoAccum = 0;
-  ctx.updatables.push((dt, elapsed) => {
+  ctx.updatables.push((dt, elapsed, state) => {
+    // Only redraw & upload arcade canvas texture when visitor is near the concourse pod
+    const dx = state.cameraPosition.x - -41.0;
+    const dz = state.cameraPosition.z - -18.1;
+    if (dx * dx + dz * dz > 24 * 24) return;
     dinoAccum += dt;
-    if (dinoAccum >= 0.085) {
+    if (dinoAccum >= 0.12) {
       dinoAccum = 0;
       drawDinoArcadeFrame(dinoCtx, elapsed);
       dinoTex.needsUpdate = true;

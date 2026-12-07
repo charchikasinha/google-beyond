@@ -117,30 +117,46 @@ export class WorldApp implements WorldControllerHandle {
   private elapsed = 0;
   private telemetryAccum = 0;
   private raycastAccum = 0;
+  private shadowAccum = 0;
+  private shadowBoostTimer = 0;
   private fpsFrames = 0;
   private fpsAccum = 0;
   private currentFps = 60;
+  private lastReportedFps = -1;
+  private lastTelemetryX = NaN;
+  private lastTelemetryY = NaN;
+  private lastTelemetryZ = NaN;
+  private lastTelemetryYaw = NaN;
   private lastZone: LocationId = 'entrance';
+  private readonly raycastTargets: THREE.Object3D[] = [];
+  private ready = false;
+  private pausedForVisibility = false;
+  private pausedForModal = false;
   private disposed = false;
 
   private readonly runtimeErrors: string[] = [];
   private unsubscribeStore: (() => void) | null = null;
 
-  constructor(container: HTMLElement) {
+  constructor(
+    container: HTMLElement,
+    onLoadProgress?: (progress: number, label: string) => void,
+  ) {
     this.container = container;
     const store = useWorldStore.getState();
 
-    // 1. WebGLRenderer setup with ACESFilmic & PCFSoftShadowMap
+    // 1. WebGLRenderer setup with ACESFilmic & hardware-accelerated PCFShadowMap
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: 'high-performance',
-      preserveDrawingBuffer: true,
+      preserveDrawingBuffer: false,
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.enabled = store.graphicsQuality !== 'low';
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.applyGraphicsQuality(store.graphicsQuality);
 
     const w = Math.max(1, container.clientWidth);
@@ -341,20 +357,24 @@ export class WorldApp implements WorldControllerHandle {
       });
     }
 
-    // 8. Build and mount all Wave 2 modular SceneModules
-    this.mountSceneModules();
-
-    // 9. Bind events, store subscription, and window.__GVE__ debug API
+    // 8. Bind events, store subscription, and window.__GVE__ debug API
     this.bindEvents();
     this.bindStore();
     this.installDebugAPI();
 
-    // 10. Start main loop
-    this.clock.start();
-    this.animate();
+    // 9. Progressively mount Wave 2 SceneModules across frames so the browser never hangs on load
+    void this.mountSceneModulesAsync(onLoadProgress);
   }
 
-  private mountSceneModules(): void {
+  private yieldFrame(): Promise<void> {
+    return new Promise((resolve) => {
+      requestAnimationFrame(() => resolve());
+    });
+  }
+
+  private async mountSceneModulesAsync(
+    onLoadProgress?: (progress: number, label: string) => void,
+  ): Promise<void> {
     const ctx: SceneModuleContext = {
       scene: this.scene,
       renderer: this.renderer,
@@ -365,17 +385,26 @@ export class WorldApp implements WorldControllerHandle {
       getDiscoveryMode: () => useWorldStore.getState().discoveryMode,
     };
 
-    const builders = [
-      buildAtmosphereModule,
-      buildArchitectureModule,
-      buildInteriorsModule,
-      buildPlazaModule,
-      buildLifeModule,
+    const stages: Array<{
+      label: string;
+      progress: number;
+      build: (c: SceneModuleContext) => SceneModuleResult;
+    }> = [
+      { label: 'Setting up Mountain View sky & lighting…', progress: 0.16, build: buildAtmosphereModule },
+      { label: 'Raising the Dragonscale Solar Canopy…', progress: 0.36, build: buildArchitectureModule },
+      { label: 'Furnishing Google Store, Café & The Huddle…', progress: 0.58, build: buildInteriorsModule },
+      { label: 'Sculpting Public Art & Native Plaza…', progress: 0.78, build: buildPlazaModule },
+      { label: 'Bringing campus visitors & GBikes online…', progress: 0.9, build: buildLifeModule },
     ];
 
-    for (const build of builders) {
+    for (const stage of stages) {
+      if (this.disposed) return;
+      onLoadProgress?.(stage.progress, stage.label);
+      await this.yieldFrame();
+      if (this.disposed) return;
+
       try {
-        const mod = build(ctx);
+        const mod = stage.build(ctx);
         this.modules.push(mod);
         this.scene.add(mod.group);
 
@@ -404,12 +433,45 @@ export class WorldApp implements WorldControllerHandle {
       }
     }
 
+    if (this.disposed) return;
+
     // Apply initial store state across all mounted modules
     const state = useWorldStore.getState();
     this.notifyTimeOfDay(state.timeOfDay);
     this.notifyActivityMode(state.activityMode);
     this.notifyGraphicsQuality(state.graphicsQuality);
     this.notifyDiscoveryMode(state.discoveryMode);
+
+    onLoadProgress?.(0.96, 'Warming up graphics shaders…');
+    await this.yieldFrame();
+    if (this.disposed) return;
+
+    // Warm first frame + initial shadow map before fading out loading screen
+    this.renderer.shadowMap.needsUpdate = true;
+    this.cameraController.update(0.016);
+    this.renderer.render(this.scene, this.camera);
+
+    this.ready = true;
+    this.pausedForVisibility = document.hidden;
+    this.pausedForModal = Boolean(useWorldStore.getState().activeModal);
+    onLoadProgress?.(1, 'Ready');
+
+    this.clock.start();
+    this.startLoop();
+  }
+
+  private startLoop(): void {
+    if (this.disposed || !this.ready || this.pausedForVisibility || this.pausedForModal) return;
+    if (this.rafId !== null) return;
+    this.clock.getDelta();
+    this.rafId = requestAnimationFrame(this.animate);
+  }
+
+  private stopLoop(): void {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
   }
 
   private registerInteractable(item: Interactable): void {
@@ -578,7 +640,8 @@ export class WorldApp implements WorldControllerHandle {
   // ============================================================================
 
   private animate = (): void => {
-    if (this.disposed) return;
+    this.rafId = null;
+    if (this.disposed || this.pausedForVisibility || this.pausedForModal) return;
     this.rafId = requestAnimationFrame(this.animate);
 
     const dt = Math.min(this.clock.getDelta(), 0.05);
@@ -619,9 +682,9 @@ export class WorldApp implements WorldControllerHandle {
       state.activityMode,
     );
 
-    // 5. Throttled raycast hover check (~15 Hz)
+    // 5. Throttled raycast hover check (~12 Hz)
     this.raycastAccum += dt;
-    if (this.raycastAccum >= 0.066) {
+    if (this.raycastAccum >= 0.082) {
       this.raycastAccum = 0;
       this.updateHoverRaycast();
     }
@@ -632,21 +695,31 @@ export class WorldApp implements WorldControllerHandle {
       this.highlightRing.scale.set(s, s, s);
     }
 
-    // Smooth 60 FPS walkable ground hover target ring & active destination beacon
+    // Smooth walkable ground hover target ring & active destination beacon
     this.updateGroundTargetVisuals(dt, state);
 
-    // 6. Throttled store telemetry (~6 Hz) & FPS (~2 Hz)
+    // 6. Throttled store telemetry (~6 Hz, dirty-checked so standing still triggers 0 React updates)
     this.telemetryAccum += dt;
     if (this.telemetryAccum >= 0.16) {
       this.telemetryAccum = 0;
       const pp = this.cameraController.playerPosition;
-      state.setPlayerTelemetry(
-        [Number(pp.x.toFixed(2)), Number(pp.y.toFixed(2)), Number(pp.z.toFixed(2))],
-        this.cameraController.playerYaw,
-        zone,
-      );
-      if (zone !== this.lastZone) {
+      const rx = Number(pp.x.toFixed(2));
+      const ry = Number(pp.y.toFixed(2));
+      const rz = Number(pp.z.toFixed(2));
+      const ryaw = Number(this.cameraController.playerYaw.toFixed(3));
+      if (
+        rx !== this.lastTelemetryX ||
+        ry !== this.lastTelemetryY ||
+        rz !== this.lastTelemetryZ ||
+        ryaw !== this.lastTelemetryYaw ||
+        zone !== this.lastZone
+      ) {
+        this.lastTelemetryX = rx;
+        this.lastTelemetryY = ry;
+        this.lastTelemetryZ = rz;
+        this.lastTelemetryYaw = ryaw;
         this.lastZone = zone;
+        state.setPlayerTelemetry([rx, ry, rz], this.cameraController.playerYaw, zone);
       }
     }
 
@@ -656,10 +729,26 @@ export class WorldApp implements WorldControllerHandle {
       this.currentFps = Math.round(this.fpsFrames / this.fpsAccum);
       this.fpsFrames = 0;
       this.fpsAccum = 0;
-      state.setFps(this.currentFps);
+      if (this.currentFps !== this.lastReportedFps) {
+        this.lastReportedFps = this.currentFps;
+        state.setFps(this.currentFps);
+      }
     }
 
-    // 7. Render frame
+    // 7. Throttled shadow map refresh (~8 Hz steady state, ~30 Hz during sun transitions)
+    if (this.renderer.shadowMap.enabled) {
+      this.shadowAccum += dt;
+      const interval = this.shadowBoostTimer > 0 ? 0.033 : 0.125;
+      if (this.shadowBoostTimer > 0) {
+        this.shadowBoostTimer = Math.max(0, this.shadowBoostTimer - dt);
+      }
+      if (this.shadowAccum >= interval) {
+        this.shadowAccum = 0;
+        this.renderer.shadowMap.needsUpdate = true;
+      }
+    }
+
+    // 8. Render frame
     this.renderer.render(this.scene, this.camera);
   };
 
@@ -954,14 +1043,34 @@ export class WorldApp implements WorldControllerHandle {
       return;
     }
 
-    const targets: THREE.Object3D[] = [];
+    const targets = this.raycastTargets;
+    targets.length = 0;
+    const cx = this.camera.position.x;
+    const cy = this.camera.position.y;
+    const cz = this.camera.position.z;
     this.interactables.forEach((item) => {
       if (!item.mesh.visible) return;
       if (item.kind === 'hotspot' && !state.discoveryMode) return;
+      const maxRange = item.radius ?? (item.kind === 'hotspot' ? 75 : 16);
+      const cullRange = maxRange + 12;
+      const dx = item.position[0] - cx;
+      const dy = item.position[1] - cy;
+      const dz = item.position[2] - cz;
+      if (dx * dx + dy * dy + dz * dz > cullRange * cullRange) return;
       targets.push(item.mesh);
     });
 
-    if (targets.length === 0) return;
+    if (targets.length === 0) {
+      if (this.hoveredId !== null) {
+        this.hoveredId = null;
+        this.highlightRing.visible = false;
+        if (!this.groundHoverActive && !this.cameraController.isDraggingNow()) {
+          this.renderer.domElement.style.cursor = 'grab';
+        }
+        state.setHoveredInteractable(null);
+      }
+      return;
+    }
 
     const coords = state.pointerLocked ? this.centerNdc : this.pointerNdc;
     this.raycaster.setFromCamera(coords, this.camera);
@@ -1018,7 +1127,7 @@ export class WorldApp implements WorldControllerHandle {
   // ============================================================================
 
   private applyGraphicsQuality(quality: GraphicsQuality): void {
-    const maxDpr = quality === 'high' ? 2 : quality === 'medium' ? 1.5 : 1;
+    const maxDpr = quality === 'high' ? 1.5 : quality === 'medium' ? 1.25 : 1;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.shadowMap.enabled = quality !== 'low';
     this.renderer.shadowMap.needsUpdate = true;
@@ -1033,6 +1142,8 @@ export class WorldApp implements WorldControllerHandle {
       night: 0.92,
     };
     this.renderer.toneMappingExposure = exposureMap[time];
+    this.shadowBoostTimer = 1.8;
+    this.renderer.shadowMap.needsUpdate = true;
     for (const mod of this.modules) {
       mod.onTimeOfDayChange?.(time);
     }
@@ -1101,8 +1212,16 @@ export class WorldApp implements WorldControllerHandle {
       if (next.avatarConfig !== previous.avatarConfig) {
         this.avatar.applyConfig(next.avatarConfig);
       }
-      if (next.activeModal && !previous.activeModal && document.pointerLockElement) {
-        document.exitPointerLock?.();
+      if (next.activeModal && !previous.activeModal) {
+        if (document.pointerLockElement) {
+          document.exitPointerLock?.();
+        }
+        // Pause background campus rendering while modal is open so 3D modals don't fight the GPU
+        this.pausedForModal = true;
+        this.stopLoop();
+      } else if (!next.activeModal && previous.activeModal) {
+        this.pausedForModal = false;
+        this.startLoop();
       }
 
       if (next.audio !== previous.audio) {
@@ -1196,8 +1315,18 @@ export class WorldApp implements WorldControllerHandle {
     this.runtimeErrors.push(String(event.reason ?? 'Unhandled promise rejection'));
   };
 
+  private onVisibilityChange = (): void => {
+    this.pausedForVisibility = document.hidden;
+    if (this.pausedForVisibility) {
+      this.stopLoop();
+    } else {
+      this.startLoop();
+    }
+  };
+
   private bindEvents(): void {
     window.addEventListener('resize', this.onResize);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
     window.addEventListener('keydown', this.onFirstGesture, { once: true });
     window.addEventListener('error', this.onWindowError);
     window.addEventListener('unhandledrejection', this.onUnhandledRejection);
@@ -1297,6 +1426,7 @@ export class WorldApp implements WorldControllerHandle {
     this.unsubscribeStore = null;
 
     window.removeEventListener('resize', this.onResize);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
     window.removeEventListener('keydown', this.onFirstGesture);
     window.removeEventListener('error', this.onWindowError);
     window.removeEventListener('unhandledrejection', this.onUnhandledRejection);

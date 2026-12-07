@@ -169,7 +169,7 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
 
   timeOfDay: 'afternoon',
   activityMode: 'lively',
-  graphicsQuality: 'high',
+  graphicsQuality: 'medium',
   audio: { ...DEFAULT_AUDIO_SETTINGS },
   audioUnlocked: false,
 

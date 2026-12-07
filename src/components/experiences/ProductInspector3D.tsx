@@ -691,8 +691,8 @@ function buildProductModel(kind: ProductModelKind, initialHex: string): DynamicM
       new THREE.MeshPhysicalMaterial({
         color: '#11151d',
         roughness: 0.04,
-        metalness: 0.05,
-        transmission: 0.55,
+        metalness: 0.08,
+        reflectivity: 0.92,
         transparent: true,
         opacity: 0.65,
         clearcoat: 1.0,
@@ -937,7 +937,7 @@ function buildProductModel(kind: ProductModelKind, initialHex: string): DynamicM
       new THREE.MeshPhysicalMaterial({
         color: '#ffffff',
         roughness: 0.03,
-        transmission: 0.72,
+        reflectivity: 0.92,
         transparent: true,
         opacity: 0.35,
         clearcoat: 1.0,
@@ -1241,7 +1241,7 @@ export const ProductInspector3D: React.FC<ProductInspector3DProps> = ({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 
     const w = Math.max(1, container.clientWidth);
     const h = Math.max(1, container.clientHeight);
