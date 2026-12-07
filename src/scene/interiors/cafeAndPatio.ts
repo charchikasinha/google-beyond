@@ -3815,16 +3815,16 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
   }
 
   // 5b. 2 Lush Tall Indoor Ficus Trees in Terracotta & Dark-Teal Tall Cylindrical Planters (Photo 1 right edge!)
-  //     Tree 1 (Hero SE Window duo — exact Photo 1 right foreground terracotta + teal cylindrical planters!)
+  //     Tree 1 (Hero SE Window duo — tucked neatly into the sunlit SE window corner clear of door-cafe-huddle Z:[-1.8,1.6]!)
   const seHeroTree = buildTallCafeFicusTree(ctx, 'terracotta', 0.39, 0.88, 2.55, 319);
-  seHeroTree.position.set(18.85, floorY, 2.25);
+  seHeroTree.position.set(18.45, floorY, 2.82);
   cafeGroup.add(seHeroTree);
-  addCylinderCollider(ctx, 'cafe-tree-se', 18.85, 2.25, 0.44, 2.8, 'cafe-planter');
+  addCylinderCollider(ctx, 'cafe-tree-se', 18.45, 2.82, 0.44, 2.8, 'cafe-planter');
 
   const seTealAccentPot = buildTallCafeFicusTree(ctx, 'teal', 0.3, 0.64, 1.35, 325);
-  seTealAccentPot.position.set(19.25, floorY, 3.08);
+  seTealAccentPot.position.set(19.32, floorY, 3.28);
   cafeGroup.add(seTealAccentPot);
-  addCylinderCollider(ctx, 'cafe-tree-se-teal', 19.25, 3.08, 0.34, 1.8, 'cafe-planter');
+  addCylinderCollider(ctx, 'cafe-tree-se-teal', 19.32, 3.28, 0.34, 1.8, 'cafe-planter');
 
   //     Tree 2 (Sunlit SW Window — balanced indoor tree framing west glass!)
   const swHeroTree = buildTallCafeFicusTree(ctx, 'terracotta', 0.37, 0.84, 2.45, 313);

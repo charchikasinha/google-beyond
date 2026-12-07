@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { HUDDLE_EVENTS, type HuddleEventItem } from '../../data/siteContent';
 import { useWorldStore } from '../../state/useWorldStore';
-import { INTERIOR_FLOOR_Y, STANDARD_CEILING_Y } from '../siteLayout';
+import { INTERIOR_FLOOR_Y, STANDARD_CEILING_Y, TERRACE_Y, WALL_SPECS } from '../siteLayout';
 import {
   addAABBCollider,
   addCylinderCollider,
@@ -216,16 +216,56 @@ function buildDouglasFirAcousticWalls(
   const wallH = 5.65;
   const slatPitch = 0.115;
 
-  const segments: Array<{
+  interface AcousticSegment {
     axis: 'x' | 'z';
     fixed: number;
     inwardSign: 1 | -1;
     start: number;
     end: number;
-  }> = [
-    // Continuous West partition wall (X = 20.22, facing +X — solid wall in v3!)
-    { axis: 'z', fixed: 20.22, inwardSign: 1, start: -13.65, end: 3.65 },
-    // Continuous North solid spine wall (Z = -13.74, facing +Z — solid wall in v3!)
+    yStart?: number;
+    yEnd?: number;
+    bottomRail?: boolean;
+  }
+
+  // Split West acoustic wall (X = 20.22) cleanly around `door-cafe-huddle` from WALL_SPECS
+  // so zero dark felt or Douglas fir slats cover the double-door opening while slats continue above the lintel!
+  const cafeHuddleWall = WALL_SPECS.find((w) => w.id === 'wall-cafe-huddle');
+  const doorOpening = cafeHuddleWall?.openings.find((op) => op.id === 'door-cafe-huddle');
+  const westSegments: AcousticSegment[] = [];
+
+  if (doorOpening) {
+    const casingPad = 0.12;
+    const cutStart = doorOpening.minSpan - casingPad;
+    const cutEnd = doorOpening.maxSpan + casingPad;
+    // Top of oak portal lintel in local height above INTERIOR_FLOOR_Y
+    const transomYStart = TERRACE_Y + doorOpening.height + 0.14 - INTERIOR_FLOOR_Y;
+
+    if (cutStart > -13.65 + 0.15) {
+      westSegments.push({ axis: 'z', fixed: 20.22, inwardSign: 1, start: -13.65, end: cutStart });
+    }
+    if (3.65 > cutEnd + 0.15) {
+      westSegments.push({ axis: 'z', fixed: 20.22, inwardSign: 1, start: cutEnd, end: 3.65 });
+    }
+    // Upper transom Douglas fir slats continuing cleanly above the oak portal lintel
+    if (wallH - transomYStart > 0.25) {
+      westSegments.push({
+        axis: 'z',
+        fixed: 20.22,
+        inwardSign: 1,
+        start: cutStart,
+        end: cutEnd,
+        yStart: transomYStart,
+        yEnd: wallH,
+        bottomRail: false,
+      });
+    }
+  } else {
+    westSegments.push({ axis: 'z', fixed: 20.22, inwardSign: 1, start: -13.65, end: 3.65 });
+  }
+
+  const segments: AcousticSegment[] = [
+    ...westSegments,
+    // Continuous North solid spine wall (Z = -13.74, facing +Z — solid wall!)
     { axis: 'x', fixed: -13.74, inwardSign: 1, start: 20.4, end: 41.6 },
     // East-North acoustic wall segment (X = 41.72, facing -X, clear of East Terrace Portal Z:[-8,-2])
     { axis: 'z', fixed: 41.72, inwardSign: -1, start: -13.6, end: -8.35 },
@@ -233,7 +273,9 @@ function buildDouglasFirAcousticWalls(
 
   interface SlatPlacement {
     x: number;
+    y: number;
     z: number;
+    h: number;
     rotY: number;
   }
   const slatPlacements: SlatPlacement[] = [];
@@ -241,26 +283,32 @@ function buildDouglasFirAcousticWalls(
   for (const seg of segments) {
     const len = seg.end - seg.start;
     const mid = (seg.start + seg.end) * 0.5;
+    const yStart = seg.yStart ?? 0;
+    const yEnd = seg.yEnd ?? wallH;
+    const segH = yEnd - yStart;
+    const segMidY = INTERIOR_FLOOR_Y + yStart + segH * 0.5;
+    const hasBottomRail = seg.bottomRail ?? true;
 
     // Dark recycled-PET acoustic felt backing panel
     const backing = new THREE.Mesh(
       ctx.registry.trackGeo(
         seg.axis === 'x'
-          ? new THREE.BoxGeometry(len, wallH, 0.05)
-          : new THREE.BoxGeometry(0.05, wallH, len),
+          ? new THREE.BoxGeometry(len, segH, 0.05)
+          : new THREE.BoxGeometry(0.05, segH, len),
       ),
       ctx.materials.acousticFeltDark,
     );
     backing.position.set(
       seg.axis === 'x' ? mid : seg.fixed,
-      INTERIOR_FLOOR_Y + wallH * 0.5,
+      segMidY,
       seg.axis === 'x' ? seg.fixed : mid,
     );
     backing.receiveShadow = true;
     huddleGroup.add(backing);
 
     // Slim recessed bronze base & top acoustic rail
-    for (const ty of [0.05, wallH - 0.04]) {
+    const railYs = hasBottomRail ? [yStart + 0.05, yEnd - 0.04] : [yEnd - 0.04];
+    for (const ty of railYs) {
       const trim = new THREE.Mesh(
         ctx.registry.trackGeo(
           seg.axis === 'x'
@@ -278,19 +326,27 @@ function buildDouglasFirAcousticWalls(
     }
 
     // Collect vertical Douglas fir slat transforms
+    const slatBottomPad = hasBottomRail ? 0.08 : 0.02;
+    const slatTopPad = 0.08;
+    const slatH = Math.max(0.12, segH - slatBottomPad - slatTopPad);
+    const slatY = INTERIOR_FLOOR_Y + yStart + slatBottomPad + slatH * 0.5;
     const count = Math.max(2, Math.floor((len - 0.14) / slatPitch));
     for (let i = 0; i <= count; i++) {
       const p = seg.start + 0.07 + (i / count) * (len - 0.14);
       if (seg.axis === 'x') {
         slatPlacements.push({
           x: p,
+          y: slatY,
           z: seg.fixed + seg.inwardSign * 0.048,
+          h: slatH,
           rotY: 0,
         });
       } else {
         slatPlacements.push({
           x: seg.fixed + seg.inwardSign * 0.048,
+          y: slatY,
           z: p,
+          h: slatH,
           rotY: Math.PI / 2,
         });
       }
@@ -298,15 +354,15 @@ function buildDouglasFirAcousticWalls(
   }
 
   // Single InstancedMesh for ALL vertical Douglas fir acoustic timber slats (1 draw call!)
-  const slatGeo = ctx.registry.trackGeo(new THREE.BoxGeometry(0.048, wallH - 0.16, 0.046));
+  const slatGeo = ctx.registry.trackGeo(new THREE.BoxGeometry(0.048, 1, 0.046));
   const slatInst = new THREE.InstancedMesh(slatGeo, ctx.materials.douglasFir, slatPlacements.length);
   slatInst.receiveShadow = true;
   const dummy = new THREE.Object3D();
   for (let i = 0; i < slatPlacements.length; i++) {
     const sp = slatPlacements[i];
-    dummy.position.set(sp.x, INTERIOR_FLOOR_Y + wallH * 0.5, sp.z);
+    dummy.position.set(sp.x, sp.y, sp.z);
     dummy.rotation.set(0, sp.rotY, 0);
-    dummy.scale.set(1, 1, 1);
+    dummy.scale.set(1, sp.h, 1);
     dummy.updateMatrix();
     slatInst.setMatrixAt(i, dummy.matrix);
   }
@@ -860,16 +916,16 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
   modGroup.name = 'huddle-modular-lounge';
   huddleGroup.add(modGroup);
 
-  // Warm woven wool acoustic area rug
+  // Warm woven wool acoustic area rug (tucked cleanly south/east of the Café ↔ Huddle portal lane)
   const rug = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(5.8, 0.014, 3.8)),
+    ctx.registry.trackGeo(new THREE.BoxGeometry(5.1, 0.014, 3.3)),
     ctx.materials.fabricOatmeal,
   );
-  rug.position.set(23.9, INTERIOR_FLOOR_Y + 0.007, 1.18);
+  rug.position.set(24.25, INTERIOR_FLOOR_Y + 0.007, 1.35);
   rug.receiveShadow = true;
   modGroup.add(rug);
 
-  // L-shaped modular community sofa on pale-oak plinth base (preserving exact NPC/Seat coords!)
+  // Linear modular community sofa on pale-oak plinth base (west arm opened for wide Café ↔ Huddle walkthrough!)
   const plinth1 = new THREE.Mesh(
     ctx.registry.trackGeo(new THREE.BoxGeometry(3.64, 0.12, 0.88)),
     ctx.materials.paleWhiteOak,
@@ -892,33 +948,18 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
   sofaBack1.position.set(23.8, INTERIOR_FLOOR_Y + 0.62, 2.7);
   modGroup.add(sofaBack1);
 
-  const plinth2 = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(0.88, 0.12, 2.12)),
-    ctx.materials.paleWhiteOak,
-  );
-  plinth2.position.set(21.6, INTERIOR_FLOOR_Y + 0.06, 1.3);
-  modGroup.add(plinth2);
-
-  const sofaSeat2 = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(0.86, 0.3, 2.1)),
-    ctx.materials.boucleCream,
-  );
-  sofaSeat2.position.set(21.6, INTERIOR_FLOOR_Y + 0.27, 1.3);
-  sofaSeat2.castShadow = true;
-  modGroup.add(sofaSeat2);
-
-  const sofaBack2 = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(0.18, 0.46, 2.1)),
+  // Tailored west end-armrest sitting flush atop sofaSeat1 (Y>=0.42) & stopping cleanly before sofaBack1 (Z<=2.61)
+  const sofaWestArm = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(0.18, 0.32, 0.69)),
     ctx.materials.fabricSlate,
   );
-  sofaBack2.position.set(21.25, INTERIOR_FLOOR_Y + 0.62, 1.3);
-  modGroup.add(sofaBack2);
+  sofaWestArm.position.set(22.09, INTERIOR_FLOOR_Y + 0.58, 2.265);
+  modGroup.add(sofaWestArm);
 
   // Earth-tone throw pillows on modular sofa
   for (const [px, pz, rot, mat] of [
-    [22.15, 2.52, 0.25, ctx.materials.fabricTerracotta],
+    [22.32, 2.48, 0.35, ctx.materials.fabricTerracotta],
     [25.25, 2.52, -0.25, ctx.materials.fabricMustard],
-    [21.46, 0.62, 1.35, ctx.materials.fabricSage],
   ] as const) {
     const pil = new THREE.Mesh(
       ctx.registry.trackGeo(new THREE.SphereGeometry(0.18, 10, 8)),
@@ -963,10 +1004,10 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
   loungeArmchair.rotation.y = 2.45; // Angled warmly toward LED wall & lounge
   modGroup.add(loungeArmchair);
 
-  // Tufted muted earth-tone acoustic felt ottomans (exact NPC positions!)
+  // Tufted muted earth-tone acoustic felt ottomans (sage ottoman shifted cleanly clear of Café ↔ Huddle foyer!)
   const ottomans: Array<{ x: number; z: number; mat: THREE.Material }> = [
     { x: 25.6, z: 0.35, mat: ctx.materials.fabricTerracotta },
-    { x: 23.1, z: -0.2, mat: ctx.materials.fabricSage },
+    { x: 23.85, z: -0.6, mat: ctx.materials.fabricSage },
     { x: 26.2, z: 1.75, mat: ctx.materials.fabricMustard },
   ];
   ottomans.forEach((o, i) => {
@@ -981,7 +1022,6 @@ export function buildTheHuddle(ctx: InteriorBuildContext): () => void {
   });
 
   addAABBCollider(ctx, 'huddle-sofa-south', 23.8, 2.38, 3.68, 0.94, 0.9, 'huddle-seating');
-  addAABBCollider(ctx, 'huddle-sofa-west', 21.55, 1.3, 0.94, 2.15, 0.9, 'huddle-seating');
   addCylinderCollider(ctx, 'huddle-low-table', 23.9, 0.65, 0.6, 0.5, 'huddle-table');
   addCylinderCollider(ctx, 'huddle-side-table', 26.25, 2.58, 0.38, 0.56, 'huddle-table');
 

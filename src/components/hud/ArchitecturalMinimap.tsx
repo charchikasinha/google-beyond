@@ -15,6 +15,7 @@ import {
   STREET_CROSSWALKS,
   TERRACE_BOUNDS,
   TERRACE_Y,
+  WALL_SPECS,
 } from '../../scene/siteLayout';
 import { getHudTheme } from './hudTheme';
 
@@ -259,6 +260,9 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
   const huddle = mapRect(ROOMS.huddle);
   const patio = mapRect(ROOMS['cafe-patio']);
   const plaza = mapRect(ROOMS.plaza);
+  const cafeHuddleDoor = WALL_SPECS.find((w) => w.id === 'wall-cafe-huddle')?.openings.find(
+    (op) => op.id === 'door-cafe-huddle',
+  );
 
   const isDark = theme.isDark;
   const roomFill = (id: LocationId, defaultLight: string, defaultDark: string) => {
@@ -610,11 +614,11 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
               </text>
             </g>
 
-            {/* Café @ Mountain View (Standalone storefront opening onto Dark-Wood Café Deck) */}
+            {/* Café @ Mountain View (Opens onto Dark-Wood Café Deck & connects internally to The Huddle) */}
             <g
               className="cursor-pointer"
               onClick={() => handleTeleportZone('cafe')}
-              onMouseEnter={() => setHoveredLabel('Teleport · Café (Standalone Entry)')}
+              onMouseEnter={() => setHoveredLabel('Teleport · Café (Connected to The Huddle)')}
               onMouseLeave={() => setHoveredLabel(null)}
             >
               <rect
@@ -658,11 +662,11 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
               </text>
             </g>
 
-            {/* The Huddle */}
+            {/* The Huddle (Connected internally to Café via double-door portal) */}
             <g
               className="cursor-pointer"
               onClick={() => handleTeleportZone('huddle')}
-              onMouseEnter={() => setHoveredLabel('Teleport · The Huddle (Separate Entry)')}
+              onMouseEnter={() => setHoveredLabel('Teleport · The Huddle (Connected to Café)')}
               onMouseLeave={() => setHoveredLabel(null)}
             >
               <rect
@@ -696,6 +700,47 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
                 HUDDLE
               </text>
             </g>
+
+            {/* Interior double-door portal connecting Café ↔ The Huddle (STORE & POP stay solid/separate) */}
+            {cafeHuddleDoor && (
+              <g className="pointer-events-none">
+                {/* Clean open gap breaking the solid shared border at X = 20 */}
+                <rect
+                  x={huddle.x - 1.5}
+                  y={mapZ(cafeHuddleDoor.minSpan)}
+                  width={3.0}
+                  height={Math.max(3.2, mapZ(cafeHuddleDoor.maxSpan) - mapZ(cafeHuddleDoor.minSpan))}
+                  fill={isDark ? '#2c3234' : '#f7f4ec'}
+                />
+                {/* Crisp oak/amber interior doorway highlight bar & top/bottom jamb ticks */}
+                <line
+                  x1={huddle.x}
+                  y1={mapZ(cafeHuddleDoor.minSpan) + 0.4}
+                  x2={huddle.x}
+                  y2={mapZ(cafeHuddleDoor.maxSpan) - 0.4}
+                  stroke={isDark ? '#f59e0b' : '#d97706'}
+                  strokeWidth="1.25"
+                  strokeDasharray="1.6 1.1"
+                  strokeLinecap="round"
+                />
+                <line
+                  x1={huddle.x - 1.7}
+                  y1={mapZ(cafeHuddleDoor.minSpan)}
+                  x2={huddle.x + 1.7}
+                  y2={mapZ(cafeHuddleDoor.minSpan)}
+                  stroke={isDark ? 'rgba(255,255,255,0.48)' : 'rgba(32,33,36,0.48)'}
+                  strokeWidth="0.9"
+                />
+                <line
+                  x1={huddle.x - 1.7}
+                  y1={mapZ(cafeHuddleDoor.maxSpan)}
+                  x2={huddle.x + 1.7}
+                  y2={mapZ(cafeHuddleDoor.maxSpan)}
+                  stroke={isDark ? 'rgba(255,255,255,0.48)' : 'rgba(32,33,36,0.48)'}
+                  strokeWidth="0.9"
+                />
+              </g>
+            )}
 
             {/* Elevated Dark-Wood Café Deck (X: -6..22, Z: 4..15.6) */}
             <g

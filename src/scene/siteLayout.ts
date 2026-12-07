@@ -20,9 +20,9 @@ import type {
  *   elevated Visitor Experience terrace from the South Outdoor Art Plaza (Z: [24.5, 56.5], y = 0.0)
  * - 4 wide concrete stairways + West ADA ramp bridging smoothly between y = 0 and y = 0.96m
  * - 3 Giant Google-colored Pinwheels anchored on the elevated terrace directly in front of Google Store
- * - Standalone ground-floor storefronts (West -> East along Z: [-14, +4]) with SEPARATE exterior
- *   entrances (no internal connections between Google Store, Pop-Up Shop, Café, and The Huddle):
- *     [Google Store (-48..-20)] | [Pop-Up Shop (-20..-6)] | [Café (-6..+20)] | [The Huddle (+20..+42)]
+ * - Ground-floor storefronts (West -> East along Z: [-14, +4]): Google Store & Pop-Up Shop have
+ *   separate exterior entrances, while Café @ Mountain View & The Huddle connect via an interior double-door portal:
+ *     [Google Store (-48..-20)] | [Pop-Up Shop (-20..-6)] | [Café (-6..+20)] <-> [The Huddle (+20..+42)]
  * - Rear Gradient Canvas Discovery Gallery (Z: [-20, -14]) entered cleanly via West (X=-48)
  *   and East (X=+42) elevated terrace exterior portals.
  */
@@ -475,9 +475,9 @@ export const ROOMS: Record<LocationId, RoomSpec> = {
 };
 
 // ============================================================================
-// WALL & STANDALONE DOORWAY PORTAL DEFINITIONS (EXACT X/Z INTERVALS)
-// Each storefront (Google Store, Pop-Up Shop, Café, The Huddle) has its own
-// separate exterior entrance with SOLID dividing walls between venues.
+// WALL & DOORWAY PORTAL DEFINITIONS (EXACT X/Z INTERVALS)
+// Google Store & Pop-Up Shop are separate standalone storefronts, while
+// Café @ Mountain View & The Huddle connect via a double-door interior portal.
 // ============================================================================
 
 const GROUND_WALL_HEIGHT = STANDARD_CEILING_Y - TERRACE_Y; // 6.20m
@@ -588,7 +588,8 @@ export const WALL_SPECS: WallSpec[] = [
     kind: 'interior-partition',
     openings: [],
   },
-  // Solid full dividing wall between Café @ Mountain View & The Huddle (X = +20, Z: [-14, +4])
+  // Interior dividing wall between Café @ Mountain View & The Huddle (X = +20, Z: [-14, +4])
+  // with a wide double-door architectural portal linking Café dining directly into The Huddle
   {
     id: 'wall-cafe-huddle',
     axis: 'z',
@@ -599,7 +600,15 @@ export const WALL_SPECS: WallSpec[] = [
     baseY: TERRACE_Y,
     height: GROUND_WALL_HEIGHT,
     kind: 'interior-partition',
-    openings: [],
+    openings: [
+      {
+        id: 'door-cafe-huddle',
+        label: 'Café ↔ The Huddle Double-Door Portal',
+        minSpan: -1.8,
+        maxSpan: 1.6,
+        height: 3.1,
+      },
+    ],
   },
 ];
 
@@ -1021,7 +1030,7 @@ export const LOCATIONS: Record<LocationId, LocationPreset> = {
     name: 'Café @ Mountain View',
     shortName: 'Café',
     description:
-      'Standalone all-electric sustainable California café with its own front entrance onto the elevated dark-wood deck, local roasts, and Farm to Table Roundtrip mural.',
+      'All-electric sustainable California café opening onto the elevated dark-wood deck and connecting directly inside to The Huddle, with Sightglass roasts and Farm to Table Roundtrip mural.',
     position: [7, INTERIOR_FLOOR_Y, -1.5],
     lookAt: [7, INTERIOR_FLOOR_Y + 1.7, -11],
     preferredMode: 'first-person',
@@ -1045,7 +1054,7 @@ export const LOCATIONS: Record<LocationId, LocationPreset> = {
     name: 'The Huddle',
     shortName: 'The Huddle',
     description:
-      'Standalone acoustic timber community venue on the elevated terrace hosting free Mountain View workshops, Bay Area talks, and local gatherings.',
+      'Acoustic timber community venue connected directly to Café @ Mountain View on the elevated terrace, hosting free Mountain View workshops, Bay Area talks, and local gatherings.',
     position: [26, INTERIOR_FLOOR_Y, -2.5],
     lookAt: [32, INTERIOR_FLOOR_Y + 2.0, -12.5],
     preferredMode: 'first-person',

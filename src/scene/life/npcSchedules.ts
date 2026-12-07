@@ -751,7 +751,7 @@ export const CAMPUS_NPC_SPECS: NpcSpec[] = [
     id: 'huddle-aud-12',
     role: 'huddle-audience',
     minActivity: 'event',
-    position: [23.1, -0.2],
+    position: [23.85, -0.6],
     lookAt: [36.2, -10.8],
     seatHeight: 0.44,
     ...styleProps(42),

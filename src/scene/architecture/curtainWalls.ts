@@ -459,7 +459,7 @@ function createGlassDoorGEmblemTexture(): THREE.CanvasTexture {
  * Constructs all elevated ground-floor Visitor Experience facades strictly honoring
  * `WALL_SPECS`, `baseY = TERRACE_Y (0.96m)`, and `splitWallSegments()` in `siteLayout.ts`:
  * - Ultra-clear bird-safe low-iron glass curtain walls with dark aluminum mullions
- * - Solid full-height dividing walls between Google Store, Pop-Up Shop, Café & The Huddle (zero internal doors!)
+ * - Dividing walls between Google Store, Pop-Up Shop, Café & The Huddle honoring interior openings (Café ↔ Huddle portal)
  * - Open unobstructed standalone double glass entrances framed in brushed stainless (Store) & white aluminum (Café)
  * - Direct-on-glass pure white Google Sans typography (ZERO black fascia sign boxes!)
  * - Vibrant Google Blue `Google Pixel 10` architectural display wall + colorful Google floral glass decals (Photos 7 & 8)
@@ -589,8 +589,8 @@ export function buildCurtainWallsAndSignage(ctx: SceneModuleContext): CurtainWal
     } else if (wall.kind === 'exterior-solid') {
       buildNorthBackdropWall(wall, limestoneBoxes, oakWallBoxes, darkFrameBoxes);
     } else {
-      // Solid full-height dividing walls between standalone venues (ZERO internal doors!)
-      buildSolidDividingWall(wall, oakWallBoxes, darkFrameBoxes);
+      // Interior dividing walls (solid for Store/Pop-Up/Concourse; oak-framed double-door portal for Café ↔ Huddle)
+      buildSolidDividingWall(wall, oakWallBoxes, darkFrameBoxes, stainlessBoxes);
     }
   }
 
@@ -1254,13 +1254,15 @@ function buildNorthBackdropWall(
 }
 
 /**
- * Builds SOLID full-height dividing walls between Google Store, Pop-Up Shop, Café, The Huddle,
- * and the rear Concourse Discovery Gallery (strictly honoring `wall.baseY = 0.96` & zero internal doors!).
+ * Builds interior dividing walls between Google Store, Pop-Up Shop, Café, The Huddle,
+ * and the rear Concourse Discovery Gallery (strictly honoring `wall.baseY = 0.96` & any
+ * interior portal openings such as `door-cafe-huddle`, framed with zero-Z-fighting oak jambs & lintels!).
  */
 function buildSolidDividingWall(
   wall: WallSpec,
   oakOut: BoxSpec[],
   darkOut: BoxSpec[],
+  stainlessOut: BoxSpec[],
 ): void {
   const segments = splitWallSegments(wall.start, wall.end, wall.openings);
 
@@ -1287,6 +1289,147 @@ function buildSolidDividingWall(
     darkOut.push(
       wallBox(wall.axis, wall.fixedCoord, mid, len, wall.baseY + 0.07, 0.14, 0, wall.thickness * 0.98),
       wallBox(wall.axis, wall.fixedCoord, mid, len, wall.baseY + wall.height - 0.08, 0.16, 0, wall.thickness * 0.98),
+    );
+  }
+
+  // Interior double-door architectural portals (e.g. Café ↔ The Huddle):
+  // Solid oak upper transom wall + deep pale-oak jambs/lintel + recessed dark shadow reveal + flush threshold
+  for (const op of wall.openings) {
+    const span = op.maxSpan - op.minSpan;
+    const mid = (op.minSpan + op.maxSpan) * 0.5;
+    const headerY = wall.baseY + op.height;
+    const aboveH = wall.height - op.height;
+
+    // 1. Solid upper oak transom wall strictly spanning [op.minSpan, op.maxSpan] above headerY
+    if (aboveH > 0.05) {
+      oakOut.push(
+        wallBox(
+          wall.axis,
+          wall.fixedCoord,
+          mid,
+          span,
+          headerY + aboveH * 0.5,
+          aboveH,
+          0,
+          wall.thickness * 0.94,
+        ),
+      );
+      darkOut.push(
+        wallBox(
+          wall.axis,
+          wall.fixedCoord,
+          mid,
+          span,
+          wall.baseY + wall.height - 0.08,
+          0.16,
+          0,
+          wall.thickness * 0.98,
+        ),
+      );
+    }
+
+    // 2. Deep architectural oak portal casing bridging cleanly across wall core
+    //    (on wall-cafe-huddle, extends +X to X=20.31 to wrap cleanly flush with Huddle Douglas fir slats!)
+    const isCafeHuddle = wall.id === 'wall-cafe-huddle';
+    const frameDepthOffset = isCafeHuddle ? 0.06 : 0;
+    const frameDepthThick = isCafeHuddle ? 0.50 : wall.thickness * 1.18;
+
+    const casingOuter = 0.12;
+    const casingInner = 0.025; // 25mm proud of wall cut ends -> 100% zero Z-fighting!
+    const jambW = casingOuter + casingInner; // 0.145m
+    const lintelBottomY = headerY - casingInner;
+    const lintelTopY = headerY + 0.14;
+    const lintelH = lintelTopY - lintelBottomY; // 0.165m
+    const jambH = lintelBottomY - wall.baseY;
+
+    // Left & right full-depth pale-oak portal jambs (stopping strictly at lintelBottomY)
+    oakOut.push(
+      wallBox(
+        wall.axis,
+        wall.fixedCoord,
+        op.minSpan - casingOuter + jambW * 0.5,
+        jambW,
+        wall.baseY + jambH * 0.5,
+        jambH,
+        frameDepthOffset,
+        frameDepthThick,
+      ),
+      wallBox(
+        wall.axis,
+        wall.fixedCoord,
+        op.maxSpan + casingOuter - jambW * 0.5,
+        jambW,
+        wall.baseY + jambH * 0.5,
+        jambH,
+        frameDepthOffset,
+        frameDepthThick,
+      ),
+    );
+
+    // Continuous pale-oak header lintel crowning both jambs cleanly
+    oakOut.push(
+      wallBox(
+        wall.axis,
+        wall.fixedCoord,
+        mid,
+        span + casingOuter * 2,
+        lintelBottomY + lintelH * 0.5,
+        lintelH,
+        frameDepthOffset,
+        frameDepthThick,
+      ),
+    );
+
+    // 3. Slim recessed dark-aluminum inner shadow-reveal liner framing the walkable portal
+    const linerT = 0.018;
+    const linerDepth = frameDepthThick - 0.08;
+    const linerTopY = lintelBottomY - linerT;
+    const linerSideH = linerTopY - wall.baseY;
+    darkOut.push(
+      wallBox(
+        wall.axis,
+        wall.fixedCoord,
+        op.minSpan + casingInner + linerT * 0.5,
+        linerT,
+        wall.baseY + linerSideH * 0.5,
+        linerSideH,
+        frameDepthOffset,
+        linerDepth,
+      ),
+      wallBox(
+        wall.axis,
+        wall.fixedCoord,
+        op.maxSpan - casingInner - linerT * 0.5,
+        linerT,
+        wall.baseY + linerSideH * 0.5,
+        linerSideH,
+        frameDepthOffset,
+        linerDepth,
+      ),
+      wallBox(
+        wall.axis,
+        wall.fixedCoord,
+        mid,
+        span - casingInner * 2,
+        linerTopY + linerT * 0.5,
+        linerT,
+        frameDepthOffset,
+        linerDepth,
+      ),
+    );
+
+    // 4. Flush architectural brushed-stainless floor threshold strip strictly clear of floor inlays
+    stainlessOut.push(
+      wallBox(
+        wall.axis,
+        wall.fixedCoord,
+        mid,
+        span - (casingInner + linerT) * 2,
+        INTERIOR_FLOOR_Y + 0.004,
+        0.006,
+        isCafeHuddle ? 0.03 : 0,
+        0.22,
+      ),
     );
   }
 }
