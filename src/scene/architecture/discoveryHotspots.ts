@@ -123,7 +123,7 @@ function resolveBeaconAnchor(hs: Hotspot): { pos: Vec3Tuple; isHighRoof: boolean
   }
 
   if (hs.id === 'arch-timber-masts') {
-    // Sit cleanly in front of angled white V-column mast-s2 (-21, TERRACE_Y, 11)
+    // Sit cleanly in front of angled white V-column mast-s2 (-9.8, TERRACE_Y, 11)
     const mastBeaconY = Math.max(TERRACE_Y + 4.9, y);
     return {
       pos: [x, mastBeaconY, z + 1.45],

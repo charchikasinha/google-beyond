@@ -68,7 +68,7 @@ export const CinematicLaunchOverlay: React.FC<CinematicLaunchOverlayProps> = ({ 
           </p>
           <p className="mt-2 max-w-lg text-xs leading-relaxed text-slate-300/80 sm:text-[13px]">
             Explore BIG + Heatherwick Studio’s sweeping dragonscale solar canopy, public art plaza,
-            Google Store, Café @ Mountain View, Pop-Up Shop, and The Huddle.
+            Google Store, Café @ Mountain View, and The Huddle.
           </p>
 
           {/* Action buttons */}

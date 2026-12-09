@@ -859,15 +859,14 @@ function buildStoreArchitecturalShell(
   const fullH = STANDARD_CEILING_Y - 0.06 - INTERIOR_FLOOR_Y; // ~6.12m cleanly floor-to-ceiling
 
   // Smooth pale blonde birch architectural wall cladding (inset >= 0.20m from wall centerlines!)
+  // v5: Store occupies X:[-36,-8], Z:[-14,4]; West dividing wall X=-36 is solid (old west door closed cleanly!)
   const birchWalls: Array<{ x: number; z: number; w: number; d: number }> = [
-    // Continuous North wall (Z = -13.78, X:[-47.78, -20.22])
-    { x: -34.0, z: -13.78, w: 27.56, d: 0.1 },
-    // Continuous East wall (X = -20.22, Z:[-13.78, 3.78]) — clean backdrop for Giant White "G"!
-    { x: -20.22, z: -5.0, w: 0.1, d: 17.56 },
-    // West solid wall NORTH of door-store-west (X = -47.78, Z:[-13.78, -8.16])
-    { x: -47.78, z: -10.97, w: 0.1, d: 5.62 },
-    // West solid wall SOUTH of door-store-west (X = -47.78, Z:[-1.84, 3.72])
-    { x: -47.78, z: 0.94, w: 0.1, d: 5.56 },
+    // Continuous North wall (Z = -13.78, X:[-35.78, -8.22])
+    { x: -22.0, z: -13.78, w: 27.56, d: 0.1 },
+    // Continuous East wall (X = -8.22, Z:[-13.78, 3.78]) — clean backdrop for Giant White "G"!
+    { x: -8.22, z: -5.0, w: 0.1, d: 17.56 },
+    // Continuous solid West dividing wall against Office Lobby (X = -35.78, Z:[-13.78, 3.78])
+    { x: -35.78, z: -5.0, w: 0.1, d: 17.56 },
   ];
 
   for (const bw of birchWalls) {
@@ -889,11 +888,11 @@ function buildStoreArchitecturalShell(
   }
 
   // Photo 1 Right-Side Glass Wall Structure: Sleek White Round Columns + Angled White Diagonal
-  // Steel Brace Struts & Upper Roller-Shade Valance just inside South Glass (clear of door X:[-37.5,-31.5]!)
+  // Steel Brace Struts & Upper Roller-Shade Valance just inside South Glass (clear of door X:[-25.5,-19.5]!)
   const whiteSteelMat = ctx.registry.trackMat(
     new THREE.MeshStandardMaterial({ color: '#eef0f2', roughness: 0.32, metalness: 0.25 }),
   );
-  const strutXs = [-45.6, -39.2, -29.6, -22.4];
+  const strutXs = [-33.6, -27.2, -17.6, -10.4];
   for (let i = 0; i < strutXs.length; i++) {
     const sx = strutXs[i];
     // Twin vertical white architectural round steel pipes + floor flange collar
@@ -929,8 +928,8 @@ function buildStoreArchitecturalShell(
 
   // Crisp upper architectural cream roller-shade valance along the top of the south glass (Photo 1!)
   for (const [vx, vw] of [
-    [-42.6, 9.6],
-    [-25.8, 10.6],
+    [-30.6, 9.6],
+    [-13.8, 10.6],
   ]) {
     const valance = new THREE.Mesh(
       ctx.registry.trackGeo(new THREE.BoxGeometry(vw, 0.92, 0.18)),
@@ -1146,20 +1145,18 @@ function buildCheckoutAndSwagZone(
     }
   };
 
-  // True 90° L-Shaped Illuminated Retail Wall Shelves in NW corner (Photo 5!) + SW Entry Swag Wall
-  // Leaves door-store-west (X=-48, Z:[-8.0, -2.0]) 100% open!
-  buildIlluminatedShelfRun('x', -13.68, -47.4, -37.2, 1, 7, true);
-  buildIlluminatedShelfRun('z', -47.66, -13.2, -8.35, 1, 4, true);
-  buildIlluminatedShelfRun('z', -47.66, -1.65, 3.15, 1, 4, false);
+  // True 90° L-Shaped Illuminated Retail Wall Shelves wrapping NW corner & continuous solid West wall X = -35.66 (Photo 5!)
+  // v5: Old west door closed cleanly along solid wall-office-store (X = -36), creating a continuous backlit swag wall!
+  buildIlluminatedShelfRun('x', -13.68, -35.4, -25.2, 1, 7, true);
+  buildIlluminatedShelfRun('z', -35.66, -13.2, 3.15, 1, 12, true);
 
-  addAABBCollider(ctx, 'store-swag-shelf-nw-north', -42.3, -13.45, 10.3, 0.56, 3.2, 'store-shelf');
-  addAABBCollider(ctx, 'store-swag-shelf-nw-west', -47.42, -10.78, 0.56, 4.95, 3.2, 'store-shelf');
-  addAABBCollider(ctx, 'store-swag-shelf-sw-west', -47.42, 0.75, 0.56, 4.9, 3.2, 'store-shelf');
+  addAABBCollider(ctx, 'store-swag-shelf-nw-north', -30.3, -13.45, 10.3, 0.56, 3.2, 'store-shelf');
+  addAABBCollider(ctx, 'store-swag-shelf-west', -35.42, -5.025, 0.56, 16.45, 3.2, 'store-shelf');
 
   // Pale-Oak Rectangular Checkout & Display Counter Island (Photo 5 ce889a7b.jpg!)
-  // Positioned right inside the L-corner at X = -42.6, Z = -10.4 (2.0m+ clear walkways all around!)
+  // Positioned right inside the L-corner at X = -30.6, Z = -10.4 (2.1m+ clear walkways all around!)
   const islandGroup = new THREE.Group();
-  islandGroup.position.set(-42.6, INTERIOR_FLOOR_Y, -10.4);
+  islandGroup.position.set(-30.6, INTERIOR_FLOOR_Y, -10.4);
   merchGroup.add(islandGroup);
 
   const islW = 3.65;
@@ -1256,11 +1253,11 @@ function buildCheckoutAndSwagZone(
     islandGroup.add(body, head);
   }
 
-  addAABBCollider(ctx, 'store-checkout-island', -42.75, -10.4, 4.15, 1.32, 1.15, 'store-counter');
+  addAABBCollider(ctx, 'store-checkout-island', -30.75, -10.4, 4.15, 1.32, 1.15, 'store-counter');
 
-  // Secondary SW Entry Swag & Apparel Display Island (X = -42.9, Z = 0.85, clear of South & West doors!)
+  // Secondary SW Entry Swag & Apparel Display Island (X = -30.9, Z = 0.85, clear of South door!)
   const swagTable = new THREE.Group();
-  swagTable.position.set(-42.9, INTERIOR_FLOOR_Y, 0.85);
+  swagTable.position.set(-30.9, INTERIOR_FLOOR_Y, 0.85);
   merchGroup.add(swagTable);
 
   const swBase = new THREE.Mesh(
@@ -1308,7 +1305,7 @@ function buildCheckoutAndSwagZone(
     mug.position.set(sx, 0.93, 0.28);
     swagTable.add(mug);
   }
-  addAABBCollider(ctx, 'store-swag-island-sw', -42.9, 0.85, 2.72, 1.2, 1.05, 'store-table');
+  addAABBCollider(ctx, 'store-swag-island-sw', -30.9, 0.85, 2.72, 1.2, 1.05, 'store-table');
 
   // Preserve exact `store-merch-rack` Interactable ID!
   ctx.interactables.push({
@@ -1318,7 +1315,7 @@ function buildCheckoutAndSwagZone(
     subtitle: 'Pixel cases, Mountain View hoodies, Campus Bike totes, mugs & Bugdroid collectibles',
     promptText: 'Inspect Mountain View Exclusive Merch & Accessories',
     zone: 'google-store',
-    position: [-42.6, INTERIOR_FLOOR_Y + 1.2, -10.4],
+    position: [-30.6, INTERIOR_FLOOR_Y + 1.2, -10.4],
     mesh: merchGroup,
     radius: 12,
     modalType: 'product-inspector',
@@ -1381,7 +1378,7 @@ function buildWoodenCubbyDrum(
   ctx: InteriorBuildContext,
   storeGroup: THREE.Group,
 ): void {
-  const cx = -31.8;
+  const cx = -19.8;
   const cz = -4.2;
   const rIn = 3.25;
   const rOut = 4.35;
@@ -2343,10 +2340,10 @@ function buildBigGLoungeAndNorthGallery(
   loungeGroup.name = 'google-store-big-g-lounge';
   storeGroup.add(loungeGroup);
 
-  // 1. GIANT ~3.15m BACKLIT GLOWING WHITE "G" ON EAST BIRCH WALL (X = -20.34, Z = -7.8)
+  // 1. GIANT ~3.15m BACKLIT GLOWING WHITE "G" ON EAST BIRCH WALL (X = -8.32, Z = -7.8)
   //    Aligned straight across from the Drum's East matte-black doorway portal (Photos 2 & 4!)
   const giantG = buildGiantBacklitWhiteG(ctx);
-  giantG.position.set(-20.32, INTERIOR_FLOOR_Y + 2.55, -7.8);
+  giantG.position.set(-8.32, INTERIOR_FLOOR_Y + 2.55, -7.8);
   giantG.rotation.y = -Math.PI / 2; // Faces West (-X) into lounge & straight through Portal 2!
   loungeGroup.add(giantG);
 
@@ -2355,14 +2352,14 @@ function buildBigGLoungeAndNorthGallery(
     ctx.registry.trackGeo(new THREE.BoxGeometry(0.92, 0.08, 5.5)),
     ctx.materials.matteBlackMetal,
   );
-  benchBase.position.set(-20.92, INTERIOR_FLOOR_Y + 0.04, -7.8);
+  benchBase.position.set(-8.92, INTERIOR_FLOOR_Y + 0.04, -7.8);
   loungeGroup.add(benchBase);
 
   const benchDeck = new THREE.Mesh(
     ctx.registry.trackGeo(new THREE.BoxGeometry(1.06, 0.34, 5.75)),
     ctx.materials.charcoalWovenFabric,
   );
-  benchDeck.position.set(-20.96, INTERIOR_FLOOR_Y + 0.25, -7.8);
+  benchDeck.position.set(-8.96, INTERIOR_FLOOR_Y + 0.25, -7.8);
   benchDeck.castShadow = true;
   benchDeck.receiveShadow = true;
   loungeGroup.add(benchDeck);
@@ -2371,27 +2368,27 @@ function buildBigGLoungeAndNorthGallery(
   for (const bz of [-9.25, -6.35]) {
     const bolster = buildCharcoalBolster(ctx, 1.72, 0.34, 0.34);
     bolster.rotation.y = Math.PI / 2;
-    bolster.position.set(-20.66, INTERIOR_FLOOR_Y + 0.56, bz);
+    bolster.position.set(-8.66, INTERIOR_FLOOR_Y + 0.56, bz);
     loungeGroup.add(bolster);
   }
-  addAABBCollider(ctx, 'store-g-bench', -20.96, -7.8, 1.12, 5.82, 0.78, 'store-seating');
+  addAABBCollider(ctx, 'store-g-bench', -8.96, -7.8, 1.12, 5.82, 0.78, 'store-seating');
 
   // 3. HUGE LOW DARK-CHARCOAL SQUARE/RECTANGULAR PLATFORM DAYBED COUCH IN CENTER (Photo 4!)
-  //    Positioned at (-23.95, -7.8), leaving LOCATIONS['google-store'] (-24, -4.5) 1.85m clear!
+  //    Positioned at (-11.95, -7.8), leaving LOCATIONS['google-store'] (-12, -4.5) 1.85m clear!
   const dayW = 2.25;
   const dayL = 2.86;
   const dayPlinth = new THREE.Mesh(
     ctx.registry.trackGeo(new THREE.BoxGeometry(dayW - 0.26, 0.08, dayL - 0.26)),
     ctx.materials.matteBlackMetal,
   );
-  dayPlinth.position.set(-23.95, INTERIOR_FLOOR_Y + 0.04, -7.8);
+  dayPlinth.position.set(-11.95, INTERIOR_FLOOR_Y + 0.04, -7.8);
   loungeGroup.add(dayPlinth);
 
   const dayDeck = new THREE.Mesh(
     ctx.registry.trackGeo(new THREE.BoxGeometry(dayW, 0.34, dayL)),
     ctx.materials.charcoalWovenFabric,
   );
-  dayDeck.position.set(-23.95, INTERIOR_FLOOR_Y + 0.25, -7.8);
+  dayDeck.position.set(-11.95, INTERIOR_FLOOR_Y + 0.25, -7.8);
   dayDeck.castShadow = true;
   dayDeck.receiveShadow = true;
   loungeGroup.add(dayDeck);
@@ -2399,20 +2396,20 @@ function buildBigGLoungeAndNorthGallery(
   // Two thick dark-charcoal bolster cushions resting atop the giant platform daybed (Photo 4!)
   for (const bz of [-8.65, -6.95]) {
     const dbBolster = buildCharcoalBolster(ctx, 0.96, 0.34, 0.36);
-    dbBolster.position.set(-23.95, INTERIOR_FLOOR_Y + 0.56, bz);
+    dbBolster.position.set(-11.95, INTERIOR_FLOOR_Y + 0.56, bz);
     loungeGroup.add(dbBolster);
   }
-  addAABBCollider(ctx, 'store-g-daybed', -23.95, -7.8, dayW + 0.08, dayL + 0.08, 0.76, 'store-seating');
+  addAABBCollider(ctx, 'store-g-daybed', -11.95, -7.8, dayW + 0.08, dayL + 0.08, 0.76, 'store-seating');
 
   // 4. CLUSTERED ROUND DARK-CHARCOAL POUF OTTOMANS (Photo 4 — includes blue-topped pouf!)
   const blueTopMat = ctx.registry.trackMat(
     new THREE.MeshStandardMaterial({ color: '#4c88c4', roughness: 0.85 }),
   );
   const poufDefs: Array<{ x: number; z: number; r: number; h: number; blueTop?: boolean }> = [
-    { x: -21.95, z: -11.55, r: 0.34, h: 0.4 },
-    { x: -23.45, z: -11.25, r: 0.38, h: 0.4, blueTop: true },
-    { x: -25.15, z: -10.55, r: 0.34, h: 0.4 },
-    { x: -24.25, z: -0.92, r: 0.32, h: 0.4 },
+    { x: -9.95, z: -11.55, r: 0.34, h: 0.4 },
+    { x: -11.45, z: -11.25, r: 0.38, h: 0.4, blueTop: true },
+    { x: -13.15, z: -10.55, r: 0.34, h: 0.4 },
+    { x: -12.25, z: -0.92, r: 0.32, h: 0.4 },
   ];
   poufDefs.forEach((pf, idx) => {
     const pouf = new THREE.Mesh(
@@ -2435,15 +2432,15 @@ function buildBigGLoungeAndNorthGallery(
 
   // 5. SLEEK LIGHT-GREY LOUNGE ARMCHAIR (Photo 3 b58e5733.jpg!)
   const armchair = buildLightGreyLoungeArmchair(ctx);
-  armchair.position.set(-25.25, INTERIOR_FLOOR_Y, -1.55);
+  armchair.position.set(-13.25, INTERIOR_FLOOR_Y, -1.55);
   armchair.rotation.y = -0.68; // Angled toward Portal 2 & Drum!
   loungeGroup.add(armchair);
-  addCylinderCollider(ctx, 'store-lounge-armchair', -25.25, -1.55, 0.48, 0.9, 'store-seating');
+  addCylinderCollider(ctx, 'store-lounge-armchair', -13.25, -1.55, 0.48, 0.9, 'store-seating');
 
   // 6. RECESSED DARK-FRAMED MEDIA SCREEN ("Talkshow / Podcasts / News") ON NORTH WALL (Photo 4!)
   const mediaGroup = new THREE.Group();
   mediaGroup.name = 'store-lounge-media-screen';
-  mediaGroup.position.set(-24.0, INTERIOR_FLOOR_Y, -13.66);
+  mediaGroup.position.set(-12.0, INTERIOR_FLOOR_Y, -13.66);
   loungeGroup.add(mediaGroup);
 
   // Matte-black recessed architectural alcove frame
@@ -2471,10 +2468,10 @@ function buildBigGLoungeAndNorthGallery(
   mediaGroup.add(mediaScreen);
 
   // 7. ANGELICA TRIMBLE-YANU'S "MAKA ONIYE (BREATHING EARTH)" FRAMED ART TRIPTYCH
-  //    Mounted cleanly on North birch wall at X = -32.0, Z = -13.66 (facing South!)
+  //    Mounted cleanly on North birch wall at X = -20.0, Z = -13.66 (facing South!)
   const artGroup = new THREE.Group();
   artGroup.name = 'art-maka-oniye-installation';
-  artGroup.position.set(-32.0, INTERIOR_FLOOR_Y, -13.66);
+  artGroup.position.set(-20.0, INTERIOR_FLOOR_Y, -13.66);
   storeGroup.add(artGroup);
 
   const artBacking = new THREE.Mesh(
@@ -2539,7 +2536,7 @@ function buildBigGLoungeAndNorthGallery(
     subtitle: 'Angelica Trimble-Yanu · Oglála Lakȟóta Sioux Artist-in-Residence',
     promptText: 'Inspect Maka Oniye (Breathing Earth)',
     zone: 'google-store',
-    position: [-32.0, INTERIOR_FLOOR_Y + 2.0, -13.25],
+    position: [-20.0, INTERIOR_FLOOR_Y + 2.0, -13.25],
     mesh: artGroup,
     radius: 12,
     modalType: 'art-detail',
@@ -2561,60 +2558,60 @@ function buildBigGLoungeAndNorthGallery(
     {
       id: 'seat-store-lounge-1',
       label: 'Big G Lounge Charcoal Bench (North)',
-      x: -21.15,
+      x: -9.15,
       z: -9.15,
-      lookAt: [-31.8, INTERIOR_FLOOR_Y + 1.8, -5.0],
-      standX: -22.15,
+      lookAt: [-19.8, INTERIOR_FLOOR_Y + 1.8, -5.0],
+      standX: -10.15,
       standZ: -9.15,
       seatHeight: 0.42,
     },
     {
       id: 'seat-store-lounge-2',
       label: 'Big G Lounge Charcoal Bench (South)',
-      x: -21.15,
+      x: -9.15,
       z: -6.45,
-      lookAt: [-31.8, INTERIOR_FLOOR_Y + 1.8, -5.0],
-      standX: -22.15,
+      lookAt: [-19.8, INTERIOR_FLOOR_Y + 1.8, -5.0],
+      standX: -10.15,
       standZ: -6.45,
       seatHeight: 0.42,
     },
     {
       id: 'seat-store-daybed-1',
       label: 'Big G Lounge Platform Daybed (Facing G)',
-      x: -23.35,
+      x: -11.35,
       z: -7.8,
-      lookAt: [-20.32, INTERIOR_FLOOR_Y + 2.55, -7.8],
-      standX: -22.3,
+      lookAt: [-8.32, INTERIOR_FLOOR_Y + 2.55, -7.8],
+      standX: -10.3,
       standZ: -7.8,
       seatHeight: 0.42,
     },
     {
       id: 'seat-store-daybed-2',
       label: 'Big G Lounge Platform Daybed (Facing Drum)',
-      x: -24.55,
+      x: -12.55,
       z: -7.8,
-      lookAt: [-31.8, INTERIOR_FLOOR_Y + 1.9, -4.2],
-      standX: -25.65,
+      lookAt: [-19.8, INTERIOR_FLOOR_Y + 1.9, -4.2],
+      standX: -13.65,
       standZ: -7.8,
       seatHeight: 0.42,
     },
     {
       id: 'seat-store-armchair',
       label: 'Google Store Light-Grey Lounge Armchair',
-      x: -25.25,
+      x: -13.25,
       z: -1.55,
-      lookAt: [-31.8, INTERIOR_FLOOR_Y + 1.9, -4.2],
-      standX: -26.1,
+      lookAt: [-19.8, INTERIOR_FLOOR_Y + 1.9, -4.2],
+      standX: -14.1,
       standZ: -2.25,
       seatHeight: 0.45,
     },
     {
       id: 'seat-store-pouf-1',
       label: 'Big G Lounge Charcoal Pouf Ottoman',
-      x: -23.45,
+      x: -11.45,
       z: -11.25,
-      lookAt: [-20.32, INTERIOR_FLOOR_Y + 2.55, -7.8],
-      standX: -23.45,
+      lookAt: [-8.32, INTERIOR_FLOOR_Y + 2.55, -7.8],
+      standX: -11.45,
       standZ: -10.2,
       seatHeight: 0.42,
     },
@@ -2659,7 +2656,7 @@ function buildBigGLoungeAndNorthGallery(
 // ============================================================================
 
 /**
- * Photo-accurate Google Store Mountain View (X:[-48,-20], Z:[-14,4], y = INTERIOR_FLOOR_Y = 0.98m):
+ * Photo-accurate Google Store Mountain View (X:[-36,-8], Z:[-14,4], y = INTERIOR_FLOOR_Y = 0.98m):
  * - Warm wide-plank honey-oak hardwood floor, smooth white ceiling with recessed black slots & white track spots
  * - Smooth pale blonde birch architectural walls & south glass diagonal white steel brace struts
  * - Zone 1 (Left/Entry): Pale-oak rectangular Checkout & Display Island + L-shaped illuminated retail shelves

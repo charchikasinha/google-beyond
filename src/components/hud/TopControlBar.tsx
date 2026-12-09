@@ -9,6 +9,7 @@ import {
   Coffee,
   Compass,
   Dices,
+  DoorOpen,
   EyeOff,
   Gamepad2,
   History,
@@ -117,12 +118,6 @@ const PHYSICAL_DESTINATIONS: Array<{
     icon: <Store className="h-3.5 w-3.5 text-[#4285F4]" />,
   },
   {
-    id: 'popup-shop',
-    label: 'Pop-Up Shop',
-    sublabel: 'Bay Area Local Makers',
-    icon: <Sparkles className="h-3.5 w-3.5 text-[#FBBC04]" />,
-  },
-  {
     id: 'cafe',
     label: 'Café @ Mountain View',
     sublabel: 'Sightglass Espresso & Bowls',
@@ -130,8 +125,8 @@ const PHYSICAL_DESTINATIONS: Array<{
   },
   {
     id: 'cafe-patio',
-    label: 'Café Outdoor Patio',
-    sublabel: 'Shaded Teak Terrace',
+    label: 'Café Outdoor Deck',
+    sublabel: 'Expanded Dark-Wood Terrace',
     icon: <Sun className="h-3.5 w-3.5 text-[#EA4335]" />,
   },
   {
@@ -139,6 +134,12 @@ const PHYSICAL_DESTINATIONS: Array<{
     label: 'The Huddle',
     sublabel: 'Workshops & Community Hub',
     icon: <Users className="h-3.5 w-3.5 text-[#34A853]" />,
+  },
+  {
+    id: 'office-entrance',
+    label: 'Office Entrance',
+    sublabel: 'Cedar Pavilion · Googlers & Guests',
+    icon: <DoorOpen className="h-3.5 w-3.5 text-[#9c6b43]" />,
   },
   {
     id: 'art-walk',
@@ -202,12 +203,13 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
   const theme = getHudTheme(timeOfDay);
 
   const totalZones = LOCATION_ORDER.length;
+  const visitedActiveZonesCount = visitedZones.filter((z) => LOCATION_ORDER.includes(z)).length;
   const totalArt = Math.max(6, PUBLIC_ARTWORKS.length);
   const totalHotspots = Math.max(8, ARCHITECTURE_HOTSPOTS.length);
   const totalEggs = Math.max(10, EASTER_EGGS.length);
 
   const discoveredTotal =
-    visitedZones.length +
+    visitedActiveZonesCount +
     inspectedArtIds.length +
     discoveredHotspots.length +
     collectedEggs.length;
@@ -248,14 +250,14 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
         title: "I'm Feeling Lucky · Inside Halo",
         subtitle: 'Stepped inside SOFTlab’s dichroic acrylic prism pavilion',
         run: (w) => {
-          w?.teleportTo([37.8, 0, 44.2], [38, 3.8, 43.2], 'first-person', false);
+          w?.teleportTo([31.5, 0, 44.5], [38, 2.8, 47], 'first-person', false);
         },
       },
       {
         title: "I'm Feeling Lucky · Spin Rockspinner!",
         subtitle: 'Gave Zachary Coffin’s multi-ton granite boulder a spin',
         run: (w) => {
-          w?.teleportTo([-31.8, 0, 38.4], [-36, 1.5, 38], 'first-person', false);
+          w?.teleportTo([-31.5, 0, 43.5], [-36, 1.5, 43], 'first-person', false);
           store.triggerArtAction('art-rockspinner');
           window.dispatchEvent(
             new CustomEvent('gve:art-action', {
@@ -268,28 +270,28 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
         title: "I'm Feeling Lucky · Beneath The Orb",
         subtitle: '6,441 perforated aluminum parts & 217,847 rivets overhead',
         run: (w) => {
-          w?.teleportTo([2, 0, 33.8], [2, 5.2, 29.5], 'first-person', false);
+          w?.teleportTo([-6.5, 0, 42.5], [2, 4.6, 36], 'first-person', false);
         },
       },
       {
         title: "I'm Feeling Lucky · Quantum Vanish Axis",
         subtitle: 'Step sideways around Quantum Meditation II to watch it appear & vanish',
         run: (w) => {
-          w?.teleportTo([16, 0, 49.4], [16, 1.6, 44], 'first-person', false);
+          w?.teleportTo([16, 0, 53.5], [16, 1.6, 48], 'first-person', false);
         },
       },
       {
         title: "I'm Feeling Lucky · Meet Curious",
         subtitle: '160,000+ hand-set copper pennies sculpted into a California grizzly',
         run: (w) => {
-          w?.teleportTo([-25.6, 0, 23.6], [-30, 1.4, 22], 'first-person', false);
+          w?.teleportTo([-25.5, 0, 31.0], [-30, 1.4, 29.5], 'first-person', false);
         },
       },
       {
         title: "I'm Feeling Lucky · Flip Go Discs",
-        subtitle: 'Sent a ripple wave across Hou de Sousa’s 600-disc wall',
+        subtitle: 'Sent a ripple wave across Hou de Sousa’s geodesic Go dome',
         run: (w) => {
-          w?.teleportTo([28.8, 0, 22.4], [34, 1.8, 22], 'first-person', false);
+          w?.teleportTo([28.5, 0, 30.5], [34, 1.8, 29.5], 'first-person', false);
           store.triggerArtAction('art-go');
           window.dispatchEvent(
             new CustomEvent('gve:art-action', {
@@ -299,8 +301,15 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
         },
       },
       {
-        title: "I'm Feeling Lucky · Golden Hour Café Patio",
-        subtitle: 'Warm California sun over teak tables & The Orb',
+        title: "I'm Feeling Lucky · Cedar Office Entrance",
+        subtitle: 'Protruding vertical-cedar glass pavilion beside the soaring Google Store',
+        run: (w) => {
+          w?.teleportToLocation('office-entrance', false);
+        },
+      },
+      {
+        title: "I'm Feeling Lucky · Golden Hour Café Deck",
+        subtitle: 'Warm California sun over the expanded dark-wood deck & The Orb',
         run: (w) => {
           store.setTimeOfDay('golden-hour');
           w?.teleportToLocation('cafe-patio', false);
@@ -499,7 +508,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
               {/* Discovery Completion Tracker */}
               <div className="mb-4 grid grid-cols-4 gap-1.5">
                 {[
-                  { label: 'Zones', count: visitedZones.length, max: totalZones, color: '#4285F4' },
+                  { label: 'Zones', count: visitedActiveZonesCount, max: totalZones, color: '#4285F4' },
                   { label: 'Artworks', count: inspectedArtIds.length, max: totalArt, color: '#A142F4' },
                   { label: 'Arch', count: discoveredHotspots.length, max: totalHotspots, color: '#34A853' },
                   { label: 'Eggs', count: collectedEggs.length, max: totalEggs, color: '#FBBC04' },

@@ -134,7 +134,7 @@ export function evaluateCanopyTopY(x: number, z: number): number {
   const southMask = smoothstep(0.35, 0.92, v);
   const eastWestMask = smoothstep(0.45, 0.92, Math.abs(u));
 
-  // South eave arches smoothly upward over the Store, Pop-Up/Arrival, Café, and Huddle portals
+  // South eave arches smoothly upward over the Office Entrance, Store, Café, and Huddle portals
   const southArch =
     Math.cos(((x + 1) / 31) * Math.PI) * 0.85 * southMask +
     Math.exp(-Math.pow((x + 4) / 22, 2)) * 1.15 * southMask;

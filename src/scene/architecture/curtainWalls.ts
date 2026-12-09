@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import type { SceneModuleContext, TimeOfDay } from '../../types/world';
+import type { Interactable, SceneModuleContext, TimeOfDay } from '../../types/world';
 import {
   BUILDING_BOUNDS,
   CONCOURSE_CEILING_Y,
   INTERIOR_FLOOR_Y,
+  OFFICE_VESTIBULE_BOUNDS,
   STANDARD_CEILING_Y,
   TERRACE_Y,
   WALL_SPECS,
@@ -11,9 +12,11 @@ import {
   type DoorwayOpening,
   type WallSpec,
 } from '../siteLayout';
+import { buildOfficeEntrancePavilion } from './officeEntrancePavilion';
 
 export interface CurtainWallsResult {
   group: THREE.Group;
+  interactables: Interactable[];
   updateLighting: (timeOfDay: TimeOfDay, dt: number) => void;
   dispose: () => void;
 }
@@ -457,13 +460,15 @@ function createGlassDoorGEmblemTexture(): THREE.CanvasTexture {
 
 /**
  * Constructs all elevated ground-floor Visitor Experience facades strictly honoring
- * `WALL_SPECS`, `baseY = TERRACE_Y (0.96m)`, and `splitWallSegments()` in `siteLayout.ts`:
+ * `WALL_SPECS`, `OFFICE_VESTIBULE_BOUNDS`, `baseY = TERRACE_Y (0.96m)`, and `splitWallSegments()` in `siteLayout.ts`:
+ * - Protruding warm vertical-cedar clad Glass Office Entrance Pavilion across X:[-48,-36], Z:[4.0,6.6]
+ *   with slatted cedar side returns, closed stainless double doors, badge bollard, & corner photo props
  * - Ultra-clear bird-safe low-iron glass curtain walls with dark aluminum mullions
- * - Dividing walls between Google Store, Pop-Up Shop, Café & The Huddle honoring interior openings (Café ↔ Huddle portal)
- * - Open unobstructed standalone double glass entrances framed in brushed stainless (Store) & white aluminum (Café)
- * - Direct-on-glass pure white Google Sans typography (ZERO black fascia sign boxes!)
- * - Vibrant Google Blue `Google Pixel 10` architectural display wall + colorful Google floral glass decals (Photos 7 & 8)
- * - Rich warm vertical cedar-wood cladding headers & vertical wood slat return walls framing Pop-Up, Café & Huddle (Photos 8 & 10)
+ * - Dividing walls between Office Entrance, Google Store, Café & The Huddle honoring interior openings (Café ↔ Huddle portal)
+ * - Open unobstructed standalone double glass entrances framed in brushed stainless (Store/Huddle) & white aluminum (Café)
+ * - Direct-on-glass pure white Google Sans typography (ZERO black fascia sign boxes & ZERO Pop-Up Shop signage!)
+ * - Vibrant Google Blue `Google Pixel 10` architectural display wall + colorful Google floral glass decals (shifted onto Store X:[-36,-8])
+ * - Rich warm vertical cedar-wood cladding headers & vertical wood slat return walls framing expanded Café (X:[-8,20]) & Huddle (X:[20,42])
  */
 export function buildCurtainWallsAndSignage(ctx: SceneModuleContext): CurtainWallsResult {
   const group = new THREE.Group();
@@ -589,14 +594,24 @@ export function buildCurtainWallsAndSignage(ctx: SceneModuleContext): CurtainWal
     } else if (wall.kind === 'exterior-solid') {
       buildNorthBackdropWall(wall, limestoneBoxes, oakWallBoxes, darkFrameBoxes);
     } else {
-      // Interior dividing walls (solid for Store/Pop-Up/Concourse; oak-framed double-door portal for Café ↔ Huddle)
+      // Interior dividing walls (solid for Office/Store/Concourse; oak-framed double-door portal for Café ↔ Huddle)
       buildSolidDividingWall(wall, oakWallBoxes, darkFrameBoxes, stainlessBoxes);
     }
   }
 
   // ============================================================================
-  // 2. WARM VERTICAL CEDAR-WOOD CLADDING FRAMES & SLATTED RETURN WALLS (Photos 8 & 10!)
+  // 2. PROTRUDING CEDAR OFFICE ENTRANCE PAVILION + EXPANDED CAFÉ & HUDDLE CEDAR FRAMES
   // ============================================================================
+  const officePavilion = buildOfficeEntrancePavilion({
+    lowIronGlassMat,
+    darkAluminumMat,
+    stainlessMat,
+    cedarCladdingMat,
+    darkCedarSlatMat,
+    oakInteriorWallMat,
+  });
+  group.add(officePavilion.group);
+
   const headerBottomY = STANDARD_CEILING_Y - 0.94; // 6.22m
   const headerTopY = STANDARD_CEILING_Y + 0.04; // 7.20m
   const headerH = headerTopY - headerBottomY; // 0.98m
@@ -604,19 +619,19 @@ export function buildCurtainWallsAndSignage(ctx: SceneModuleContext): CurtainWal
   const fullPavilionH = headerTopY - TERRACE_Y; // 6.24m
   const fullPavilionMidY = TERRACE_Y + fullPavilionH * 0.5;
 
-  // 2A. Standalone Café Vertical Cedar Cladding Canopy Frame (X:[-6.0, 20.0], Photo 10!)
-  const cafeMinX = -6.0;
+  // 2A. Expanded Standalone Café Vertical Cedar Cladding Canopy Frame (X:[-8.0, 20.0])
+  const cafeMinX = -8.0;
   const cafeMaxX = 20.0;
   const cafeW = cafeMaxX - cafeMinX;
   const cafeCX = (cafeMinX + cafeMaxX) * 0.5;
-  // Bold projecting vertical-grain cedar header crowning the standalone Café
+  // Bold projecting vertical-grain cedar header crowning the expanded standalone Café
   cedarCladdingBoxes.push({ x: cafeCX, y: headerMidY, z: 4.20, sx: cafeW + 0.16, sy: headerH, sz: 0.54 });
-  // Crisp slim dark-bronze recessed drip lip along the underside edge of the Café cedar overhang
+  // Crisp slim dark-bronze recessed drip lip along the underside & crown edges of the Café cedar overhang
   darkFrameBoxes.push(
     { x: cafeCX, y: headerBottomY - 0.025, z: 4.44, sx: cafeW + 0.18, sy: 0.05, sz: 0.06 },
     { x: cafeCX, y: headerTopY + 0.025, z: 4.20, sx: cafeW + 0.20, sy: 0.05, sz: 0.56 },
   );
-  // Vertical cedar-wood slat return pilasters framing left & right edges of the Café (Photo 10 right!)
+  // Vertical cedar-wood slat return pilasters framing left (X=-8) & right (X=20) edges of the Café
   for (const edgeX of [cafeMinX + 0.12, cafeMaxX - 0.12]) {
     cedarCladdingBoxes.push({ x: edgeX, y: fullPavilionMidY, z: 4.18, sx: 0.28, sy: fullPavilionH, sz: 0.52 });
     // Architectural vertical wood fins stepping along the return edge
@@ -632,28 +647,7 @@ export function buildCurtainWallsAndSignage(ctx: SceneModuleContext): CurtainWal
     }
   }
 
-  // 2B. Pop-Up Shop Warm Cedar Header & Dark Slatted Exterior Trim (X:[-20.0, -6.0], Photo 8!)
-  const popupW = 14.0;
-  const popupCX = -13.0;
-  cedarCladdingBoxes.push({ x: popupCX, y: headerMidY, z: 4.16, sx: popupW, sy: headerH - 0.04, sz: 0.44 });
-  darkFrameBoxes.push({ x: popupCX, y: headerBottomY, z: 4.36, sx: popupW, sy: 0.05, sz: 0.06 });
-
-  // Vertical dark-cedar slatted exterior screen bay right between Google Store & Pop-Up (Photo 8!)
-  // Strictly clear of Pop-Up doorway [-15.5, -10.5] -> spans X: [-20.0, -17.6] & [-8.2, -6.1]
-  for (const [sStart, sEnd] of [
-    [-19.9, -17.6],
-    [-8.1, -6.2],
-  ] as Array<[number, number]>) {
-    const sMid = (sStart + sEnd) * 0.5;
-    const sLen = sEnd - sStart;
-    // Recessed dark shadow backing behind vertical exterior wood slats
-    darkFrameBoxes.push({ x: sMid, y: fullPavilionMidY - 0.45, z: 4.10, sx: sLen, sy: fullPavilionH - 0.96, sz: 0.08 });
-    for (let sx = sStart + 0.08; sx <= sEnd - 0.06; sx += 0.16) {
-      cedarSlatBoxes.push({ x: sx, y: fullPavilionMidY - 0.45, z: 4.22, sx: 0.065, sy: fullPavilionH - 0.96, sz: 0.18 });
-    }
-  }
-
-  // 2C. The Huddle Warm Vertical Cedar Header & Side Trim (X:[20.0, 42.0])
+  // 2B. The Huddle Warm Vertical Cedar Header & Side Trim (X:[20.0, 42.0])
   const huddleW = 22.0;
   const huddleCX = 31.0;
   cedarCladdingBoxes.push({ x: huddleCX, y: headerMidY, z: 4.16, sx: huddleW + 0.12, sy: headerH - 0.04, sz: 0.44 });
@@ -663,13 +657,6 @@ export function buildCurtainWallsAndSignage(ctx: SceneModuleContext): CurtainWal
   }
   // East elevation cedar header wrapping cleanly over The Huddle's east glass facade (X = 42, Z:[-14, 4])
   cedarCladdingBoxes.push({ x: 42.16, y: headerMidY, z: -5.0, sx: 0.40, sy: headerH - 0.04, sz: 18.2 });
-
-  // 2D. Far-West Cedar Fascia Accent Framing the West Side Entrance Box (Photo 4 far left!)
-  //     Covers X: [-48.1, -42.5] while leaving Google Store's main X:[-42.4, -20.0] soaring glass open!
-  cedarCladdingBoxes.push(
-    { x: -45.3, y: headerMidY, z: 4.18, sx: 5.7, sy: headerH - 0.06, sz: 0.46 },
-    { x: -48.16, y: headerMidY, z: -5.0, sx: 0.40, sy: headerH - 0.06, sz: 18.2 },
-  );
 
   // ============================================================================
   // 3. DOUBLE-HEIGHT CONCOURSE CLERESTORY GLAZING (Y: 7.16 -> 10.16m)
@@ -753,14 +740,14 @@ export function buildCurtainWallsAndSignage(ctx: SceneModuleContext): CurtainWal
   }
 
   const glassSigns: DirectGlassSign[] = [
-    // Google Store (South) — Exact 200 px/m matched typography split cleanly across the
-    // X = -34.5 central transom mullion with symmetric optical spacing (Photo 7!)
+    // Google Store (South) — Exact 200 px/m matched typography centered on door-store-south X:[-25.5,-19.5],
+    // split cleanly across the X = -22.5 central transom mullion so ZERO mullions slice any letter!
     {
       text: 'Google',
       fontPx: 148,
       canvasW: 512,
       canvasH: 256,
-      position: [-35.98, 5.90, 4.048],
+      position: [-23.98, 5.90, 4.048],
       rotationY: 0,
       width: 2.56,
       height: 1.28,
@@ -770,30 +757,8 @@ export function buildCurtainWallsAndSignage(ctx: SceneModuleContext): CurtainWal
       fontPx: 148,
       canvasW: 384,
       canvasH: 256,
-      position: [-33.32, 5.90, 4.048],
+      position: [-21.32, 5.90, 4.048],
       rotationY: 0,
-      width: 1.92,
-      height: 1.28,
-    },
-    // Google Store (West Shoreline / ADA Ramp Entrance) — Exact 200 px/m split across Z = -5.0 mullion
-    // (FrontSide faces -X outward so zero reversed text is visible inside the Store left swag area!)
-    {
-      text: 'Google',
-      fontPx: 144,
-      canvasW: 512,
-      canvasH: 256,
-      position: [-48.048, 5.72, -6.48],
-      rotationY: -Math.PI * 0.5,
-      width: 2.56,
-      height: 1.28,
-    },
-    {
-      text: 'Store',
-      fontPx: 144,
-      canvasW: 384,
-      canvasH: 256,
-      position: [-48.048, 5.72, -3.82],
-      rotationY: -Math.PI * 0.5,
       width: 1.92,
       height: 1.28,
     },
@@ -808,24 +773,14 @@ export function buildCurtainWallsAndSignage(ctx: SceneModuleContext): CurtainWal
       width: 3.6,
       height: 0.92,
     },
-    // Pop-Up Shop — Unbroken single transom bay X: [-15.5, -10.5]
-    {
-      text: 'Pop-Up Shop',
-      fontPx: 128,
-      canvasW: 1024,
-      canvasH: 256,
-      position: [-13.0, 5.64, 4.048],
-      rotationY: 0,
-      width: 4.3,
-      height: 1.0,
-    },
-    // Standalone Café — Crisp white "Cafe" unbroken inside each single glass transom bay (Photo 10!)
+    // Expanded Standalone Café — Crisp white "Cafe" unbroken inside BOTH Café transom bays
+    // (door-cafe-patio-west X:[-1.5, 3.5] -> center X=1.0; door-cafe-patio-east X:[11.0, 15.5] -> center X=13.25)
     {
       text: 'Cafe',
       fontPx: 162,
       canvasW: 768,
       canvasH: 256,
-      position: [3.0, 5.56, 4.048],
+      position: [1.0, 5.56, 4.048],
       rotationY: 0,
       width: 3.2,
       height: 1.04,
@@ -904,8 +859,8 @@ export function buildCurtainWallsAndSignage(ctx: SceneModuleContext): CurtainWal
 
   // ============================================================================
   // 5. VIBRANT GOOGLE BLUE "GOOGLE PIXEL 10" FULL-HEIGHT DISPLAY WALL (Photo 7!)
-  //    Unbroken by mullions (mullions frame left X=-42.25 & right X=-37.68 only) and
-  //    FrontSide so no reversed text shows inside Google Store!
+  //    Shifted cleanly to X:[-30.2, -25.65] immediately left of door-store-south (X:[-25.5,-19.5]),
+  //    unbroken by mullions (mullions frame X=-30.26 & X=-25.55 only) & FrontSide for clean interior!
   // ============================================================================
   const pixelWallTex = createPixel10DisplayWallTexture();
   const pixelWallMat = new THREE.MeshStandardMaterial({
@@ -924,11 +879,11 @@ export function buildCurtainWallsAndSignage(ctx: SceneModuleContext): CurtainWal
 
   const pixelWallMesh = new THREE.Mesh(pixelWallGeo, pixelWallMat);
   pixelWallMesh.name = 'google-store-pixel10-blue-wall';
-  pixelWallMesh.position.set(-39.92, TERRACE_Y + 0.14 + 5.96 * 0.5, 4.055);
+  pixelWallMesh.position.set(-27.925, TERRACE_Y + 0.14 + 5.96 * 0.5, 4.055);
   pixelWallMesh.renderOrder = 2;
   group.add(pixelWallMesh);
 
-  // Subtle multicolor "G / Google Store" door decal on the right-side open stainless door leaf (Photo 7!)
+  // Subtle multicolor "G / Google Store" door decal on the right-side open stainless door leaf (X=-18.58)
   const doorGEmblemTex = createGlassDoorGEmblemTexture();
   const doorGEmblemMat = new THREE.MeshStandardMaterial({
     map: doorGEmblemTex,
@@ -946,13 +901,13 @@ export function buildCurtainWallsAndSignage(ctx: SceneModuleContext): CurtainWal
 
   const doorGMesh = new THREE.Mesh(doorGGeo, doorGEmblemMat);
   doorGMesh.name = 'google-store-door-g-decal';
-  doorGMesh.position.set(-30.58, TERRACE_Y + 1.80, 3.93);
+  doorGMesh.position.set(-18.58, TERRACE_Y + 1.80, 3.93);
   doorGMesh.renderOrder = 4;
   group.add(doorGMesh);
 
   // ============================================================================
   // 6. PLAYFUL TRANSLUCENT COLORFUL GOOGLE FLORAL GLASS DECALS (Photo 8!)
-  //    Applied directly on Google Store glazing right of entrance (X:[-31.2, -20.5]) & far-west bay
+  //    Applied cleanly across Google Store bays X:[-35.5, -30.5] (west) & X:[-19.3, -8.5] (east)
   // ============================================================================
   const floralTex = createFloralGlassDecalsTexture();
   const floralMat = new THREE.MeshStandardMaterial({
@@ -966,19 +921,19 @@ export function buildCurtainWallsAndSignage(ctx: SceneModuleContext): CurtainWal
     depthWrite: false,
     side: THREE.DoubleSide,
   });
-  const floralRightGeo = new THREE.PlaneGeometry(9.6, 3.8);
-  const floralWestGeo = new THREE.PlaneGeometry(4.6, 2.5);
+  const floralRightGeo = new THREE.PlaneGeometry(10.2, 3.8);
+  const floralWestGeo = new THREE.PlaneGeometry(4.8, 2.7);
   disposables.push(floralTex, floralMat, floralRightGeo, floralWestGeo);
 
   const floralRightMesh = new THREE.Mesh(floralRightGeo, floralMat);
   floralRightMesh.name = 'google-store-floral-decals-east';
-  floralRightMesh.position.set(-25.8, TERRACE_Y + 3.45, 4.044);
+  floralRightMesh.position.set(-13.9, TERRACE_Y + 3.45, 4.044);
   floralRightMesh.renderOrder = 3;
   group.add(floralRightMesh);
 
   const floralWestMesh = new THREE.Mesh(floralWestGeo, floralMat);
   floralWestMesh.name = 'google-store-floral-decals-west';
-  floralWestMesh.position.set(-45.1, TERRACE_Y + 3.2, 4.044);
+  floralWestMesh.position.set(-33.0, TERRACE_Y + 3.2, 4.044);
   floralWestMesh.renderOrder = 3;
   group.add(floralWestMesh);
 
@@ -1018,14 +973,17 @@ export function buildCurtainWallsAndSignage(ctx: SceneModuleContext): CurtainWal
 
     lowIronGlassMat.opacity = 0.26 - curGlow * 0.09;
     lowIronGlassMat.envMapIntensity = 2.0 - curGlow * 0.72;
+    officePavilion.updateLighting(curGlow);
   }
 
   updateLighting(ctx.getTimeOfDay(), 1);
 
   return {
     group,
+    interactables: officePavilion.interactables,
     updateLighting,
     dispose: () => {
+      officePavilion.dispose();
       for (const d of disposables) {
         d.dispose();
       }
@@ -1038,7 +996,7 @@ export function buildCurtainWallsAndSignage(ctx: SceneModuleContext): CurtainWal
  * Builds an exterior bird-safe glass curtain wall from `WallSpec`, strictly honoring `wall.baseY`:
  * - Solid segments get full-height low-iron glass, dark aluminum mullions, base shoe & top header
  * - Every doorway opening stays 100% unobstructed from wall.baseY to wall.baseY + opening.height,
- *   framed in authentic brushed stainless steel (Store/Huddle/Pop-Up) or crisp white aluminum (Café)!
+ *   framed in authentic brushed stainless steel (Store/Huddle/Gallery) or crisp white aluminum (Café)!
  */
 function buildExteriorGlassWall(
   wall: WallSpec,
@@ -1056,6 +1014,67 @@ function buildExteriorGlassWall(
   for (const seg of segments) {
     const len = seg.end - seg.start;
     if (len < 0.05) continue;
+    const inwardSign = wall.fixedCoord > 0 ? -1 : 1;
+
+    // Special v5 South facade segment [-48, -25.5]:
+    // 1) Behind the protruding cedar Office Entrance vestibule (X:[-48, -36]), keep y: 0.96..5.70m
+    //    COMPLETELY OPEN into the office reception lobby so visitors see straight through the front glass!
+    //    Above the vestibule roof (y: 5.70..7.16m), continue the main soaring glass curtain wall cleanly up to Level 2.
+    // 2) Across Google Store West (X:[-36, -25.5]), keep the vibrant Google Blue `Google Pixel 10`
+    //    display wall (X:[-30.2, -25.65]) 100% unbroken by vertical mullions!
+    const isOfficeAndStoreWestSeg =
+      wall.id === 'wall-south-curtain' &&
+      seg.start <= OFFICE_VESTIBULE_BOUNDS.minX + 0.1 &&
+      seg.end >= -25.6;
+
+    if (isOfficeAndStoreWestSeg) {
+      const splitX = OFFICE_VESTIBULE_BOUNDS.maxX; // -36.0
+
+      // Part A: Upper clerestory glazing strictly ABOVE the cedar Office Entrance pavilion roof (y: 5.70..7.16m)
+      const vestLen = splitX - seg.start;
+      const vestMid = (seg.start + splitX) * 0.5;
+      const clerestoryBaseY = 5.72;
+      const clerestoryTopY = wall.baseY + wall.height - topHeaderH; // 6.98m
+      const clerestoryH = clerestoryTopY - clerestoryBaseY;
+      const clerestoryMidY = clerestoryBaseY + clerestoryH * 0.5;
+
+      glassOut.push(wallBox(wall.axis, wall.fixedCoord, vestMid, vestLen, clerestoryMidY, clerestoryH, 0, 0.055));
+      darkOut.push(
+        wallBox(wall.axis, wall.fixedCoord, vestMid, vestLen, wall.baseY + wall.height - topHeaderH * 0.5, topHeaderH, 0, wall.thickness * 0.86),
+      );
+      oakOut.push(
+        wallBox(wall.axis, wall.fixedCoord, vestMid, vestLen, wall.baseY + wall.height - 0.16, 0.22, inwardSign * 0.14, 0.06),
+      );
+      for (const mx of [seg.start + 0.05, -45.32, -42.82, -40.18, -38.20, splitX - 0.05]) {
+        darkOut.push(
+          wallBox(wall.axis, wall.fixedCoord, mx, 0.095, clerestoryMidY, clerestoryH, 0, wall.thickness * 0.72),
+        );
+      }
+
+      // Part B: Full-height Google Store West glazing (X: [-36.0, -25.5]) with Pixel 10 panel unbroken!
+      const storeLen = seg.end - splitX;
+      const storeMid = (splitX + seg.end) * 0.5;
+      const glassH = wall.height - baseCurbH - topHeaderH;
+      const glassY = wall.baseY + baseCurbH + glassH * 0.5;
+
+      glassOut.push(wallBox(wall.axis, wall.fixedCoord, storeMid, storeLen, glassY, glassH, 0, 0.055));
+      darkOut.push(
+        wallBox(wall.axis, wall.fixedCoord, storeMid, storeLen, wall.baseY + baseCurbH * 0.5, baseCurbH, 0, wall.thickness * 0.78),
+        wallBox(wall.axis, wall.fixedCoord, storeMid, storeLen, wall.baseY + wall.height - topHeaderH * 0.5, topHeaderH, 0, wall.thickness * 0.86),
+      );
+      oakOut.push(
+        wallBox(wall.axis, wall.fixedCoord, storeMid, storeLen, wall.baseY + wall.height - 0.16, 0.22, inwardSign * 0.14, 0.06),
+      );
+      for (const mx of [splitX + 0.05, -33.10, -30.26, seg.end - 0.05]) {
+        if (mx > splitX && mx < seg.end) {
+          darkOut.push(
+            wallBox(wall.axis, wall.fixedCoord, mx, 0.095, glassY, glassH, 0, wall.thickness * 0.72),
+          );
+        }
+      }
+      continue;
+    }
+
     const mid = (seg.start + seg.end) * 0.5;
     const glassH = wall.height - baseCurbH - topHeaderH;
     const glassY = wall.baseY + baseCurbH + glassH * 0.5;
@@ -1070,18 +1089,26 @@ function buildExteriorGlassWall(
     );
 
     // Interior warm oak reveal trim along ceiling line
-    const inwardSign = wall.fixedCoord > 0 ? -1 : 1;
     oakOut.push(
       wallBox(wall.axis, wall.fixedCoord, mid, len, wall.baseY + wall.height - 0.16, 0.22, inwardSign * 0.14, 0.06),
     );
 
-    // Crisp vertical dark-aluminum curtain-wall mullions
-    // On the South facade left of Google Store entrance (X: [-42.2, -37.65]), keep the
-    // vibrant Google Blue `Google Pixel 10` display panel 100% unbroken by vertical mullions (Photo 7!)
-    const isPixel10Segment =
-      wall.id === 'wall-south-curtain' && seg.start <= -42.5 && seg.end >= -37.6;
-    if (isPixel10Segment) {
-      for (const mx of [seg.start + 0.05, -45.2, -42.26, seg.end - 0.05]) {
+    // Align structural mullions cleanly onto v5 room dividing walls (Store/Café X=-8, Café/Huddle X=20)
+    const isStoreCafeJoinSeg =
+      wall.id === 'wall-south-curtain' && seg.start <= -19.4 && seg.end >= -1.6;
+    const isCafeHuddleJoinSeg =
+      wall.id === 'wall-south-curtain' && seg.start <= 15.6 && seg.end >= 27.9;
+
+    if (isStoreCafeJoinSeg) {
+      for (const mx of [seg.start + 0.05, -16.625, -13.75, -10.875, -8.0, -5.83, -3.67, seg.end - 0.05]) {
+        if (mx > seg.start && mx < seg.end) {
+          darkOut.push(
+            wallBox(wall.axis, wall.fixedCoord, mx, 0.095, glassY, glassH, 0, wall.thickness * 0.72),
+          );
+        }
+      }
+    } else if (isCafeHuddleJoinSeg) {
+      for (const mx of [seg.start + 0.05, 17.75, 20.0, 22.65, 25.30, seg.end - 0.05]) {
         if (mx > seg.start && mx < seg.end) {
           darkOut.push(
             wallBox(wall.axis, wall.fixedCoord, mx, 0.095, glassY, glassH, 0, wall.thickness * 0.72),
@@ -1166,7 +1193,7 @@ function buildOpenExteriorPortal(
       // right through the open space between "Google" (left pane) and "Store" (right pane)!
       darkOut.push(wallBox(wall.axis, wall.fixedCoord, mid, 0.08, tGlassY, tGlassH, 0, wall.thickness * 0.68));
     } else {
-      // Photo 10: Single continuous unbroken transom glass bay above Café, Pop-Up, Huddle & Gallery doors
+      // Photo 10: Single continuous unbroken transom glass bay above Café, Huddle & Gallery doors
       // (vertical mullions frame ONLY the left & right portal edges so lettering is never sliced!)
       darkOut.push(
         wallBox(wall.axis, wall.fixedCoord, op.minSpan + 0.04, 0.08, tGlassY, tGlassH, 0, wall.thickness * 0.68),
@@ -1247,14 +1274,14 @@ function buildNorthBackdropWall(
     wallBox(wall.axis, wall.fixedCoord, mid, len, wall.baseY + wall.height - 0.08, 0.16, 0.2, 0.08),
   );
 
-  const pilasterXs = [-47.8, -34, -20, -12, 8, 34, 41.8];
+  const pilasterXs = [-47.8, -36, -22, -8, 8, 20, 41.8];
   for (const px of pilasterXs) {
     oakOut.push(wallBox(wall.axis, wall.fixedCoord, px, 0.36, wall.baseY + wall.height * 0.5, wall.height, 0.21, 0.08));
   }
 }
 
 /**
- * Builds interior dividing walls between Google Store, Pop-Up Shop, Café, The Huddle,
+ * Builds interior dividing walls between Office Entrance, Google Store, Café, The Huddle,
  * and the rear Concourse Discovery Gallery (strictly honoring `wall.baseY = 0.96` & any
  * interior portal openings such as `door-cafe-huddle`, framed with zero-Z-fighting oak jambs & lintels!).
  */

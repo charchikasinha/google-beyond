@@ -741,8 +741,8 @@ function buildWhiteSpaceFrameData(): {
 function buildUndersideMainGirders(): THREE.BufferGeometry {
   const b = createGeoBuilder();
 
-  // Primary North-South curved white steel structural girders aligned to mast lines
-  const ribXs = [-53.4, -36, -21, -6, 8, 22, 36, 48];
+  // Primary North-South curved white steel structural girders aligned to v5 mast & room dividing lines
+  const ribXs = [-53.4, -36, -22, -9.8, 6, 22, 36, 48];
   for (const x of ribXs) {
     const pts: THREE.Vector3[] = [];
     for (let z = -57; z <= 11.8; z += 2.2) {

@@ -11,6 +11,7 @@ import type {
 } from '../../types/world';
 import {
   BUILDING_BOUNDS,
+  OFFICE_VESTIBULE_BOUNDS,
   ROOMS,
   SITE_ANCHORS,
   STAIR_RAMPS,
@@ -134,6 +135,72 @@ function createRibbonPathGeometry(
   geo.setIndex(indices);
   geo.computeVertexNormals();
   return geo;
+}
+
+/**
+ * Builds a smooth sweeping pedestrian ribbon geometry along 2D (x, z) waypoints
+ * with true world-space planar UVs `(x / tileMeters, z / tileMeters)` so patterned
+ * precast pavers (e.g. hexagonal concrete pavers) stay geometrically regular with zero
+ * stretching along curves, and also returns exact left/right border polylines.
+ */
+function createWorldUVRibbonPathGeometry(
+  pointsXZ: Array<[number, number]>,
+  width: number,
+  tileMeters: number,
+  segments = 48,
+): {
+  ribbon: THREE.BufferGeometry;
+  leftEdge: Array<[number, number]>;
+  rightEdge: Array<[number, number]>;
+} {
+  const curve = new THREE.CatmullRomCurve3(
+    pointsXZ.map(([x, z]) => new THREE.Vector3(x, 0, z)),
+    false,
+    'catmullrom',
+    0.5,
+  );
+  const pts = curve.getPoints(segments);
+  const halfW = width * 0.5;
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const leftEdge: Array<[number, number]> = [];
+  const rightEdge: Array<[number, number]> = [];
+
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    const tangent = curve.getTangent(i / segments).normalize();
+    const nx = -tangent.z;
+    const nz = tangent.x;
+
+    const lx = p.x - nx * halfW;
+    const lz = p.z - nz * halfW;
+    const rx = p.x + nx * halfW;
+    const rz = p.z + nz * halfW;
+
+    leftEdge.push([lx, lz]);
+    rightEdge.push([rx, rz]);
+
+    positions.push(lx, 0, lz);
+    positions.push(rx, 0, rz);
+
+    uvs.push(lx / tileMeters, lz / tileMeters);
+    uvs.push(rx / tileMeters, rz / tileMeters);
+
+    if (i < pts.length - 1) {
+      const base = i * 2;
+      indices.push(base, base + 1, base + 2);
+      indices.push(base + 1, base + 3, base + 2);
+    }
+  }
+
+  const ribbon = new THREE.BufferGeometry();
+  ribbon.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  ribbon.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  ribbon.setIndex(indices);
+  ribbon.computeVertexNormals();
+  return { ribbon, leftEdge, rightEdge };
 }
 
 /** Helper to append a straight tubular cylinder between two 3D points */
@@ -871,7 +938,7 @@ export function buildHardscape(
     parent.add(mesh);
   };
 
-  const patioSpec = ROOMS['cafe-patio']; // X:[-6,22], Z:[4.0,15.6]
+  const patioSpec = ROOMS['cafe-patio']; // X:[-8,22], Z:[4.0,15.6]
   const stairCutouts: DoorwayOpening[] = STAIR_RAMPS.map((sr) => ({
     id: `terrace-cut-${sr.id}`,
     label: sr.label,
@@ -932,7 +999,7 @@ export function buildHardscape(
   );
 
   // 2C. South Elevated Promenade (Z:[4.0, 14.2]) split cleanly around Café Wooden Deck footprint
-  // West Promenade outside Google Store & Pop-Up Shop (X:[-48,-6], Z:[4.0, 14.2], top y = 0.96m)
+  // West Promenade outside Office Entrance & Google Store (X:[-48,-8], Z:[4.0, 14.2], top y = 0.96m)
   addSlabBox(
     terraceBakedGroup,
     -48.0,
@@ -944,7 +1011,7 @@ export function buildHardscape(
     terracePaverMat,
     6.4,
   );
-  // Recessed Café Deck Concrete Structural Sub-Slab (X:[-6,22], top y = 0.94m -> ZERO Z-fighting with @interiors-v3's 0.98m wood deck!)
+  // Recessed Café Deck Concrete Structural Sub-Slab (X:[-8,22], top y = 0.94m -> ZERO Z-fighting with @interiors-v5's 0.98m wood deck!)
   addSlabBox(
     terraceBakedGroup,
     patioSpec.minX,
@@ -957,9 +1024,22 @@ export function buildHardscape(
     6.4,
     false,
   );
-  // Café Deck recessed front sub-slab flanking stairs-cafe-deck (X:[-6,0] and X:[7.5,22], Z:[14.2,15.6])
-  addSlabBox(terraceBakedGroup, patioSpec.minX, 0.0, 14.2, 15.6, 0, 0.94, subSlabConcreteMat, 6.4, false);
-  addSlabBox(terraceBakedGroup, 7.5, patioSpec.maxX, 14.2, 15.6, 0, 0.94, subSlabConcreteMat, 6.4, false);
+  // Café Deck recessed front sub-slab dynamically split around stairs-cafe-deck (X:[-8,-2.0] and X:[5.5,22], Z:[14.2,15.6])
+  const patioFrontSubSegments = splitWallSegments(patioSpec.minX, patioSpec.maxX, stairCutouts);
+  for (const seg of patioFrontSubSegments) {
+    addSlabBox(
+      terraceBakedGroup,
+      seg.start,
+      seg.end,
+      14.2,
+      patioSpec.maxZ,
+      0,
+      0.94,
+      subSlabConcreteMat,
+      6.4,
+      false,
+    );
+  }
 
   // East Promenade outside The Huddle (X:[22,46], Z:[4.0, 14.2], top y = 0.96m)
   addSlabBox(
@@ -975,7 +1055,7 @@ export function buildHardscape(
   );
 
   // 2D. South Forecourt Terrace Fingers along Z:[14.2, 15.6] (cleanly split around all 4 stairs & Café Deck!)
-  // Supports the 3 Giant Pinwheels at [-38.5, 0.96, 14.2], [-34.0, 0.96, 14.2], [-29.5, 0.96, 14.2]!
+  // Supports the 3 Giant Pinwheels at [-26.5, 0.96, 14.2], [-22.0, 0.96, 14.2], [-17.5, 0.96, 14.2]!
   const nonStairFrontSegments = splitWallSegments(-48.0, TERRACE_BOUNDS.maxX, stairCutouts);
   for (const seg of nonStairFrontSegments) {
     // West of Café Deck
@@ -995,12 +1075,18 @@ export function buildHardscape(
   // Subtle architectural concrete expansion score lines on the elevated promenade (Photo 3 detail)
   for (let gx = -45; gx <= 45; gx += 5.0) {
     if (gx >= patioSpec.minX - 0.1 && gx <= patioSpec.maxX + 0.1) continue;
+    const isUnderVestibule =
+      gx >= OFFICE_VESTIBULE_BOUNDS.minX && gx <= OFFICE_VESTIBULE_BOUNDS.maxX;
+    const zStart = isUnderVestibule ? OFFICE_VESTIBULE_BOUNDS.maxZ + 0.1 : 4.1;
+    const zEnd = 14.1;
+    const lenZ = zEnd - zStart;
+    if (lenZ < 0.5) continue;
     const seam = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(0.03, 10.0)),
+      trackGeo(new THREE.PlaneGeometry(0.03, lenZ)),
       slateTrimMat,
     );
     seam.rotation.x = -Math.PI / 2;
-    seam.position.set(gx, TERRACE_Y + 0.002, 9.1);
+    seam.position.set(gx, TERRACE_Y + 0.002, (zStart + zEnd) * 0.5);
     seam.receiveShadow = true;
     terraceBakedGroup.add(seam);
   }
@@ -1110,11 +1196,13 @@ export function buildHardscape(
   }
 
   // 2F. Street-Side Planter Bed Curbs & Dark Soil Troughs along Z: 16.04..16.96 (Photo 1!)
+  //     (Inset 0.48m from each stair/ramp opening so stainless curb bollards stand cleanly on concrete!)
   //     (Instanced swaying California grasses & native shrubs fill these beds in landscape.ts!)
   for (const seg of southWallSegments) {
-    if (seg.end - seg.start < 2.0) continue; // skip tiny 1.5m stub between ADA ramp & store-west stairs
-    const pStart = seg.start + 0.18;
-    const pEnd = seg.end - 0.18;
+    if (seg.end - seg.start < 2.0) continue;
+    const pStart = seg.start + 0.48;
+    const pEnd = seg.end - 0.48;
+    if (pEnd - pStart < 0.8) continue;
     // Low architectural concrete street-side planter curb bordering the sidewalk/street edge
     addSlabBox(terraceBakedGroup, pStart, pEnd, 16.86, 17.00, 0, 0.16, curbMat, 3.2, false);
     // Side return curbs closing each planter bed cleanly beside each stairway
@@ -1124,7 +1212,7 @@ export function buildHardscape(
     addSlabBox(terraceBakedGroup, pStart + 0.14, pEnd - 0.14, 16.04, 16.86, 0.0, 0.13, soilMat, 4.0, false);
   }
 
-  // Small blue ADA ramp-direction plaque on the concrete retaining wall right beside Google Store West stairs (Photo 1!)
+  // Small blue ADA ramp-direction plaque mounted flush on the concrete retaining wall right beside Office West stairs
   const adaWallPlaqueMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: texFactory.createAdaWallPlaqueTexture(),
@@ -1136,11 +1224,75 @@ export function buildHardscape(
     trackGeo(new THREE.PlaneGeometry(0.24, 0.36)),
     adaWallPlaqueMat,
   );
-  adaWallPlaque.position.set(-39.95, 0.86, 16.055);
+  adaWallPlaque.position.set(-39.05, 0.86, 16.055);
   group.add(adaWallPlaque);
 
   bakeGroupByMaterial(terraceBakedGroup, trackGeo);
   group.add(terraceBakedGroup);
+
+  // 2G. Photo-Accurate Sweeping Curved Hexagonal Concrete Paver Walkway Band on Elevated Terrace
+  //     Sweeps gracefully in front of the protruding cedar Office Entrance toward Google Store
+  //     (X:[-47.5, -29.7], Z:[6.85, 13.86], matching media_1796808359789_519ea077.jpg!)
+  const hexWalkwayWaypoints: Array<[number, number]> = [
+    [-47.65, 8.05],
+    [-44.0, 8.35],
+    [-40.2, 9.25],
+    [-36.4, 10.65],
+    [-33.0, 11.95],
+    [-30.0, 12.70],
+  ];
+  const hexWalkway = createWorldUVRibbonPathGeometry(hexWalkwayWaypoints, 2.40, 3.6, 56);
+  trackGeo(hexWalkway.ribbon);
+  const terraceHexRibbonMesh = new THREE.Mesh(hexWalkway.ribbon, hexPaverMat);
+  terraceHexRibbonMesh.name = 'terrace-office-hex-walkway';
+  terraceHexRibbonMesh.position.y = TERRACE_Y + 0.005;
+  terraceHexRibbonMesh.receiveShadow = true;
+  group.add(terraceHexRibbonMesh);
+
+  // Crisp curved dark-slate architectural paver edging strips along both sides of the hex ribbon
+  const hexEdgeTrimMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#73787e',
+      roughness: 0.74,
+      metalness: 0.08,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }),
+  );
+  const hexTrimGroup = new THREE.Group();
+  hexTrimGroup.name = 'terrace-office-hex-trim';
+  for (const edgePts of [hexWalkway.leftEdge, hexWalkway.rightEdge]) {
+    const edgeGeo = trackGeo(createRibbonPathGeometry(edgePts, 0.048, 56));
+    const edgeMesh = new THREE.Mesh(edgeGeo, hexEdgeTrimMat);
+    edgeMesh.position.y = TERRACE_Y + 0.006;
+    edgeMesh.receiveShadow = true;
+    hexTrimGroup.add(edgeMesh);
+  }
+  // Two authentic small flush brushed-metal utility access plates in the smooth concrete foreground arc
+  const hatchMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#4a4f56',
+      metalness: 0.64,
+      roughness: 0.42,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }),
+  );
+  for (const [hx, hz] of [
+    [-44.8, 11.4],
+    [-43.6, 12.1],
+  ] as const) {
+    const plate = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.28, 0.22)), hatchMat);
+    plate.rotation.x = -Math.PI / 2;
+    plate.rotation.z = -0.32;
+    plate.position.set(hx, TERRACE_Y + 0.004, hz);
+    plate.receiveShadow = true;
+    hexTrimGroup.add(plate);
+  }
+  bakeGroupByMaterial(hexTrimGroup, trackGeo);
+  group.add(hexTrimGroup);
 
   // ============================================================================
   // 3. ALL 4 WIDE CONCRETE STAIRWAYS + WEST ACCESSIBLE ADA RAMP (STAIR_RAMPS)
@@ -1393,13 +1545,13 @@ export function buildHardscape(
     streetBakedGroup.add(gutter);
   }
 
-  // California white passenger-loading curb stripe in front of Google Store drop-off zone (Photo 1!)
+  // California white passenger-loading curb stripe fronting Google Store & 3 Giant Pinwheels (X:[-28.0,-13.0])
   const loadingStripe = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(14.6, 0.14)),
+    trackGeo(new THREE.PlaneGeometry(15.0, 0.14)),
     stripeMat,
   );
   loadingStripe.rotation.x = -Math.PI / 2;
-  loadingStripe.position.set(-33.0, 0.006, STREET_BOUNDS.minZ + 0.08);
+  loadingStripe.position.set(-20.5, 0.006, STREET_BOUNDS.minZ + 0.08);
   streetBakedGroup.add(loadingStripe);
 
   // Concrete south street curb (Z = 24.08) cleanly split around all 4 STREET_CROSSWALKS!
@@ -1471,25 +1623,11 @@ export function buildHardscape(
   bakeGroupByMaterial(streetBakedGroup, trackGeo);
   group.add(streetBakedGroup);
 
-  // 4B. Brushed Stainless-Steel Protective Street Bollards flanking curb drops (Photo 1!)
-  const steelBollardCoords: Array<[number, number]> = [
-    // Hero Photo 1 pair flanking Google Store West stairs & retaining wall planter
-    [-46.85, 16.92],
-    [-40.15, 16.92],
-    [-37.85, 16.92],
-    // Flanking Central Promenade stairs
-    [-25.85, 16.92],
-    [-18.15, 16.92],
-    // Flanking Café Deck stairs
-    [-0.35, 16.92],
-    [7.85, 16.92],
-    // Flanking The Huddle stairs
-    [25.65, 16.92],
-    [33.35, 16.92],
-    // Flanking West ADA Ramp bottom apron
-    [-52.25, 16.92],
-    [-47.75, 16.92],
-  ];
+  // 4B. Brushed Stainless-Steel Protective Street Bollards flanking every STAIR_RAMPS curb drop (1:1 synced!)
+  const steelBollardCoords: Array<[number, number]> = STAIR_RAMPS.flatMap((sr): Array<[number, number]> => [
+    [sr.minX - 0.28, 16.92],
+    [sr.maxX + 0.28, 16.92],
+  ]);
 
   const ssBollardBodyGeo = trackGeo(new THREE.CylinderGeometry(0.105, 0.11, 0.94, 16));
   const ssBollardCapGeo = trackGeo(new THREE.CylinderGeometry(0.095, 0.105, 0.035, 16));
@@ -1545,8 +1683,8 @@ export function buildHardscape(
   ssCollarInst.instanceMatrix.needsUpdate = true;
   group.add(ssBodyInst, ssCapInst, ssCollarInst);
 
-  // 4C. Iconic Blue "PASSENGER LOADING ZONE ONLY" ADA Street Sign (Photo 1!)
-  const loadingSignPos: Vec3Tuple = [-31.2, 0, 16.92];
+  // 4C. Iconic Blue "PASSENGER LOADING ZONE ONLY" ADA Street Sign right beside stairs-store-center & Pinwheels
+  const loadingSignPos: Vec3Tuple = [-26.8, 0, 16.92];
   const loadingSignGroup = new THREE.Group();
   loadingSignGroup.name = 'passenger-loading-zone-sign';
   loadingSignGroup.position.set(loadingSignPos[0], loadingSignPos[1], loadingSignPos[2]);
@@ -2170,8 +2308,9 @@ export function buildHardscape(
   );
 
   // ============================================================================
-  // 9. PHOTO-ACCURATE ELEVATED TERRACE CURVED WOODEN BENCHES & DARK-BRONZE PLANTERS
-  //    (Photos 2 & 3 — placed cleanly outside Google Store, Pop-Up, Café & Huddle!)
+  // 9. PHOTO-ACCURATE ELEVATED TERRACE CURVED WOODEN BENCHES, STOREFRONT UMBRELLA
+  //    BISTRO SET, SLATTED CEDAR PLANTER-BENCH & DARK-BRONZE PLANTERS
+  //    (All verified clear of Office Vestibule, Google Store door, Pinwheels, mast-s2 & Café Deck!)
   // ============================================================================
   const addCurvedTerraceBench = (cfg: {
     id: string;
@@ -2307,19 +2446,19 @@ export function buildHardscape(
   // 4 Photo-Accurate Curved Warm-Slatted Wooden Benches along the Elevated Concrete Promenade (y = TERRACE_Y = 0.96)
   addCurvedTerraceBench({
     id: 'seat-arrival-court',
-    label: 'Google Store Pinwheel Promenade Bench',
+    label: 'Google Store West Promenade Bench',
     zone: 'entrance',
-    pos: [-26.8, TERRACE_Y, 8.8],
-    rotY: -0.15,
-    lookAt: [-34, 4.2, 14.2],
+    pos: [-30.4, TERRACE_Y, 8.0],
+    rotY: 0.14,
+    lookAt: [-22, 4.2, 14.2],
   });
   addCurvedTerraceBench({
-    id: 'seat-terrace-cafe-west',
-    label: 'Pop-Up & Café West Curved Bench',
+    id: 'seat-terrace-store-east',
+    label: 'Google Store & Café Overlook Bench',
     zone: 'entrance',
-    pos: [-8.4, TERRACE_Y, 8.6],
-    rotY: 0.18,
-    lookAt: [2, 3.8, 36],
+    pos: [-13.0, TERRACE_Y, 12.6],
+    rotY: 0.08,
+    lookAt: [2, 4.0, 36],
   });
   addCurvedTerraceBench({
     id: 'seat-terrace-cafe-east',
@@ -2338,20 +2477,355 @@ export function buildHardscape(
     lookAt: [38, 3.0, 47],
   });
 
+  // 9B. Photo-Accurate Google Storefront Outdoor Umbrella Bistro Set & Low Slatted Cedar Grass-Trough Bench
+  //     (Matches bottom-right foreground of media_1796808359789_519ea077.jpg; cleanly clear of
+  //      door-store-south X:[-25.5,-19.5], mast-s2 (-9.8,11), egg-noogler-beanie (-10.2,7.6) & Café Deck X>=-8!)
+  const storefrontVignetteGroup = new THREE.Group();
+  storefrontVignetteGroup.name = 'google-storefront-terrace-vignette';
+
+  const umbrellaCanvasMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#f2efe7',
+      roughness: 0.86,
+      metalness: 0.02,
+      side: THREE.DoubleSide,
+    }),
+  );
+  const bistroTableTopMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#d8dcdf',
+      roughness: 0.62,
+      metalness: 0.06,
+    }),
+  );
+  const terracottaCushionMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#c88b76',
+      roughness: 0.78,
+      metalness: 0.02,
+    }),
+  );
+  const darkCedarSlatMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: deckTex.map,
+      roughnessMap: deckTex.roughnessMap,
+      color: '#734729',
+      roughness: 0.62,
+      metalness: 0.04,
+    }),
+  );
+
+  // Cream Wooden-Ribbed Market Umbrella + Round Light-Grey Bistro Table + 2 Terracotta Outdoor Chairs at [-14.2, TERRACE_Y, 7.8]
+  const bistroOrigin: Vec3Tuple = [-14.2, TERRACE_Y, 7.8];
+  const bistroGroup = new THREE.Group();
+  bistroGroup.position.set(bistroOrigin[0], bistroOrigin[1], bistroOrigin[2]);
+
+  // Weighted charcoal base & slender pedestal + pale-grey round bistro tabletop
+  const basePlate = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.30, 0.32, 0.045, 22)),
+    benchFrameMat,
+  );
+  basePlate.position.y = 0.0225;
+  basePlate.receiveShadow = true;
+  bistroGroup.add(basePlate);
+
+  const tableStem = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.042, 0.052, 0.71, 14)),
+    benchFrameMat,
+  );
+  tableStem.position.y = 0.375;
+  tableStem.castShadow = true;
+  bistroGroup.add(tableStem);
+
+  const tableTop = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.56, 0.56, 0.036, 28)),
+    bistroTableTopMat,
+  );
+  tableTop.position.y = 0.74;
+  tableTop.castShadow = true;
+  tableTop.receiveShadow = true;
+  bistroGroup.add(tableTop);
+
+  // Warm cedar umbrella pole + visible timber ribs underneath the octagonal cream market canopy
+  const umbrellaPole = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.026, 0.028, 1.96, 12)),
+    curvedBenchCedarMat,
+  );
+  umbrellaPole.position.y = 1.72;
+  umbrellaPole.castShadow = true;
+  bistroGroup.add(umbrellaPole);
+
+  const ribHub = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.058, 0.058, 0.065, 14)),
+    stainlessSteelMat,
+  );
+  ribHub.position.y = 2.18;
+  bistroGroup.add(ribHub);
+
+  const canopyR = 1.62;
+  const canopyBaseY = 2.38;
+  const canopyPeakY = 2.74;
+  const umbrellaCanopy = new THREE.Mesh(
+    trackGeo(new THREE.ConeGeometry(canopyR, canopyPeakY - canopyBaseY, 8, 1, true)),
+    umbrellaCanvasMat,
+  );
+  umbrellaCanopy.position.y = (canopyBaseY + canopyPeakY) * 0.5;
+  umbrellaCanopy.castShadow = true;
+  umbrellaCanopy.receiveShadow = true;
+  bistroGroup.add(umbrellaCanopy);
+
+  const umbrellaVentCap = new THREE.Mesh(
+    trackGeo(new THREE.ConeGeometry(0.42, 0.14, 8)),
+    umbrellaCanvasMat,
+  );
+  umbrellaVentCap.position.y = canopyPeakY + 0.03;
+  umbrellaVentCap.castShadow = true;
+  bistroGroup.add(umbrellaVentCap);
+
+  // 8 exposed warm-cedar radial umbrella ribs & lower diagonal struts aligned 1:1 to ConeGeometry's 8 seams!
+  for (let r = 0; r < 8; r++) {
+    const ang = (r / 8) * Math.PI * 2;
+    const tip = new THREE.Vector3(
+      Math.sin(ang) * (canopyR - 0.03),
+      canopyBaseY - 0.015,
+      Math.cos(ang) * (canopyR - 0.03),
+    );
+    const apex = new THREE.Vector3(0, canopyPeakY - 0.03, 0);
+    const midRib = apex.clone().lerp(tip, 0.52);
+    const runner = new THREE.Vector3(0, 2.18, 0);
+    addCylinderBetween(bistroGroup, apex, tip, 0.015, curvedBenchCedarMat, trackGeo, 6);
+    addCylinderBetween(bistroGroup, runner, midRib, 0.013, curvedBenchCedarMat, trackGeo, 6);
+  }
+
+  // 2 Modern Terracotta-Cushioned Outdoor Chairs flanking the bistro table
+  for (const side of [-1, 1] as const) {
+    const chair = new THREE.Group();
+    chair.position.set(side * 0.88, 0, 0);
+    chair.rotation.y = side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
+
+    // Slim matte-charcoal tubular legs & frame
+    for (const [lx, lz] of [
+      [-0.22, -0.22],
+      [0.22, -0.22],
+      [-0.22, 0.22],
+      [0.22, 0.22],
+    ] as const) {
+      const leg = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.014, 0.014, 0.44, 8)), benchFrameMat);
+      leg.position.set(lx, 0.22, lz);
+      leg.castShadow = true;
+      chair.add(leg);
+    }
+    for (const sx of [-0.22, 0.22]) {
+      const backPost = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.014, 0.014, 0.38, 8)),
+        benchFrameMat,
+      );
+      backPost.position.set(sx, 0.62, -0.23);
+      backPost.rotation.x = -0.14;
+      chair.add(backPost);
+    }
+    const seatFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.48, 0.03, 0.46)), benchFrameMat);
+    seatFrame.position.set(0, 0.43, 0);
+    chair.add(seatFrame);
+
+    // Tailored terracotta-blush seat cushion + signature cylindrical bolster backrest!
+    const seatCushion = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.45, 0.07, 0.43)),
+      terracottaCushionMat,
+    );
+    seatCushion.position.set(0, 0.48, 0.01);
+    seatCushion.castShadow = true;
+    seatCushion.receiveShadow = true;
+    chair.add(seatCushion);
+
+    const bolster = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.072, 0.072, 0.46, 14)),
+      terracottaCushionMat,
+    );
+    bolster.rotation.z = Math.PI * 0.5;
+    bolster.position.set(0, 0.72, -0.23);
+    bolster.castShadow = true;
+    chair.add(bolster);
+
+    bistroGroup.add(chair);
+  }
+
+  storefrontVignetteGroup.add(bistroGroup);
+
+  colliders.push({
+    type: 'cylinder',
+    id: 'storefront-bistro-table-col',
+    x: bistroOrigin[0],
+    z: bistroOrigin[2],
+    radius: 0.92,
+    minY: TERRACE_Y,
+    maxY: TERRACE_Y + 2.8,
+    tag: 'table',
+  });
+  seats.push({
+    id: 'seat-storefront-bistro',
+    label: 'Google Storefront Umbrella Table',
+    zone: 'entrance',
+    position: [bistroOrigin[0] - 0.88, TERRACE_Y, bistroOrigin[2]],
+    lookAt: [-22, TERRACE_Y + 1.6, 8.0],
+    standPosition: [bistroOrigin[0] - 1.55, TERRACE_Y, bistroOrigin[2] + 0.6],
+    seatHeight: 0.48,
+  });
+  const bistroHitPad = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.95, 0.95, 0.85, 12)),
+    trackMat(new THREE.MeshBasicMaterial({ visible: false })),
+  );
+  bistroHitPad.position.set(bistroOrigin[0], TERRACE_Y + 0.45, bistroOrigin[2]);
+  group.add(bistroHitPad);
+  interactables.push({
+    id: 'interact-seat-storefront-bistro',
+    kind: 'seat',
+    label: 'Google Storefront Umbrella Table',
+    promptText: 'Sit at Google Storefront Umbrella Table',
+    zone: 'entrance',
+    position: [bistroOrigin[0] - 0.88, TERRACE_Y + 0.52, bistroOrigin[2]],
+    mesh: bistroHitPad,
+    radius: 8.5,
+    seatId: 'seat-storefront-bistro',
+  });
+
+  // Low Slatted Dark-Cedar Planter-Screen Bench with Ornamental Green Grasses at [-15.4, TERRACE_Y, 10.5]
+  const cedarScreenPos: Vec3Tuple = [-15.4, TERRACE_Y, 10.5];
+  const cedarScreenRotY = 0.08;
+  const cedarScreen = new THREE.Group();
+  cedarScreen.position.set(cedarScreenPos[0], cedarScreenPos[1], cedarScreenPos[2]);
+  cedarScreen.rotation.y = cedarScreenRotY;
+
+  const screenW = 2.8;
+  // Recessed dark steel plinth & bench sub-structure
+  const screenPlinth = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(screenW, 0.36, 0.48)),
+    benchFrameMat,
+  );
+  screenPlinth.position.set(0, 0.18, 0);
+  screenPlinth.castShadow = true;
+  screenPlinth.receiveShadow = true;
+  cedarScreen.add(screenPlinth);
+
+  // Horizontal slatted cedar seating ledge facing north (-Z toward Google Store & umbrella table)
+  for (let s = 0; s < 4; s++) {
+    const slat = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(screenW - 0.08, 0.04, 0.095)),
+      darkCedarSlatMat,
+    );
+    slat.position.set(0, 0.43, -0.24 + s * 0.11);
+    slat.castShadow = true;
+    slat.receiveShadow = true;
+    cedarScreen.add(slat);
+  }
+
+  // Signature low vertical dark-cedar wood slat screen backing (+Z edge, matching photo foreground!)
+  const vertSlatCount = 26;
+  const vertSlatGeo = trackGeo(new THREE.BoxGeometry(0.055, 0.72, 0.045));
+  for (let i = 0; i < vertSlatCount; i++) {
+    const sx = -screenW * 0.48 + (i / (vertSlatCount - 1)) * (screenW * 0.96);
+    const vSlat = new THREE.Mesh(vertSlatGeo, darkCedarSlatMat);
+    vSlat.position.set(sx, 0.38, 0.24);
+    vSlat.castShadow = true;
+    vSlat.receiveShadow = true;
+    cedarScreen.add(vSlat);
+  }
+  const topCapRail = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(screenW + 0.04, 0.045, 0.09)),
+    darkCedarSlatMat,
+  );
+  topCapRail.position.set(0, 0.74, 0.24);
+  topCapRail.castShadow = true;
+  cedarScreen.add(topCapRail);
+
+  // Narrow integrated front planting strip with dark mulch & fine arching green ornamental grass tufts
+  const grassStripBox = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(screenW - 0.08, 0.18, 0.24)),
+    darkBronzePlanterMat,
+  );
+  grassStripBox.position.set(0, 0.09, 0.38);
+  cedarScreen.add(grassStripBox);
+  const grassSoil = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(screenW - 0.14, 0.04, 0.18)),
+    soilMat,
+  );
+  grassSoil.position.set(0, 0.18, 0.38);
+  cedarScreen.add(grassSoil);
+
+  const grassBladeGeo = trackGeo(new THREE.ConeGeometry(0.024, 0.44, 3));
+  for (let g = 0; g < 28; g++) {
+    const gx = -screenW * 0.44 + (g / 27) * (screenW * 0.88);
+    const blade = new THREE.Mesh(
+      grassBladeGeo,
+      g % 3 === 0 ? oliveHighlightMat : g % 2 === 0 ? oliveFoliageMat : oliveDeepMat,
+    );
+    blade.position.set(gx, 0.34 + (g % 3) * 0.03, 0.38 + ((g % 3) - 1) * 0.04);
+    blade.rotation.set(0.22 + (g % 4) * 0.09, (g * 0.7) % Math.PI, ((g % 5) - 2) * 0.14);
+    cedarScreen.add(blade);
+  }
+
+  storefrontVignetteGroup.add(cedarScreen);
+
+  bakeGroupByMaterial(storefrontVignetteGroup, trackGeo);
+  group.add(storefrontVignetteGroup);
+
+  colliders.push({
+    type: 'aabb',
+    id: 'seat-storefront-cedar-bench-col',
+    minX: cedarScreenPos[0] - 1.46,
+    maxX: cedarScreenPos[0] + 1.46,
+    minY: TERRACE_Y,
+    maxY: TERRACE_Y + 0.82,
+    minZ: cedarScreenPos[2] - 0.38,
+    maxZ: cedarScreenPos[2] + 0.56,
+    tag: 'bench',
+  });
+  seats.push({
+    id: 'seat-storefront-cedar-bench',
+    label: 'Google Store Slatted Cedar Bench',
+    zone: 'entrance',
+    position: [cedarScreenPos[0], TERRACE_Y, cedarScreenPos[2] - 0.14],
+    lookAt: [-22, TERRACE_Y + 1.8, 4.0],
+    standPosition: [cedarScreenPos[0], TERRACE_Y, cedarScreenPos[2] - 1.05],
+    seatHeight: 0.45,
+  });
+  const cedarBenchHit = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(screenW, 0.76, 0.86)),
+    trackMat(new THREE.MeshBasicMaterial({ visible: false })),
+  );
+  cedarBenchHit.position.set(cedarScreenPos[0], TERRACE_Y + 0.38, cedarScreenPos[2] + 0.05);
+  cedarBenchHit.rotation.y = cedarScreenRotY;
+  group.add(cedarBenchHit);
+  interactables.push({
+    id: 'interact-seat-storefront-cedar-bench',
+    kind: 'seat',
+    label: 'Google Store Slatted Cedar Bench',
+    promptText: 'Sit at Google Store Slatted Cedar Bench',
+    zone: 'entrance',
+    position: [cedarScreenPos[0], TERRACE_Y + 0.46, cedarScreenPos[2] - 0.14],
+    mesh: cedarBenchHit,
+    radius: 8.5,
+    seatId: 'seat-storefront-cedar-bench',
+  });
+
   // Tall Matte Dark-Bronze Cylindrical Planters on the Elevated Terrace (Photos 2 & 3!)
+  // Verified 100% clear of OFFICE_VESTIBULE_BOUNDS, Café Deck (X>=-8), PINWHEEL_ANCHORS, mast-s2,
+  // door-store-south, STAIR_RAMPS, Easter eggs, security guards & curved hex paver walkway!
   const bronzePlantersGroup = new THREE.Group();
   bronzePlantersGroup.name = 'terrace-dark-bronze-planters';
 
   const bronzePlanterCoords: Array<{ x: number; z: number; h: number; r: number }> = [
-    // Outside Google Store & West promenade
-    { x: -44.5, z: 6.0, h: 0.94, r: 0.42 },
-    { x: -39.8, z: 10.6, h: 0.98, r: 0.44 },
-    { x: -29.2, z: 7.4, h: 0.92, r: 0.40 },
-    // Flanking Central Promenade stairs
-    { x: -26.5, z: 13.4, h: 0.96, r: 0.42 },
-    { x: -17.4, z: 13.4, h: 0.96, r: 0.42 },
-    // Outside Pop-Up / Café West transition (Photo 3!)
-    { x: -6.7, z: 6.4, h: 0.95, r: 0.41 },
+    // South parapet framing Office Entrance & Google Store stairs (south of curved hex walkway)
+    { x: -46.8, z: 13.3, h: 0.96, r: 0.42 },
+    { x: -38.4, z: 13.4, h: 0.96, r: 0.42 },
+    { x: -35.6, z: 13.4, h: 0.94, r: 0.41 },
+    // Flanking Google Store glass facade & door-store-south (X:[-25.5,-19.5]) cleanly outside vestibule
+    { x: -33.2, z: 6.2, h: 0.94, r: 0.42 },
+    { x: -27.2, z: 5.8, h: 0.92, r: 0.40 },
+    { x: -18.2, z: 5.8, h: 0.92, r: 0.40 },
+    // Flanking Google Store / Café Deck west transition (clear of egg-noogler-beanie & mast-s2)
+    { x: -9.4, z: 5.6, h: 0.95, r: 0.41 },
+    { x: -9.8, z: 13.5, h: 0.98, r: 0.43 },
     // Outside Café East & The Huddle promenade (Photos 2 & 3!)
     { x: 22.8, z: 5.6, h: 0.95, r: 0.41 },
     { x: 24.4, z: 13.4, h: 0.98, r: 0.43 },
@@ -2894,10 +3368,11 @@ export function buildHardscape(
   // 11. ARCHITECTURAL BOLLARD PATH LIGHTS + STREET SITE LAMP POLES (ZERO IN STREET!)
   // ============================================================================
   const bollardCoords: Array<[number, number, number]> = [
-    // Elevated Concrete Terrace Promenade bollards (y = TERRACE_Y = 0.96m)
-    [-47.0, TERRACE_Y, 8.2],
-    [-27.5, TERRACE_Y, 13.6],
-    [-16.8, TERRACE_Y, 13.6],
+    // Elevated Concrete Terrace Promenade bollards (y = TERRACE_Y = 0.96m, clear of guards, stairs, pinwheels & Café Deck)
+    [-46.6, TERRACE_Y, 10.6],
+    [-37.0, TERRACE_Y, 13.6],
+    [-27.8, TERRACE_Y, 13.6],
+    [-15.4, TERRACE_Y, 13.6],
     [23.8, TERRACE_Y, 11.2],
     [36.2, TERRACE_Y, 13.6],
     [44.6, TERRACE_Y, 8.0],
@@ -2907,14 +3382,16 @@ export function buildHardscape(
     [-53.2, 0, -2.5],
     [-53.2, 0, 0.5],
     [-53.2, 0, 14.5],
-    // South Art Plaza north edge framing the 4 crosswalk landings (Z = 25.2, cleanly south of street!)
-    [-47.2, 0, 25.2],
-    [-39.8, 0, 25.2],
-    [-17.8, 0, 25.2],
-    [-0.8, 0, 25.2],
-    [8.3, 0, 25.2],
-    [25.2, 0, 25.2],
-    [33.8, 0, 25.2],
+    // South Art Plaza north edge framing all 4 v5 STREET_CROSSWALKS cleanly (Z = 25.2, strictly outside crosswalk spans!)
+    [-46.2, 0, 25.2],
+    [-38.8, 0, 25.2],
+    [-35.2, 0, 25.2],
+    [-27.8, 0, 25.2],
+    [-18.0, 0, 25.2],
+    [-2.7, 0, 25.2],
+    [6.2, 0, 25.2],
+    [25.3, 0, 25.2],
+    [33.7, 0, 25.2],
     // South Art Plaza & Sculpture Walk path bollards (Z >= 32, y = 0)
     [-44.0, 0, 35.0],
     [-44.0, 0, 47.0],
@@ -2981,13 +3458,14 @@ export function buildHardscape(
   group.add(bodyInst, lensInst, capInst);
 
   // 6 Slim Dark-Charcoal Architectural Street Lamp Poles with Saucer-Cap LED Heads (Photo 2!)
-  // Positioned strictly along the south curb edge of Visitor Drive (Z = 24.75, clear of all 4 crosswalks!)
+  // Positioned strictly along the south curb edge of Visitor Drive (Z = 24.75, >= 2.5m clear of all 4 v5 crosswalks
+  // and keeping the hero arrival camera sightline [-19.5, 28.8] -> [-20.5, 4.0] completely open!)
   const lampPoleCoords: Array<[number, number]> = [
-    [-38.5, 24.75],
-    [-16.5, 24.75],
-    [-2.0, 24.75],
-    [13.5, 24.75],
-    [24.2, 24.75],
+    [-48.5, 24.75],
+    [-37.0, 24.75],
+    [-25.5, 24.75],
+    [-5.5, 24.75],
+    [15.5, 24.75],
     [39.5, 24.75],
   ];
   const lampPoleGeo = trackGeo(new THREE.CylinderGeometry(0.07, 0.095, 5.2, 12));

@@ -1767,10 +1767,11 @@ export function addWarmInteriorLight(
 }
 
 /**
- * Builds venue-authentic flooring transitions (pale terrazzo + blonde white-oak inlays + birch +
- * acoustic Douglas fir), bespoke per-venue ceilings (Google Store slatted white-oak channels &
- * recessed round spotlights, Pop-Up bright gallery soffit, Café airy oak slats, Huddle sculpted
- * hanging acoustic felt baffles, Concourse 9.2m timber fins), linear LED coves & warm lighting.
+ * Builds venue-authentic flooring transitions (pale terrazzo + honey-oak + polished charcoal
+ * concrete + acoustic Douglas fir), bespoke per-venue ceilings (Office Reception Lobby crisp
+ * acoustic ceiling & warm linear strips, Google Store smooth white ceiling & track spots,
+ * Café coffered pale-oak square ceiling, Huddle sculpted hanging acoustic felt baffles,
+ * Concourse 9.2m timber fins), linear LED coves & warm lighting.
  */
 export function buildFlooringCeilingsAndLighting(ctx: InteriorBuildContext): void {
   const shellGroup = new THREE.Group();
@@ -1798,6 +1799,7 @@ export function buildFlooringCeilingsAndLighting(ctx: InteriorBuildContext): voi
   shellGroup.add(apron);
 
   // 2. Venue-authentic floor inlays with slim architectural trim
+  //    (Office Entrance X:[-48,-36] keeps the sleek pale terrazzo floor extending into the glass vestibule!)
   const floorInlays: Array<{
     minX: number;
     maxX: number;
@@ -1805,7 +1807,7 @@ export function buildFlooringCeilingsAndLighting(ctx: InteriorBuildContext): voi
     maxZ: number;
     mat: THREE.MeshStandardMaterial;
   }> = [
-    // Google Store full-room continuous warm honey/medium-tone wide-plank oak floor (Photos 1-5!)
+    // Google Store (X:[-36,-8]) full-room continuous warm honey/medium-tone wide-plank oak floor (Photos 1-5!)
     {
       minX: ROOMS['google-store'].minX + 0.14,
       maxX: ROOMS['google-store'].maxX - 0.14,
@@ -1813,15 +1815,7 @@ export function buildFlooringCeilingsAndLighting(ctx: InteriorBuildContext): voi
       maxZ: ROOMS['google-store'].maxZ - 0.14,
       mat: ctx.materials.storeHoneyOakFloor,
     },
-    // Pop-Up Shop bright natural Baltic birch gallery floor
-    {
-      minX: ROOMS['popup-shop'].minX + 0.32,
-      maxX: ROOMS['popup-shop'].maxX - 0.32,
-      minZ: ROOMS['popup-shop'].minZ + 0.32,
-      maxZ: ROOMS['popup-shop'].maxZ - 0.32,
-      mat: ctx.materials.birchFloor,
-    },
-    // Café @ Mountain View polished warm dark taupe-charcoal architectural concrete floor (Photos 1-4!)
+    // Café @ Mountain View (X:[-8,+20]) polished warm dark taupe-charcoal architectural concrete floor (Photos 1-4!)
     {
       minX: ROOMS.cafe.minX + 0.14,
       maxX: ROOMS.cafe.maxX - 0.14,
@@ -1829,7 +1823,7 @@ export function buildFlooringCeilingsAndLighting(ctx: InteriorBuildContext): voi
       maxZ: ROOMS.cafe.maxZ - 0.14,
       mat: ctx.materials.cafeConcreteFloor,
     },
-    // The Huddle warm acoustic oak hall floor
+    // The Huddle (X:[+20,+42]) warm acoustic oak hall floor
     {
       minX: ROOMS.huddle.minX + 0.32,
       maxX: ROOMS.huddle.maxX - 0.32,
@@ -1874,24 +1868,53 @@ export function buildFlooringCeilingsAndLighting(ctx: InteriorBuildContext): voi
   // 3. Per-Venue Architectural Ceiling Plenums & Bespoke Acoustic Ceiling Systems
   const dummy = new THREE.Object3D();
 
-  // 3a. Google Store (X:[-48,-20]) — Smooth matte off-white architectural ceiling (Photos 1-5!)
+  // 3a. Gradient Canopy Office Reception Lobby (X:[-48,-36], Z:[-14,4]) —
+  //     Clean matte-white acoustic ceiling with recessed warm linear LED light strips
+  //     (stops cleanly at Z = 4.0 so the protruding cedar vestibule canopy at Z:[4.0,6.6] stays unobstructed!)
+  const lobbyCeilY = STANDARD_CEILING_Y - 0.05; // 7.11m
+  const lobbyPlenumGeo = ctx.registry.trackGeo(new THREE.PlaneGeometry(12.0, 18.0));
+  lobbyPlenumGeo.rotateX(Math.PI / 2);
+  const lobbyPlenum = new THREE.Mesh(lobbyPlenumGeo, ctx.materials.storeCeilingWhite);
+  lobbyPlenum.position.set(-42.0, lobbyCeilY, -5.0);
+  shellGroup.add(lobbyPlenum);
+
+  // Warm recessed linear architectural light strips framed in slim matte-black slot channels
+  const lobbyChannelGeo = ctx.registry.trackGeo(new THREE.BoxGeometry(9.6, 0.036, 0.16));
+  const lobbyLightStripGeo = ctx.registry.trackGeo(new THREE.BoxGeometry(9.45, 0.024, 0.085));
+  for (const lz of [-11.4, -7.4, -3.2, 0.9]) {
+    const channel = new THREE.Mesh(lobbyChannelGeo, ctx.materials.matteBlackMetal);
+    channel.position.set(-42.0, lobbyCeilY - 0.016, lz);
+    const strip = new THREE.Mesh(lobbyLightStripGeo, ctx.materials.coveGlow);
+    strip.position.set(-42.0, lobbyCeilY - 0.028, lz);
+    shellGroup.add(channel, strip);
+  }
+
+  // Subtle perimeter pale-oak acoustic ceiling trim ribs framing the reception lobby ceiling
+  const lobbyRibGeo = ctx.registry.trackGeo(new THREE.BoxGeometry(0.06, 0.14, 17.2));
+  for (const rx of [-47.45, -36.55]) {
+    const rib = new THREE.Mesh(lobbyRibGeo, ctx.materials.paleWhiteOak);
+    rib.position.set(rx, lobbyCeilY - 0.08, -5.0);
+    shellGroup.add(rib);
+  }
+
+  // 3b. Google Store (X:[-36,-8]) — Smooth matte off-white architectural ceiling (Photos 1-5!)
   //     with recessed matte-black linear HVAC slot channels & parallel white track spotlight rails!
   const storeCeilY = STANDARD_CEILING_Y - 0.06; // 7.10m
   const storePlenumGeo = ctx.registry.trackGeo(new THREE.PlaneGeometry(28.0, 18.0));
   storePlenumGeo.rotateX(Math.PI / 2);
   const storePlenum = new THREE.Mesh(storePlenumGeo, ctx.materials.storeCeilingWhite);
-  storePlenum.position.set(-34.0, storeCeilY, -5.0);
+  storePlenum.position.set(-22.0, storeCeilY, -5.0);
   shellGroup.add(storePlenum);
 
   // Recessed crisp matte-black linear HVAC / architectural slot channels (Photos 1, 2, 4, 5)
   const hvacSlotEW = ctx.registry.trackGeo(new THREE.BoxGeometry(26.6, 0.035, 0.095));
   for (const lz of [-11.8, -7.2, -2.4, 2.1]) {
     const slot = new THREE.Mesh(hvacSlotEW, ctx.materials.matteBlackMetal);
-    slot.position.set(-34.0, storeCeilY - 0.015, lz);
+    slot.position.set(-22.0, storeCeilY - 0.015, lz);
     shellGroup.add(slot);
   }
   const hvacSlotNS = ctx.registry.trackGeo(new THREE.BoxGeometry(0.095, 0.035, 16.4));
-  for (const lx of [-44.2, -37.8, -25.2, -22.2]) {
+  for (const lx of [-32.2, -25.8, -13.2, -10.2]) {
     const slot = new THREE.Mesh(hvacSlotNS, ctx.materials.matteBlackMetal);
     slot.position.set(lx, storeCeilY - 0.015, -5.0);
     shellGroup.add(slot);
@@ -1902,12 +1925,12 @@ export function buildFlooringCeilingsAndLighting(ctx: InteriorBuildContext): voi
   const storeTrackZs = [-12.6, -9.4, -5.0, -0.6, 2.75];
   for (const tz of storeTrackZs) {
     const rail = new THREE.Mesh(whiteTrackEW, ctx.materials.chalkPlaster);
-    rail.position.set(-34.0, storeCeilY - 0.04, tz);
+    rail.position.set(-22.0, storeCeilY - 0.04, tz);
     shellGroup.add(rail);
   }
 
   // White directional cylindrical track spotlights along every track rail (2 draw calls via InstancedMesh!)
-  const storeSpotXs = [-46.2, -43.6, -41.0, -38.4, -35.4, -32.2, -29.0, -26.0, -23.4, -21.2];
+  const storeSpotXs = [-34.2, -31.6, -29.0, -26.4, -23.4, -20.2, -17.0, -14.0, -11.4, -9.2];
   const storeSpotCount = storeSpotXs.length * storeTrackZs.length;
   const trackSpotBodyGeo = ctx.registry.trackGeo(new THREE.CylinderGeometry(0.048, 0.056, 0.17, 12));
   const trackSpotLensGeo = ctx.registry.trackGeo(new THREE.CylinderGeometry(0.044, 0.044, 0.016, 10));
@@ -1928,7 +1951,7 @@ export function buildFlooringCeilingsAndLighting(ctx: InteriorBuildContext): voi
       const sx = storeSpotXs[xi];
       // Aim spots gently toward the drum, walls & lounge
       const tiltX = sz > 1.0 ? -0.22 : sz < -10.0 ? 0.28 : (xi % 2 === 0 ? 0.18 : -0.18);
-      const tiltZ = sx < -40 ? 0.25 : sx > -24 ? -0.28 : 0;
+      const tiltZ = sx < -28 ? 0.25 : sx > -12 ? -0.28 : 0;
       dummy.position.set(sx, storeCeilY - 0.145, sz);
       dummy.rotation.set(tiltX, 0, tiltZ);
       dummy.scale.set(1, 1, 1);
@@ -1946,67 +1969,41 @@ export function buildFlooringCeilingsAndLighting(ctx: InteriorBuildContext): voi
   storeSpotLenses.instanceMatrix.needsUpdate = true;
   shellGroup.add(storeSpotBodies, storeSpotLenses);
 
-  // 3b. Pop-Up Shop (X:[-20,-6]) — Bright crisp gallery-white ceiling soffit + light birch acoustic ribs
-  const popupPlenumGeo = ctx.registry.trackGeo(new THREE.PlaneGeometry(14.0, 18.0));
-  popupPlenumGeo.rotateX(Math.PI / 2);
-  const popupPlenum = new THREE.Mesh(popupPlenumGeo, ctx.materials.chalkPlaster);
-  popupPlenum.position.set(-13.0, STANDARD_CEILING_Y - 0.04, -5.0);
-  shellGroup.add(popupPlenum);
-
-  const popupRibCount = 12;
-  const popupRibGeo = ctx.registry.trackGeo(new THREE.BoxGeometry(0.08, 0.22, 17.0));
-  const popupRibs = new THREE.InstancedMesh(popupRibGeo, ctx.materials.birchWood, popupRibCount);
-  for (let i = 0; i < popupRibCount; i++) {
-    const rx = -19.4 + (i / (popupRibCount - 1)) * 12.8;
-    dummy.position.set(rx, STANDARD_CEILING_Y - 0.16, -5.0);
-    dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    popupRibs.setMatrixAt(i, dummy.matrix);
-  }
-  popupRibs.instanceMatrix.needsUpdate = true;
-  shellGroup.add(popupRibs);
-
-  const popupCoveGeo = ctx.registry.trackGeo(new THREE.BoxGeometry(12.8, 0.035, 0.12));
-  for (const lz of [-12.6, 2.4]) {
-    const cove = new THREE.Mesh(popupCoveGeo, ctx.materials.coveGlow);
-    cove.position.set(-13.0, STANDARD_CEILING_Y - 0.29, lz);
-    shellGroup.add(cove);
-  }
-
-  // 3c. Café @ Mountain View (X:[-6,+20]) — Photo-Accurate Coffered Pale-Oak Square Ceiling Grid
+  // 3c. Café @ Mountain View (X:[-8,+20]) — Photo-Accurate Coffered Pale-Oak Square Ceiling Grid
   //     with recessed black linear HVAC reveal slots over the dining hall (Z:[-6.4, +3.6]) +
   //     smooth white architectural counter soffit & fascia with warm downlights over back counter (Z:[-13.8, -7.8])!
-  const cafeUpperPlenumGeo = ctx.registry.trackGeo(new THREE.PlaneGeometry(26.0, 18.0));
+  const cafeUpperPlenumGeo = ctx.registry.trackGeo(new THREE.PlaneGeometry(28.0, 18.0));
   cafeUpperPlenumGeo.rotateX(Math.PI / 2);
   const cafeUpperPlenum = new THREE.Mesh(cafeUpperPlenumGeo, ctx.materials.acousticFeltDark);
-  cafeUpperPlenum.position.set(7.0, STANDARD_CEILING_Y - 0.04, -5.0);
+  cafeUpperPlenum.position.set(6.0, STANDARD_CEILING_Y - 0.04, -5.0);
   shellGroup.add(cafeUpperPlenum);
 
   // Exposed industrial steel HVAC duct & truss accent in the dark reveal gap between coffered ceiling & counter soffit
   const hvacDuct = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.CylinderGeometry(0.24, 0.24, 24.4, 14)),
+    ctx.registry.trackGeo(new THREE.CylinderGeometry(0.24, 0.24, 26.4, 14)),
     ctx.materials.matteCharcoalShell,
   );
   hvacDuct.rotation.z = Math.PI / 2;
-  hvacDuct.position.set(7.0, STANDARD_CEILING_Y - 0.85, -7.05);
+  hvacDuct.position.set(6.0, STANDARD_CEILING_Y - 0.85, -7.05);
   shellGroup.add(hvacDuct);
 
-  // Warm timber-slatted upper ceiling bay above the curved blonde-oak arch on far left (Photo 3!)
+  // Warm timber-slatted upper ceiling bay above the curved blonde-oak arch on far left (X:[-7.9,-4.0], Photo 3!)
   const leftTimberCeil = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(3.8, 0.08, 7.6)),
+    ctx.registry.trackGeo(new THREE.BoxGeometry(3.9, 0.08, 7.6)),
     ctx.materials.warmOak,
   );
-  leftTimberCeil.position.set(-4.0, STANDARD_CEILING_Y - 0.55, -10.0);
+  leftTimberCeil.position.set(-5.95, STANDARD_CEILING_Y - 0.55, -10.0);
   shellGroup.add(leftTimberCeil);
 
-  // Coffered Pale-Oak Square Ceiling Grid over Dining Hall (X:[-5.5, 19.5], Z:[-6.4, 3.6], soffit Y = 5.50m)
+  // Coffered Pale-Oak Square Ceiling Grid over Dining Hall (X:[-7.5, 19.55], Z:[-6.4, 3.6], soffit Y = 5.50m)
   const cofferY = INTERIOR_FLOOR_Y + 4.52; // 5.50m (well above 4.96m door headers!)
-  const cofferCols = 10;
+  const cofferCols = 11;
   const cofferRows = 4;
-  const cofferMinX = -5.5;
+  const cofferMinX = -7.5;
+  const cofferTotalW = 27.05;
+  const cofferMidX = cofferMinX + cofferTotalW * 0.5; // 6.025
   const cofferMinZ = -6.4;
-  const cellW = 25.0 / cofferCols; // 2.50m square modules
+  const cellW = cofferTotalW / cofferCols; // ~2.46m square modules
   const cellD = 10.0 / cofferRows; // 2.50m square modules
 
   // Recessed warm blonde-oak square ceiling coffer panels (1 InstancedMesh draw call, Photos 1 & 2!)
@@ -2039,12 +2036,12 @@ export function buildFlooringCeilingsAndLighting(ctx: InteriorBuildContext): voi
   const beamW = 0.28;
   const beamH = 0.24;
 
-  // East-West beams (cofferRows + 1 = 5 beams running X:[-5.5, 19.5])
+  // East-West beams (cofferRows + 1 = 5 beams running X:[-7.5, 19.55])
   for (let r = 0; r <= cofferRows; r++) {
     const bz = cofferMinZ + r * cellD;
-    dummy.position.set(7.0, cofferY + beamH * 0.5, bz);
+    dummy.position.set(cofferMidX, cofferY + beamH * 0.5, bz);
     dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(25.28, beamH, beamW);
+    dummy.scale.set(cofferTotalW + beamW, beamH, beamW);
     dummy.updateMatrix();
     oakBeamMatrices.push(dummy.matrix.clone());
 
@@ -2058,7 +2055,7 @@ export function buildFlooringCeilingsAndLighting(ctx: InteriorBuildContext): voi
     }
   }
 
-  // North-South beams (cofferCols + 1 = 11 beams running Z:[-6.4, 3.6])
+  // North-South beams (cofferCols + 1 = 12 beams running Z:[-6.4, 3.6])
   for (let c = 0; c <= cofferCols; c++) {
     const bx = cofferMinX + c * cellW;
     dummy.position.set(bx, cofferY + beamH * 0.5, -1.4);
@@ -2108,28 +2105,28 @@ export function buildFlooringCeilingsAndLighting(ctx: InteriorBuildContext): voi
   cofferSlotsInst.instanceMatrix.needsUpdate = true;
   shellGroup.add(cofferBeamsInst, cofferSlotsInst);
 
-  // Smooth matte-white architectural ceiling soffit & fascia over Back Counter & Kitchen (Z:[-13.8, -7.8], Photos 3 & 4!)
+  // Smooth matte-white architectural ceiling soffit & fascia over Back Counter & Kitchen (X:[-4.15, 19.75], Z:[-13.8, -7.8], Photos 3 & 4!)
   const counterSoffitY = INTERIOR_FLOOR_Y + 3.74; // 4.72m
   const counterSoffit = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(22.2, 0.14, 6.0)),
+    ctx.registry.trackGeo(new THREE.BoxGeometry(23.9, 0.14, 6.0)),
     ctx.materials.storeCeilingWhite,
   );
-  counterSoffit.position.set(8.6, counterSoffitY + 0.07, -10.8);
+  counterSoffit.position.set(7.8, counterSoffitY + 0.07, -10.8);
   shellGroup.add(counterSoffit);
 
   // Crisp tall vertical matte-white bulkhead fascia facing dining hall above counter (Photo 3!)
   const counterBulkheadH = Math.max(0.5, STANDARD_CEILING_Y - counterSoffitY - 0.12);
   const counterBulkhead = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(22.2, counterBulkheadH, 0.16)),
+    ctx.registry.trackGeo(new THREE.BoxGeometry(23.9, counterBulkheadH, 0.16)),
     ctx.materials.storeCeilingWhite,
   );
-  counterBulkhead.position.set(8.6, counterSoffitY + counterBulkheadH * 0.5, -7.84);
+  counterBulkhead.position.set(7.8, counterSoffitY + counterBulkheadH * 0.5, -7.84);
   shellGroup.add(counterBulkhead);
 
   // Narrow matte-black linear HVAC slot channels inset along front edge of white counter soffit (Photo 3!)
-  for (const sx of [0.8, 5.2, 9.6, 14.0, 17.8]) {
+  for (const sx of [-2.4, 1.2, 5.2, 9.6, 14.0, 17.8]) {
     const cSlot = new THREE.Mesh(
-      ctx.registry.trackGeo(new THREE.BoxGeometry(3.4, 0.025, 0.085)),
+      ctx.registry.trackGeo(new THREE.BoxGeometry(3.2, 0.025, 0.085)),
       ctx.materials.matteBlackMetal,
     );
     cSlot.position.set(sx, counterSoffitY - 0.005, -8.38);
@@ -2137,7 +2134,7 @@ export function buildFlooringCeilingsAndLighting(ctx: InteriorBuildContext): voi
   }
 
   // Two neat rows of warm recessed circular LED downlights across the white counter soffit (Photo 4!)
-  const downlightXs = [-1.0, 1.4, 3.8, 6.2, 8.6, 11.0, 13.4, 15.8, 18.2];
+  const downlightXs = [-3.2, -1.0, 1.4, 3.8, 6.2, 8.6, 11.0, 13.4, 15.8, 18.2];
   const downlightZs = [-9.45, -12.15];
   const dlGeo = ctx.registry.trackGeo(new THREE.CylinderGeometry(0.085, 0.085, 0.02, 12));
   const dlInst = new THREE.InstancedMesh(
@@ -2243,13 +2240,17 @@ export function buildFlooringCeilingsAndLighting(ctx: InteriorBuildContext): voi
     { material: ctx.materials.accentBlueGlow, dayIntensity: 0.55, nightIntensity: 1.65 },
   );
 
-  // 4. Consolidated warm architectural interior PointLights (5 zone lights instead of 12 for fast PBR shaders)
-  addWarmInteriorLight(ctx, shellGroup, -33.5, INTERIOR_FLOOR_Y + 4.9, -6.5, '#ffefd8', 36, 7.2, 26);
-  addWarmInteriorLight(ctx, shellGroup, -14.5, INTERIOR_FLOOR_Y + 5.6, -10.5, '#ffeed8', 36, 6.2, 23);
-  addWarmInteriorLight(ctx, shellGroup, 7.5, INTERIOR_FLOOR_Y + 4.5, -6.8, '#ffe4c2', 34, 7.4, 28);
+  // 4. Consolidated warm architectural interior PointLights (5 zone lights for fast PBR shaders)
+  //    Office Reception Lobby (visible through protruding cedar glass entrance)
+  addWarmInteriorLight(ctx, shellGroup, -42.0, INTERIOR_FLOOR_Y + 4.6, -2.0, '#ffefd8', 26, 5.4, 19);
+  //    Google Store Mountain View (shifted +12m into X:[-36,-8])
+  addWarmInteriorLight(ctx, shellGroup, -22.0, INTERIOR_FLOOR_Y + 4.9, -6.5, '#ffefd8', 38, 7.6, 27);
+  //    Café @ Mountain View (expanded west into X:[-8,+20])
+  addWarmInteriorLight(ctx, shellGroup, 6.5, INTERIOR_FLOOR_Y + 4.5, -6.8, '#ffe4c2', 36, 7.6, 28);
+  //    The Huddle (X:[+20,+42])
   addWarmInteriorLight(ctx, shellGroup, 31.0, INTERIOR_FLOOR_Y + 4.8, -6.5, '#ffe6c6', 32, 6.5, 24);
-  // Outdoor Elevated Dark-Wood Café Deck warm evening overhead accent
-  addWarmInteriorLight(ctx, shellGroup, 6.5, PATIO_DECK_Y + 5.0, 9.5, '#ffd8a8', 34, 2.2, 22);
+  //    Outdoor Elevated Dark-Wood Café Deck warm evening overhead accent (X:[-8,+22])
+  addWarmInteriorLight(ctx, shellGroup, 6.0, PATIO_DECK_Y + 5.0, 9.5, '#ffd8a8', 36, 2.2, 22);
 }
 
 /**

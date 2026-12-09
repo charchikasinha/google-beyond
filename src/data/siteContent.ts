@@ -838,7 +838,7 @@ export const PUBLIC_ARTWORKS: ArtworkItem[] = [
     year: '2023',
     zone: 'google-store',
     indoor: true,
-    position: [-47.4, INTERIOR_FLOOR_Y + 2.2, -5.0],
+    position: [-35.4, INTERIOR_FLOOR_Y + 2.2, -5.0],
     dimensions: 'Curated suite of framed fine-art monotype prints (~4.5 m gallery span)',
     materials: 'Hand-pulled archival monotype inks on sustainably milled cotton rag paper in FSC oak frames.',
     lightInteraction:
@@ -876,7 +876,7 @@ export const PUBLIC_ARTWORKS: ArtworkItem[] = [
       'Permanent curated AI and generative digital art exhibition lining Gradient Canopy’s primary public concourse.',
     story:
       'Conceived as a living dialogue between contemporary artists and machine intelligence, Gradient Canvas pairs landmark generative and AI-assisted works with the calm timber-and-stone architecture of Gradient Canopy.',
-    interactiveHint: 'Stroll the Gradient Canvas Concourse connecting all four ground-floor public venues.',
+    interactiveHint: 'Stroll the Gradient Canvas Gallery lining the rear of the ground-floor Visitor Experience.',
     tagline: 'A luminous permanent concourse showcase of pioneering generative and AI-assisted digital art.',
     quickFacts: [
       { label: 'Curators', value: 'Gray Area + HLW' },
@@ -886,7 +886,7 @@ export const PUBLIC_ARTWORKS: ArtworkItem[] = [
     highlights: [
       'Features digital works by Refik Anadol, Casey Reas, Trevor Paglen, Sasha Stiles & A.D. Ginsberg.',
       'Recessed ultra-fine-pitch LED walls reflect softly across the honed terrazzo promenade.',
-      'Links all four ground-floor Visitor Experience venues indoors beneath the timber canopy.',
+      'Runs along the north spine behind Google Store, Café @ Mountain View, and The Huddle.',
     ],
   },
 ];
@@ -1157,7 +1157,7 @@ export const HUDDLE_EVENTS: HuddleEventItem[] = [
         title: 'Explore the Full Art Trail',
         bullets: [
           'Step outside to sketch The Orb, Halo, Curious, and Quantum Meditation II',
-          'Visit local artisans just next door in the Pop-Up Shop',
+          'Step right through the connecting doors into Café @ Mountain View or visit the Google Store',
         ],
         footer: 'Google Visitor Experience Art Program',
       },
@@ -1177,7 +1177,7 @@ export const HUDDLE_EVENTS: HuddleEventItem[] = [
       {
         title: 'Endless Summer & Neighborhood Connections',
         bullets: [
-          'Annual multi-venue community festival across Plaza, Huddle & Pop-Up Shop',
+          'Annual multi-venue community festival across Plaza, Café Deck & The Huddle',
           'Live music, local artisan mini-markets, and family STEM booths',
           'Zero-cost room access for Mountain View & Santa Clara County nonprofits',
         ],
@@ -1233,7 +1233,7 @@ export const HUDDLE_EVENTS: HuddleEventItem[] = [
     host: 'Virtual Small Business Mentor (Simulated)',
     category: 'Small Business',
     description:
-      'Simulated sample workshop demonstrating how independent Silicon Valley artisans and Pop-Up Shop makers can craft product descriptions, photography plans, and local listings.',
+      'Simulated sample workshop demonstrating how independent Silicon Valley artisans and local Bay Area makers can craft product descriptions, photography plans, and local listings.',
     isRealProgram: false,
     isReal: false,
     slides: [
@@ -1249,8 +1249,8 @@ export const HUDDLE_EVENTS: HuddleEventItem[] = [
       {
         title: 'Try the Offline Gemini Demo Pod',
         bullets: [
-          'Walk into the Gradient Canvas Concourse to test the interactive Gemini pod',
-          'Explore local makers inside the adjacent Pop-Up Shop',
+          'Walk into the Gradient Canvas Gallery to test the interactive Gemini pod',
+          'Grab Sightglass coffee right through the connecting doors into Café @ Mountain View',
         ],
         footer: 'Simulated Sample Event · The Huddle',
       },
@@ -1659,8 +1659,8 @@ export const EASTER_EGGS: EasterEggItem[] = [
     id: 'egg-noogler-beanie',
     title: 'Noogler Propeller Beanie',
     zone: 'entrance',
-    position: [-19.5, TERRACE_Y + 0.55, 8.0],
-    hint: 'Look under the timber overhang near the transition between the Google Store and Pop-Up Shop.',
+    position: [-10.2, TERRACE_Y + 0.55, 7.6],
+    hint: 'Look under the timber overhang near the transition between the Google Store and Café @ Mountain View.',
     fact: 'Every new Google employee (“Noogler”) traditionally receives a four-color propeller cap during orientation week!',
     accentColor: '#4285F4',
   },
@@ -1668,8 +1668,8 @@ export const EASTER_EGGS: EasterEggItem[] = [
     id: 'egg-mini-dino',
     title: 'Mini Chrome Dino Figurine',
     zone: 'entrance',
-    position: [-39.0, TERRACE_Y + 0.55, 7.5],
-    hint: 'Check beside the southwest planter bordering the Google Store’s sunlit arrival court.',
+    position: [-35.2, TERRACE_Y + 0.55, 8.2],
+    hint: 'Check the sunlit terrace just between the protruding cedar Office Entrance and the Google Store.',
     fact: 'The 8-bit Chrome offline T-Rex nods directly to “Stan,” the famous bronze Tyrannosaurus rex skeleton standing at nearby Googleplex.',
     accentColor: '#34A853',
   },
@@ -1814,7 +1814,7 @@ export const ARCHITECTURE_HOTSPOTS: ArchitectureHotspotItem[] = [
     title: 'Mass Timber & Steel Hangar Frame',
     area: 'entrance',
     category: 'structure',
-    position: [-21, TERRACE_Y + 5.4, 11],
+    position: [-9.8, TERRACE_Y + 5.4, 11],
     summary:
       'Inspired by ultra-adaptable aircraft hangars, tapered steel masts and cruciform columns suspend an acoustic mass-timber soffit over Cross-Laminated Timber (CLT) floor plates.',
     stats: [
@@ -1949,7 +1949,7 @@ export const ARCHITECTURE_HOTSPOTS: ArchitectureHotspotItem[] = [
     title: 'Living Building Challenge & Porous Design',
     area: 'google-store',
     category: 'community',
-    position: [-34, INTERIOR_FLOOR_Y + 3.6, -2],
+    position: [-22, INTERIOR_FLOOR_Y + 3.6, -2],
     summary:
       'Certified LEED-NC v4 Platinum and ILFI Living Building Challenge Materials Petal, Gradient Canopy vets thousands of Red List Free finishes and invites the public straight inside.',
     stats: [
@@ -2301,7 +2301,7 @@ export const CAMPUS_WAYFINDING_SIGNS: CampusWayfindingSign[] = [
       'Sunlit central arrival crossroads between the main Visitor Entrance, Curious, and The Orb; faces south (+Z) to greet plaza guests.',
     entries: [
       {
-        label: 'Google Store · Pop-Up · Café · Huddle',
+        label: 'Office Entrance · Google Store · Café · Huddle',
         arrow: 'back',
         compass: 'N',
         travelTime: '1 min walk',
@@ -2438,18 +2438,18 @@ export const CAMPUS_WAYFINDING_SIGNS: CampusWayfindingSign[] = [
         landmarkId: 'landmark-gradient-offices',
       },
       {
-        label: 'Pop-Up Shop · Café @ Mountain View · The Huddle',
+        label: 'Google Store · Café @ Mountain View · The Huddle',
         arrow: 'straight',
         compass: 'E',
         travelTime: '1–2 min walk',
         accessBadge: 'Public',
       },
       {
-        label: 'Google Store Mountain View',
+        label: 'Gradient Canopy Office Entrance (Cedar Vestibule)',
         arrow: 'right',
         compass: 'S',
-        travelTime: 'Immediate',
-        accessBadge: 'Public',
+        travelTime: 'Badge Access',
+        accessBadge: 'Googlers Only',
       },
       {
         label: 'Bay View Campus & Shoreline Amphitheatre',

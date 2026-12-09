@@ -11,7 +11,7 @@ import { buildGooglePinwheels } from './pinwheels';
 import { buildArchitecturalDiscoveryHotspots } from './discoveryHotspots';
 
 /**
- * Gradient Canopy Architecture Module — v3 Photo-Accurate Edition (BIG + Heatherwick Studio)
+ * Gradient Canopy Architecture Module — v5 Photo-Accurate Edition (BIG + Heatherwick Studio)
  * Google Visitor Experience — 2000 N. Shoreline Blvd, Mountain View, CA
  *
  * Composes:
@@ -21,16 +21,16 @@ import { buildArchitecturalDiscoveryHotspots } from './discoveryHotspots';
  *    space-frame truss grid underneath, curved brushed-silver metallic fascia, and dramatic
  *    angled V-shaped WHITE structural steel perimeter columns anchored cleanly to terrace/ground).
  * 2. Soaring 2-story continuous blue-tinted architectural glass office curtain wall directly
- *    above Store, Pop-Up, Café & The Huddle (y = 7.20m cleanly up to the curved canopy soffit),
- *    seamlessly integrated with the rear stepped North Office Wing.
- * 3. Standalone elevated ground-floor facades honoring `WALL_SPECS` (`baseY = 0.96m`, zero
- *    internal doors between venues), warm vertical cedar-wood cladding & slatted wood return
- *    walls, brushed stainless (Store) & white aluminum (Café) double glass portals, vibrant
- *    Google Blue `Google Pixel 10` display wall, colorful floral glass decals, and pure
- *    direct-on-glass white Google Sans typography.
+ *    above Office Entrance, Google Store, Café & The Huddle (y = 7.20m cleanly up to the curved
+ *    canopy soffit), seamlessly integrated with the rear stepped North Office Wing.
+ * 3. Protruding warm vertical-cedar clad Glass Office Entrance Pavilion (X:[-48,-36], Z:[4.0,6.6])
+ *    with slatted cedar side returns, closed stainless double doors, badge bollard, corner photo
+ *    props & clickable lobby interactable; shifted soaring Google Store facade (X:[-36,-8]) with
+ *    unbroken `Google Pixel 10` wall & floral decals; expanded Café (X:[-8,20]) & The Huddle
+ *    (X:[20,42]) cedar headers, direct-on-glass white Google Sans typography, & Café↔Huddle portal.
  * 4. 3 giant spinning Google-colored kinetic pinwheel sculptures mounted along the elevated
- *    terrace in front of Google Store (breeze-modulated rotation + clickable spin burst & toast).
- * 5. 8 clickable Architectural & Sustainability Discovery beacons calibrated to v3 elevations.
+ *    terrace in front of Google Store (`PINWHEEL_ANCHORS`: -26.5, -22.0, -17.5).
+ * 5. 8 clickable Architectural & Sustainability Discovery beacons calibrated to v5 elevations.
  */
 export function buildArchitectureModule(ctx: SceneModuleContext): SceneModuleResult {
   const group = new THREE.Group();
@@ -56,7 +56,11 @@ export function buildArchitectureModule(ctx: SceneModuleContext): SceneModuleRes
     name: 'architecture',
     group,
     colliders: canopy.colliders,
-    interactables: [...pinwheels.interactables, ...discovery.interactables],
+    interactables: [
+      ...curtainWalls.interactables,
+      ...pinwheels.interactables,
+      ...discovery.interactables,
+    ],
     hotspots: discovery.hotspots,
     onTimeOfDayChange: (time: TimeOfDay) => {
       activeTime = time;

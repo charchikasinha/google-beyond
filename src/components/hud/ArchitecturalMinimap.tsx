@@ -7,6 +7,7 @@ import {
   CANOPY_ROOF_BOUNDS,
   LOCATIONS,
   NORTH_OFFICE_WING,
+  OFFICE_VESTIBULE_BOUNDS,
   PINWHEEL_ANCHORS,
   ROOMS,
   SITE_ANCHORS,
@@ -120,10 +121,10 @@ const ART_PINS: ArtPinSpec[] = [
 
 const QUICK_DESTINATIONS: Array<{ id: LocationId; label: string }> = [
   { id: 'google-store', label: 'Store' },
-  { id: 'popup-shop', label: 'Pop-Up' },
   { id: 'cafe', label: 'Café' },
   { id: 'cafe-patio', label: 'Patio' },
   { id: 'huddle', label: 'Huddle' },
+  { id: 'office-entrance', label: 'Office' },
   { id: 'plaza', label: 'Plaza' },
   { id: 'art-walk', label: 'Art Walk' },
   { id: 'gardens', label: 'Gardens' },
@@ -248,18 +249,25 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
     );
   }
 
-  // Precomputed architectural SVG footprints
+  // Precomputed architectural SVG footprints (v5 4-zone West -> East strip)
   const roof = mapRect(CANOPY_ROOF_BOUNDS);
   const terrace = mapRect(TERRACE_BOUNDS);
   const street = mapRect(STREET_BOUNDS);
   const northWing = mapRect(NORTH_OFFICE_WING);
   const concourse = mapRect(ROOMS.entrance);
+  const office = mapRect(ROOMS['office-entrance']);
+  const officeVestibule = mapRect(OFFICE_VESTIBULE_BOUNDS);
   const store = mapRect(ROOMS['google-store']);
-  const popup = mapRect(ROOMS['popup-shop']);
   const cafe = mapRect(ROOMS.cafe);
   const huddle = mapRect(ROOMS.huddle);
   const patio = mapRect(ROOMS['cafe-patio']);
   const plaza = mapRect(ROOMS.plaza);
+
+  const southWall = WALL_SPECS.find((w) => w.id === 'wall-south-curtain');
+  const storeSouthDoor = southWall?.openings.find((op) => op.id === 'door-store-south');
+  const cafeWestDoor = southWall?.openings.find((op) => op.id === 'door-cafe-patio-west');
+  const cafeEastDoor = southWall?.openings.find((op) => op.id === 'door-cafe-patio-east');
+  const huddleSouthDoor = southWall?.openings.find((op) => op.id === 'door-huddle-south');
   const cafeHuddleDoor = WALL_SPECS.find((w) => w.id === 'wall-cafe-huddle')?.openings.find(
     (op) => op.id === 'door-cafe-huddle',
   );
@@ -534,12 +542,71 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
               onMouseLeave={() => setHoveredLabel(null)}
             />
 
-            {/* Separated Ground-Floor Public Storefronts (West -> East, solid dividing walls) */}
-            {/* Google Store */}
+            {/* v5 4-Zone Ground-Floor Strip (West -> East): OFFICE | GOOGLE STORE | CAFÉ <-> HUDDLE */}
+            {/* Office Entrance (Far Left, with Protruding Cedar Glass Vestibule Notch) */}
+            <g
+              className="cursor-pointer"
+              onClick={() => handleTeleportZone('office-entrance')}
+              onMouseEnter={() => setHoveredLabel('Teleport · Office Entrance (Googlers & Guests)')}
+              onMouseLeave={() => setHoveredLabel(null)}
+            >
+              <rect
+                x={office.x}
+                y={office.y}
+                width={office.w}
+                height={office.h}
+                rx="1.5"
+                fill={roomFill('office-entrance', '#ede6db', '#2e2928')}
+                stroke={roomStroke('office-entrance')}
+                strokeWidth={currentZone === 'office-entrance' ? 1.6 : 1.05}
+              />
+              {/* Protruding vertical-cedar clad glass vestibule notch (Z: 4.0..6.6) */}
+              <rect
+                x={officeVestibule.x}
+                y={officeVestibule.y - 0.5}
+                width={officeVestibule.w}
+                height={officeVestibule.h + 0.5}
+                rx="1"
+                fill={
+                  currentZone === 'office-entrance'
+                    ? isDark
+                      ? '#3b6ea5'
+                      : '#8c6443'
+                    : isDark
+                      ? '#6e492c'
+                      : '#a27149'
+                }
+                stroke={currentZone === 'office-entrance' ? '#4285F4' : isDark ? '#c2956e' : '#5e3d23'}
+                strokeWidth={currentZone === 'office-entrance' ? 1.3 : 0.85}
+              />
+              {/* Stainless double-door front highlight along Z = 6.6 (badge-only entry) */}
+              <line
+                x1={mapX(-44.0)}
+                y1={officeVestibule.y + officeVestibule.h}
+                x2={mapX(-40.0)}
+                y2={officeVestibule.y + officeVestibule.h}
+                stroke={isDark ? '#e2e8f0' : '#f8fafc'}
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+              <text
+                x={office.x + office.w / 2}
+                y={office.y + office.h / 2 + 1.8}
+                textAnchor="middle"
+                fontSize="4.6"
+                fontWeight="700"
+                fill={isDark ? '#e7d5c0' : '#5e3d23'}
+                className="pointer-events-none"
+              >
+                OFFICE
+              </text>
+            </g>
+
+            {/* Google Store (Prime Center-Left Position, behind 3 Giant Pinwheels) */}
             <g
               className="cursor-pointer"
               onClick={() => handleTeleportZone('google-store')}
-              onMouseEnter={() => setHoveredLabel('Teleport · Google Store (Separate Entry)')}
+              onMouseEnter={() => setHoveredLabel('Teleport · Google Store Mountain View')}
               onMouseLeave={() => setHoveredLabel(null)}
             >
               <rect
@@ -554,9 +621,9 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
               />
               {/* Separate front entrance notch */}
               <line
-                x1={mapX(-37.5)}
+                x1={mapX(storeSouthDoor?.minSpan ?? -25.5)}
                 y1={store.y + store.h}
-                x2={mapX(-31.5)}
+                x2={mapX(storeSouthDoor?.maxSpan ?? -19.5)}
                 y2={store.y + store.h}
                 stroke="#4285F4"
                 strokeWidth="1.8"
@@ -564,57 +631,29 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
               />
               <text
                 x={store.x + store.w / 2}
-                y={store.y + store.h / 2 + 2.5}
+                y={store.y + store.h / 2 - 1.2}
                 textAnchor="middle"
-                fontSize="6.6"
+                fontSize="5.6"
                 fontWeight="700"
                 fill={isDark ? '#e2e8f0' : '#202124'}
+                className="pointer-events-none"
+              >
+                GOOGLE
+              </text>
+              <text
+                x={store.x + store.w / 2}
+                y={store.y + store.h / 2 + 5.2}
+                textAnchor="middle"
+                fontSize="5.6"
+                fontWeight="700"
+                fill={isDark ? '#93c5fd' : '#1a73e8'}
                 className="pointer-events-none"
               >
                 STORE
               </text>
             </g>
 
-            {/* Pop-Up Shop */}
-            <g
-              className="cursor-pointer"
-              onClick={() => handleTeleportZone('popup-shop')}
-              onMouseEnter={() => setHoveredLabel('Teleport · Pop-Up Shop (Separate Entry)')}
-              onMouseLeave={() => setHoveredLabel(null)}
-            >
-              <rect
-                x={popup.x}
-                y={popup.y}
-                width={popup.w}
-                height={popup.h}
-                rx="1.5"
-                fill={roomFill('popup-shop', '#fff8eb', '#2f2c3c')}
-                stroke={roomStroke('popup-shop')}
-                strokeWidth={currentZone === 'popup-shop' ? 1.6 : 1.05}
-              />
-              <line
-                x1={mapX(-15.5)}
-                y1={popup.y + popup.h}
-                x2={mapX(-10.5)}
-                y2={popup.y + popup.h}
-                stroke="#FBBC05"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-              />
-              <text
-                x={popup.x + popup.w / 2}
-                y={popup.y + popup.h / 2 + 2}
-                textAnchor="middle"
-                fontSize="5.6"
-                fontWeight="700"
-                fill={isDark ? '#fde68a' : '#7c4a03'}
-                className="pointer-events-none"
-              >
-                POP
-              </text>
-            </g>
-
-            {/* Café @ Mountain View (Opens onto Dark-Wood Café Deck & connects internally to The Huddle) */}
+            {/* Café @ Mountain View (Expanded West to X = -8, opens onto Café Deck & connects to The Huddle) */}
             <g
               className="cursor-pointer"
               onClick={() => handleTeleportZone('cafe')}
@@ -632,18 +671,18 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
                 strokeWidth={currentZone === 'cafe' ? 1.6 : 1.05}
               />
               <line
-                x1={mapX(0.5)}
+                x1={mapX(cafeWestDoor?.minSpan ?? -1.5)}
                 y1={cafe.y + cafe.h}
-                x2={mapX(5.5)}
+                x2={mapX(cafeWestDoor?.maxSpan ?? 3.5)}
                 y2={cafe.y + cafe.h}
                 stroke="#EA4335"
                 strokeWidth="1.8"
                 strokeLinecap="round"
               />
               <line
-                x1={mapX(11.0)}
+                x1={mapX(cafeEastDoor?.minSpan ?? 11.0)}
                 y1={cafe.y + cafe.h}
-                x2={mapX(15.5)}
+                x2={mapX(cafeEastDoor?.maxSpan ?? 15.5)}
                 y2={cafe.y + cafe.h}
                 stroke="#EA4335"
                 strokeWidth="1.8"
@@ -680,9 +719,9 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
                 strokeWidth={currentZone === 'huddle' ? 1.6 : 1.05}
               />
               <line
-                x1={mapX(28.0)}
+                x1={mapX(huddleSouthDoor?.minSpan ?? 28.0)}
                 y1={huddle.y + huddle.h}
-                x2={mapX(34.0)}
+                x2={mapX(huddleSouthDoor?.maxSpan ?? 34.0)}
                 y2={huddle.y + huddle.h}
                 stroke="#34A853"
                 strokeWidth="1.8"
@@ -701,7 +740,7 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
               </text>
             </g>
 
-            {/* Interior double-door portal connecting Café ↔ The Huddle (STORE & POP stay solid/separate) */}
+            {/* Interior double-door portal connecting Café ↔ The Huddle (OFFICE & STORE stay solid/separate) */}
             {cafeHuddleDoor && (
               <g className="pointer-events-none">
                 {/* Clean open gap breaking the solid shared border at X = 20 */}
@@ -742,7 +781,7 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
               </g>
             )}
 
-            {/* Elevated Dark-Wood Café Deck (X: -6..22, Z: 4..15.6) */}
+            {/* Expanded Elevated Dark-Wood Café Deck (X: -8..22, Z: 4.0..15.6) */}
             <g
               className="cursor-pointer"
               onClick={() => handleTeleportZone('cafe-patio')}
@@ -870,8 +909,8 @@ export const ArchitecturalMinimap: React.FC<ArchitecturalMinimapProps> = ({
                     world.unlockAudio();
                     world.playUiChime('click');
                     world.teleportTo(
-                      [-34.0, TERRACE_Y, 10.2],
-                      [-34.0, TERRACE_Y + 3.4, 14.2],
+                      [-22.0, TERRACE_Y, 10.2],
+                      [-22.0, TERRACE_Y + 3.4, 14.2],
                       undefined,
                       false,
                     );

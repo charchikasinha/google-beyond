@@ -87,88 +87,107 @@ function styleProps(
 }
 
 // ============================================================================
-// v3 ELEVATION-AWARE, PORTAL-SAFE, STAIR & CROSSWALK STROLLING LOOPS
-// Verified against src/scene/siteLayout.ts, googleStore.ts, hardscape.ts & landscape.ts:
-// - ZERO crossings of solid dividing walls (X=-20, X=-6, X=20, Z=-14, Z=-20)
-// - Enter/exit venues EXCLUSIVELY via standalone front/end openings
+// v5 ELEVATION-AWARE, PORTAL-SAFE, STAIR & CROSSWALK STROLLING LOOPS
+// Verified against src/scene/siteLayout.ts, googleStore.ts, cafeAndPatio.ts,
+// huddle.ts, officeLobby.ts, hardscape.ts & landscape.ts:
+// - ZERO crossings of solid dividing walls (X=-36, X=-8, Z=-14, Z=-20) or
+//   protruding Office Entrance vestibule (OFFICE_VESTIBULE_BOUNDS X:[-48,-36], Z:[4.0,6.6])
+// - Enter/exit venues EXCLUSIVELY via open portals (door-store-south, door-cafe-patio-west,
+//   door-cafe-patio-east, door-cafe-huddle, door-huddle-south, door-huddle-east,
+//   door-concourse-west, door-concourse-east)
 // - Ascend/descend elevated terrace (y=0.96) EXCLUSIVELY via STAIR_RAMPS
 // - Cross Visitor Drive (Z:[17,24]) EXCLUSIVELY along STREET_CROSSWALKS
 // ============================================================================
 
 /**
- * Loop 1: Google Store (walking straight through BOTH matte-black steel doorway portals
- * of the Round Wooden Cubby Drum at center -31.8,-4.2, angles +1.72 & -0.22 rad!)
- * <-> Elevated Pinwheel Terrace <-> Central & Store West Stairs & Crosswalks <-> Curious Art Plaza
+ * Loop 1: Shifted Google Store (+12m X: [-36, -8], walking straight through BOTH matte-black
+ * steel doorway portals of the Round Wooden Cubby Drum at center -19.8,-4.2, angles +1.72 & -0.22 rad!)
+ * <-> Elevated Pinwheel Terrace <-> Store Center Stairs & Crosswalk (X:[-34.5,-28.5])
+ * <-> Office West Stairs & Crosswalk (X:[-45.5,-39.5]) <-> Hexagonal Paver Promenade
  */
 const LOOP_STORE_TERRACE_CROSSWALK: Array<[number, number]> = [
-  [-35.6, 5.1], // Elevated concrete terrace clear north of bronze planters (y = 0.96)
-  [-35.6, 4.0], // door-store-south X:[-37.5,-31.5] (west entry lane)
-  [-35.2, 2.0], // Clear inside front glass
-  [-32.6, 1.3], // Outer approach to Drum Portal 1 (angle +1.72 rad)
-  [-32.36, -0.44], // Straight through Portal 1 matte-black steel doorway (width 2.48m)
-  [-31.9, -3.4], // Inside open center of Round Wooden Cubby Drum (y = 0.98)
-  [-29.85, -4.64], // Inner approach to Drum Portal 2 (angle -0.22 rad)
-  [-28.09, -5.03], // Straight through Portal 2 toward Giant Glowing G Back Lounge
-  [-26.3, -5.42], // Outer aisle between Drum & Big G Platform Daybed (-23.95, -7.8)
-  [-26.6, -2.8], // Curve south-west clear of Light-Grey Lounge Armchair (-25.25, -1.55)
-  [-26.8, -0.6],
-  [-28.5, 1.8], // South-east inside Google Store
-  [-32.4, 2.2],
-  [-32.4, 4.0], // door-store-south (east exit lane, 3.2m from entry lane)
-  [-32.4, 5.1], // Elevated promenade clear of curved terrace benches & bronze planters
-  [-22.8, 5.1], // Approach Central Promenade stairs clear west of mast-s2 (-21, 11)
-  [-22.8, 13.8], // Top of stairs-store-center X:[-25.5,-18.5]
-  [-22.8, 17.2], // Bottom of stairs-store-center (y: 0.96 -> 0.0)
-  [-22.8, 25.0], // Across crosswalk-store-center onto South Art Plaza (y = 0)
-  [-22.8, 25.6],
-  [-43.5, 25.6], // North edge of South Art Plaza clear north of Curious (-30, 29.5)
-  [-43.5, 24.8], // crosswalk-store-west X:[-46.5,-40.5]
-  [-43.5, 17.2], // Foot of stairs-store-west
-  [-43.5, 13.8], // Top of stairs-store-west (y: 0.0 -> 0.96)
-  [-43.5, 7.6], // Clear east of planter (-44.5, 6.0)
-  [-42.2, 5.1], // Elevated terrace back to Google Store
+  [-23.6, 5.4], // Elevated concrete terrace outside Google Store (y = 0.96)
+  [-23.6, 4.0], // door-store-south X:[-25.5,-19.5] (west entry lane)
+  [-23.2, 2.0], // Clear inside front glass
+  [-20.6, 1.3], // Outer approach to Drum Portal 1 (angle +1.72 rad)
+  [-20.36, -0.44], // Straight through Portal 1 matte-black steel doorway (width 2.48m)
+  [-19.9, -3.4], // Inside open center of Round Wooden Cubby Drum (center -19.8,-4.2, y = 0.98)
+  [-17.85, -4.64], // Inner approach to Drum Portal 2 (angle -0.22 rad)
+  [-16.09, -5.03], // Straight through Portal 2 toward Giant Glowing G Back Lounge
+  [-14.3, -5.42], // Outer aisle between Drum & Big G Platform Daybed (-11.95, -7.8)
+  [-14.6, -2.8], // Curve south-west clear of Light-Grey Lounge Armchair (-13.25, -1.55)
+  [-14.8, -0.6],
+  [-16.5, 1.8], // South-east inside Google Store
+  [-20.8, 2.2],
+  [-20.8, 4.0], // door-store-south X:[-25.5,-19.5] (east exit lane, 2.8m from entry lane)
+  [-20.8, 9.8], // Clear south of bronze planters (Z<=6.2) & seat-arrival-court (-30.4, 8.0, maxZ=8.69)
+  [-30.2, 9.8], // Approach stairs-store-center strictly south of seat-arrival-court & east of Office vestibule
+  [-30.2, 13.8], // Top of stairs-store-center X:[-34.5,-28.5] (east lane)
+  [-30.2, 17.2], // Bottom of stairs-store-center (y: 0.96 -> 0.0)
+  [-30.2, 25.0], // Across crosswalk-store-center onto South Art Plaza (y = 0)
+  [-30.2, 25.6], // North edge of South Art Plaza clear north of Curious (-30, 29.5)
+  [-42.5, 25.6],
+  [-42.5, 24.8], // crosswalk-office-west X:[-45.5,-39.5]
+  [-42.5, 17.2], // Foot of stairs-office-west
+  [-42.5, 13.8], // Top of stairs-office-west (y: 0.0 -> 0.96)
+  [-42.5, 11.0], // Curved hexagonal paver walkway clear south of Office guards/Googlers & north of planters
+  [-23.6, 11.0], // Clear south of seat-arrival-court (-30.4, 8.0) & north of pinwheels (Z=14.2)
+  [-23.6, 5.8], // Approach door-store-south west lane clear east of bronze planter (-27.2, 5.8)
 ];
 
 /**
- * Loop 2: Standalone Pop-Up Shop <-> Elevated Terrace <-> Central Stairs & Crosswalk
- * <-> Café Deck Stairs & Crosswalk <-> Elevated Dark-Wood Café Deck <-> Standalone Café @ Mountain View
- * (Respects the Café Deck's built-in west & east dark-wood perimeter benches and zero internal doors!)
+ * Loop 2A: Live Café @ Mountain View <-> The Huddle Walkthrough Loop via `door-cafe-huddle` (X=20, Z=-0.1)!
+ * Ascends `stairs-cafe-deck` (X:[-2.0,5.5]), enters `door-cafe-patio-west` (X:[-1.5,3.5]), strolls past
+ * Café counter & terracotta mirror banquette, walks straight through open `door-cafe-huddle` double doors
+ * into The Huddle, exits `door-huddle-south`, descends `stairs-huddle-east` & returns across South Art Plaza.
  */
-const LOOP_POPUP_CAFE_TERRACE: Array<[number, number]> = [
-  [-14.0, 5.2], // Elevated terrace outside Pop-Up Shop (y = 0.96)
-  [-14.0, 4.0], // door-popup-south X:[-15.5,-10.5] (west entry lane)
-  [-14.0, -7.8], // Pop-Up Shop central makers gallery (y = 0.98)
-  [-11.8, -7.8],
-  [-11.8, 4.0], // door-popup-south (east exit lane)
-  [-11.8, 5.2], // Elevated concrete terrace west of Café Deck built-in bench (X=-5.42)
-  [-18.8, 5.2],
-  [-18.8, 11.4], // Clear east of canopy mast-s2 (-21, 11) & west of planter (-17.4, 13.4)
-  [-20.2, 13.8], // Top of stairs-store-center X:[-25.5,-18.5] (east lane)
-  [-20.2, 17.2], // Bottom of stairs-store-center (y: 0.96 -> 0.0)
-  [-20.2, 25.0], // Across crosswalk-store-center onto South Art Plaza (y = 0)
-  [-20.2, 25.4],
-  [5.4, 25.4], // North edge of South Art Plaza clear north of sign-central-plaza (-14.5, 26.8)
-  [5.4, 24.8], // crosswalk-cafe-deck X:[0.0,7.5] (east lane, 3m from west return lane)
-  [5.4, 17.2], // Foot of stairs-cafe-deck
-  [5.4, 13.8], // Top of stairs-cafe-deck (y: 0.0 -> 0.96 -> 0.98)
-  [5.4, 5.4], // Open central Dark-Wood Café Deck aisle (clear of west X=-2.6 & east X=8.0 tables)
-  [13.2, 5.4], // North Café Deck glass apron (clear north of chairs at Z>=6.78)
+const LOOP_CAFE_HUDDLE_WALKTHROUGH: Array<[number, number]> = [
+  [1.6, 13.8], // Top of stairs-cafe-deck X:[-2.0,5.5] (center-west lane, y = 0.98)
+  [1.6, 5.4], // Open central Dark-Wood Café Deck aisle (clear of patio-w1 maxX=-3.82 & patio-c1 minX=4.82)
+  [1.8, 4.0], // door-cafe-patio-west X:[-1.5,3.5]
+  [1.8, -6.5], // Stroll past draped-rope stanchion queue & glass food displays
+  [6.9, -6.5], // Walk past mirror partition corner toward sweeping marble counter & ochre alcove
+  [6.9, 0.05], // Open central Café dining aisle clear of Table C2 & Table R1
+  [18.6, 0.05], // Sunlit Café east aisle clear between Row A banquette tables & Row B window tables
+  [20.0, -0.1], // Straight through open door-cafe-huddle double doorway (X=20, Z:[-1.8,1.6])!
+  [21.6, -0.1], // Open Huddle foyer clear west of low table (23.9, 0.65) & ottomans (23.85, -0.6)
+  [22.0, -3.8], // Open acoustic-timber hall north of modular lounge & south of bleachers
+  [29.5, -4.4], // Open center of The Huddle (y = 0.98)
+  [29.5, 4.0], // door-huddle-south X:[28.0,34.0]
+  [29.5, 13.8], // Top of stairs-huddle-east X:[26.0,33.0]
+  [29.5, 17.2], // Bottom of stairs-huddle-east (y: 0.96 -> 0.0)
+  [29.5, 25.2], // Across crosswalk-huddle-east onto South Art Plaza (y = 0)
+  [1.6, 25.2], // Stroll west along sunlit South Art Plaza facing Café Deck & The Orb
+  [1.6, 24.8], // crosswalk-cafe-deck X:[-2.0,5.5]
+  [1.6, 17.2], // Foot of stairs-cafe-deck (y: 0.0 -> 0.96 -> 0.98)
+];
+
+/**
+ * Loop 2B: Expanded Café @ Mountain View & Dark-Wood Café Deck Promenade
+ * Loops through BOTH Café south entrances (`door-cafe-patio-east` X:[11.0,15.5] &
+ * `door-cafe-patio-west` X:[-1.5,3.5]), `stairs-cafe-deck` (X:[-2.0,5.5]), and `crosswalk-cafe-deck`.
+ */
+const LOOP_CAFE_DECK_PLAZA: Array<[number, number]> = [
+  [3.2, 13.8], // Top of stairs-cafe-deck X:[-2.0,5.5] (east-center lane, 1.6m clear west of patio-c1 at X=5.6!)
+  [3.2, 5.4], // Open central Dark-Wood Café Deck aisle
+  [13.2, 5.4], // North Café Deck glass apron (clear north of Row 1 chairs at Z>=6.78)
   [13.2, 4.0], // door-cafe-patio-east X:[11.0,15.5]
-  [13.2, 0.25], // Sunlit Café east aisle clear south of terracotta mirror banquette
-  [6.9, 0.25], // Cross open central Café dining aisle
+  [13.2, 0.15], // Sunlit Café east aisle clear south of terracotta mirror banquette
+  [6.9, 0.15], // Cross open central Café dining aisle
   [6.9, -6.5], // Walk past partition corner toward sweeping marble counter & hidden ochre alcove
-  [2.0, -6.5], // Stroll along draped-rope stanchion queue & glass food displays
-  [2.0, 4.0], // door-cafe-patio-west X:[0.5,5.5]
-  [2.4, 5.8], // Dark-Wood Café Deck open central promenade
-  [2.4, 13.8], // Top of stairs-cafe-deck (west lane)
-  [2.4, 17.2], // Bottom of stairs-cafe-deck (y: 0.98 -> 0.96 -> 0.0)
-  [2.4, 25.4], // Across crosswalk-cafe-deck onto South Art Plaza (y = 0)
-  [-22.0, 25.4], // Clear north of sign-central-plaza (-14.5, 26.8)
-  [-22.0, 24.8], // crosswalk-store-center (center lane)
-  [-22.0, 17.2], // Foot of stairs-store-center
-  [-22.0, 13.8], // Top of stairs-store-center (y: 0.0 -> 0.96)
-  [-23.2, 11.4], // Clear west of canopy mast-s2 (-21, 11)
-  [-23.2, 5.2], // Elevated terrace back to Pop-Up Shop
+  [1.8, -6.5], // Stroll along draped-rope stanchion queue & glass food displays
+  [1.8, 4.0], // door-cafe-patio-west X:[-1.5,3.5]
+  [0.0, 5.4], // Dark-Wood Café Deck west-center promenade
+  [0.0, 13.8], // Top of stairs-cafe-deck X:[-2.0,5.5] (west-center lane)
+  [0.0, 17.2], // Bottom of stairs-cafe-deck (y: 0.98 -> 0.96 -> 0.0)
+  [0.0, 25.4], // Across crosswalk-cafe-deck onto South Art Plaza (y = 0)
+  [-6.8, 25.4], // Clear east of planter (-11.5, 28.5) & sign-central-plaza (-14.5, 26.8)
+  [-6.8, 27.2], // Sunlit north plaza apron clear north of The Orb medallion (Z>=28.85)
+  [9.6, 27.2], // Clear west of east planter (18.5, 28.8) & north-west of photo-orb-2 (10.4, 29.4)
+  [9.6, 25.4],
+  [3.2, 25.4],
+  [3.2, 24.8], // crosswalk-cafe-deck X:[-2.0,5.5] (east-center return lane)
+  [3.2, 17.2], // Foot of stairs-cafe-deck (y: 0.0 -> 0.96 -> 0.98)
 ];
 
 /**
@@ -211,9 +230,10 @@ const LOOP_ORB_INNER: Array<[number, number]> = [
 
 /**
  * Loop 5: Rear Gradient Canvas Discovery Gallery <-> East Elevated Terrace
- * <-> Huddle East Stairs & Crosswalk <-> South Art Plaza <-> Store West Stairs & Crosswalk <-> West Terrace
+ * <-> Huddle East Stairs & Crosswalk <-> South Art Plaza <-> Office West Crosswalk
+ * <-> West Accessible ADA Ramp (`ramp-ada-west`) <-> Elevated West Terrace
  * Enters & exits EXCLUSIVELY via exterior gallery end portals (X=-48 and X=42, Z:[-19,-15]),
- * with ZERO solid spine-wall (Z=-14) crossings and clear of all Café Deck benches & wayfinding signs!
+ * ascending `ramp-ada-west` cleanly west of OFFICE_VESTIBULE_BOUNDS & campus security guards!
  */
 const LOOP_CONCOURSE_DISCOVERY: Array<[number, number]> = [
   [-48.0, -17.6], // door-concourse-west X=-48, Z:[-19,-15] (north of sign-north-concourse -45.5,-16.2)
@@ -227,42 +247,43 @@ const LOOP_CONCOURSE_DISCOVERY: Array<[number, number]> = [
   [44.0, -16.0], // Elevated East Terrace (y = 0.96, clear west of X=46 retaining curb)
   [44.0, -5.0],
   [44.0, 4.9],
-  [29.5, 4.9], // Elevated Huddle front promenade (clear north of bronze planters & curved benches)
-  [29.5, 13.8], // Top of stairs-huddle-east X:[26,33]
-  [29.5, 17.2], // Bottom of stairs-huddle-east (y: 0.96 -> 0.0)
-  [29.5, 25.4], // Across crosswalk-huddle-east onto South Art Plaza (y = 0)
+  [27.4, 4.9], // Elevated Huddle front promenade (clear north of bronze planters & curved benches)
+  [27.4, 13.8], // Top of stairs-huddle-east X:[26,33] (west-center lane)
+  [27.4, 17.2], // Bottom of stairs-huddle-east (y: 0.96 -> 0.0)
+  [27.4, 25.4], // Across crosswalk-huddle-east onto South Art Plaza (y = 0)
   [3.8, 25.4], // Panoramic stroll across South Art Plaza facing Gradient Canopy & 3 Pinwheels
   [-22.0, 25.4],
-  [-44.8, 25.4], // Clear north of Curious (-30, 29.5) to crosswalk-store-west X:[-46.5,-40.5]
-  [-44.8, 24.8],
-  [-44.8, 17.2], // Foot of stairs-store-west
-  [-44.8, 13.8], // Top of stairs-store-west (y: 0.0 -> 0.96)
-  [-45.4, 7.2], // Clear west of bronze planter (-44.5, 6.0)
-  [-45.8, 4.9], // Clear north of planter (-44.5, 6.0) & ADA inner cheek (Z>=7.0)
-  [-50.0, 5.1], // Open landing at top of ramp-ada-west (X:[-52,-48], Z:[4,7])
+  [-44.2, 25.4], // Clear north of Curious (-30, 29.5) to crosswalk-office-west X:[-45.5,-39.5]
+  [-44.2, 24.8],
+  [-44.2, 17.6], // North apron of Visitor Drive clear south of curb bollards (Z=16.92) & north of GBike (Z=19.0)
+  [-50.0, 17.6], // Approach bottom of ramp-ada-west X:[-52.0,-48.0]
+  [-50.0, 17.0], // Foot of ramp-ada-west (y = 0.0)
+  [-50.0, 6.0], // Top of ramp-ada-west (smooth climb y: 0.0 -> 0.96, strictly west of OFFICE_VESTIBULE_BOUNDS!)
   [-50.0, -5.0], // Elevated West Terrace (y = 0.96)
   [-50.0, -17.6],
 ];
 
 /**
- * Loop 6: Elevated Google Store Forecourt <-> Store West & Central Stairs & Crosswalks
+ * Loop 6: Elevated Office Entrance / Google Store Forecourt <-> Office West & Store Center Stairs & Crosswalks
  * <-> Curious (-30, 29.5) & Rockspinner (-36, 43) Southwest Art Plaza
  */
 const LOOP_WEST_ART_STAIRS: Array<[number, number]> = [
-  [-42.2, 12.1], // Elevated terrace clear between planter (-39.8, 10.6) & 3 pinwheels (Z=14.2)
-  [-42.2, 13.8], // Top of stairs-store-west X:[-46.5,-40.5]
-  [-42.2, 17.2], // Bottom of stairs-store-west (y: 0.96 -> 0.0)
-  [-42.2, 25.0], // Across crosswalk-store-west onto South Art Plaza (y = 0)
+  [-41.0, 11.8], // Elevated terrace hexagonal paver band clear south of Office guards/Googlers & north of planters
+  [-41.0, 13.8], // Top of stairs-office-west X:[-45.5,-39.5] (east lane)
+  [-41.0, 17.2], // Bottom of stairs-office-west (y: 0.96 -> 0.0)
+  [-41.0, 25.0], // Across crosswalk-office-west onto South Art Plaza (y = 0)
   [-40.6, 31.5], // Clear east of west oak planter (-45.2, 35.5) & west of Curious (-30, 29.5)
   [-41.0, 40.5],
   [-42.2, 47.2], // South-west of Rockspinner (-36, 43)
   [-35.5, 51.0], // South of Rockspinner
   [-25.8, 47.6], // Clear west of oak planter (-21.5, 48.2) & south of Rockspinner bench (-28.5, 43.2)
   [-24.4, 35.5], // Clear west of seat-plaza-curious (-21.8, 31.2)
-  [-24.2, 25.0], // crosswalk-store-center X:[-25.5,-18.5]
-  [-24.2, 17.2], // Foot of stairs-store-center
-  [-24.2, 13.8], // Top of stairs-store-center (y: 0.0 -> 0.96)
-  [-24.2, 12.1], // Clear west of mast-s2 (-21, 11) & east of planter (-26.5, 13.4)
+  [-24.4, 25.4], // Clear north-east of Curious (-30, 29.5)
+  [-32.8, 25.4], // Clear north of Curious to crosswalk-store-center X:[-34.5,-28.5] (west lane)
+  [-32.8, 24.8],
+  [-32.8, 17.2], // Foot of stairs-store-center
+  [-32.8, 13.8], // Top of stairs-store-center (y: 0.0 -> 0.96)
+  [-32.8, 11.8], // Elevated terrace west of pinwheel-west (-26.5, 14.2) & south of seat-arrival-court (-30.4, 8.0)
 ];
 
 /**
@@ -307,15 +328,15 @@ const LOOP_CHARLESTON_GARDENS: Array<[number, number]> = [
 ];
 
 /**
- * Complete 56-visitor roster for the Google Visitor Experience at Gradient Canopy (v3).
+ * Complete 61-visitor roster for the Google Visitor Experience at Gradient Canopy (v5).
  * Dynamically scales across ActivityMode:
- *  - 'quiet'  (Quiet Morning):   16 active visitors
- *  - 'lively' (Busy Afternoon):  36 active visitors
- *  - 'event'  (Special Event):   56 active visitors (packed Huddle, Store Big G Lounge & Art Plaza)
+ *  - 'quiet'  (Quiet Morning):   21 active visitors (incl. Office security guards, Googlers & receptionist)
+ *  - 'lively' (Busy Afternoon):  42 active visitors
+ *  - 'event'  (Special Event):   61 active visitors (packed Huddle, Store Big G Lounge & Art Plaza)
  */
 export const CAMPUS_NPC_SPECS: NpcSpec[] = [
   // =========================================================================
-  // QUIET MORNING BASELINE (16 NPCs)
+  // QUIET MORNING BASELINE (21 NPCs)
   // =========================================================================
   {
     id: 'stroll-store-1',
@@ -330,7 +351,7 @@ export const CAMPUS_NPC_SPECS: NpcSpec[] = [
     id: 'stroll-cafe-1',
     role: 'stroll',
     minActivity: 'quiet',
-    waypoints: LOOP_POPUP_CAFE_TERRACE,
+    waypoints: LOOP_CAFE_HUDDLE_WALKTHROUGH,
     walkSpeed: 1.12,
     hasCoffeeCup: true,
     ...styleProps(2),
@@ -382,13 +403,81 @@ export const CAMPUS_NPC_SPECS: NpcSpec[] = [
     hasPhone: true,
     ...styleProps(7),
   },
-  // Google Store (y = 0.98m): Left checkout island staff + outer round cubby drum shopper
+  // Protruding Cedar Office Entrance: 2 Uniformed Google Campus Security Guards + 2 Badged Googlers
+  // + 1 Glass Office Lobby Receptionist behind pale-oak reception desk (y = 0.96 exterior / 0.98 interior)
+  {
+    id: 'office-security-1',
+    role: 'security',
+    minActivity: 'quiet',
+    position: [-46.6, 8.2],
+    lookAt: [-44.8, 8.8],
+    hasLanyard: true,
+    lanyardColor: '#e2e6ec',
+    ...styleProps(60, {
+      outfitColor: '#1d2d44',
+      pantsColor: '#b8a990',
+      shoeColor: '#22262c',
+      shortSleeve: false,
+      hairStyle: 'short',
+      heightScale: 1.03,
+      shoulderScale: 1.04,
+    }),
+  },
+  {
+    id: 'office-security-2',
+    role: 'security',
+    minActivity: 'quiet',
+    position: [-45.2, 8.0],
+    lookAt: [-46.6, 8.8],
+    hasLanyard: true,
+    lanyardColor: '#e2e6ec',
+    ...styleProps(61, {
+      outfitColor: '#1d2d44',
+      pantsColor: '#b8a990',
+      shoeColor: '#22262c',
+      shortSleeve: true,
+      hairStyle: 'short',
+      heightScale: 1.01,
+      shoulderScale: 1.02,
+    }),
+  },
+  {
+    id: 'office-googler-1',
+    role: 'conversing',
+    minActivity: 'quiet',
+    position: [-41.0, 7.4],
+    lookAt: [-39.8, 7.6],
+    hasLanyard: true,
+    hasBackpack: true,
+    ...styleProps(62, { outfitColor: '#2f3842', shortSleeve: false }),
+  },
+  {
+    id: 'office-googler-2',
+    role: 'conversing',
+    minActivity: 'quiet',
+    position: [-39.8, 7.6],
+    lookAt: [-41.0, 7.4],
+    hasLanyard: true,
+    hasCoffeeCup: true,
+    ...styleProps(63, { outfitColor: '#4a647c', shortSleeve: false }),
+  },
+  {
+    id: 'office-receptionist-1',
+    role: 'staff',
+    minActivity: 'quiet',
+    position: [-42.0, -2.8], // Cleanly behind oak reception desk inside Glass Office Lobby (y = 0.98)
+    lookAt: [-42.0, 6.6],
+    hasLanyard: true,
+    lanyardColor: '#4285F4',
+    ...styleProps(64, { outfitColor: '#2b3a4d', shortSleeve: false }),
+  },
+  // Shifted Google Store (+12m X: [-36, -8], y = 0.98m): Left checkout island staff + outer round cubby drum shopper
   {
     id: 'store-staff-1',
     role: 'staff',
     minActivity: 'quiet',
-    position: [-42.75, -11.55],
-    lookAt: [-42.75, -8.5],
+    position: [-30.75, -11.55],
+    lookAt: [-30.75, -8.5],
     hasLanyard: true,
     ...styleProps(8, { outfitColor: '#4285F4', shortSleeve: true }),
   },
@@ -396,8 +485,8 @@ export const CAMPUS_NPC_SPECS: NpcSpec[] = [
     id: 'store-shopper-1',
     role: 'shopper',
     minActivity: 'quiet',
-    position: [-37.1, -2.5],
-    lookAt: [-31.8, -4.2],
+    position: [-25.1, -2.5],
+    lookAt: [-19.8, -4.2],
     hasTote: true,
     ...styleProps(9),
   },
@@ -415,30 +504,30 @@ export const CAMPUS_NPC_SPECS: NpcSpec[] = [
     id: 'cafe-laptop-indoor-1',
     role: 'cafe-laptop',
     minActivity: 'quiet',
-    position: [-0.4, -1.06], // Exact north chair of sunlit white café table C3 (-0.4, -0.35)
-    lookAt: [-0.4, 2.0],
+    position: [-2.6, -2.46], // Exact north chair of v5 sunlit white café table C3 (-2.6, -1.75)
+    lookAt: [-2.6, 2.0],
     seatHeight: 0.46,
     hasLaptop: true,
-    laptopPos: [-0.4, INTERIOR_FLOOR_Y + 0.76, -0.58],
+    laptopPos: [-2.6, INTERIOR_FLOOR_Y + 0.76, -1.98],
     ...styleProps(11),
   },
   {
     id: 'patio-laptop-1',
     role: 'cafe-laptop',
     minActivity: 'quiet',
-    position: [-2.84, 6.84], // Exact chairNorth of v3 patio-w1 (-2.6, 7.6) on Dark-Wood Café Deck
-    lookAt: [-2.84, 12.0],
+    position: [-4.84, 6.84], // Exact chairNorth of v5 patio-w1 (-4.6, 7.6) on expanded Dark-Wood Café Deck
+    lookAt: [-4.84, 12.0],
     seatHeight: 0.47,
     hasLaptop: true,
-    laptopPos: [-2.84, PATIO_DECK_Y + 0.77, 7.34],
+    laptopPos: [-4.84, PATIO_DECK_Y + 0.77, 7.34],
     ...styleProps(12),
   },
   {
     id: 'patio-sipper-1',
     role: 'cafe-sipper',
     minActivity: 'quiet',
-    position: [7.76, 6.84], // Exact chairNorth of v3 patio-c1 (8.0, 7.6) overlooking The Orb
-    lookAt: [7.76, 14.0],
+    position: [5.36, 6.84], // Exact chairNorth of v5 patio-c1 (5.6, 7.6) overlooking The Orb
+    lookAt: [5.36, 14.0],
     seatHeight: 0.47,
     hasCoffeeCup: true,
     ...styleProps(13),
@@ -473,7 +562,7 @@ export const CAMPUS_NPC_SPECS: NpcSpec[] = [
   },
 
   // =========================================================================
-  // BUSY AFTERNOON (+20 NPCs -> 36 TOTAL)
+  // BUSY AFTERNOON (+21 NPCs -> 42 TOTAL)
   // =========================================================================
   {
     id: 'stroll-store-2',
@@ -489,7 +578,7 @@ export const CAMPUS_NPC_SPECS: NpcSpec[] = [
     id: 'stroll-cafe-2',
     role: 'stroll',
     minActivity: 'lively',
-    waypoints: LOOP_POPUP_CAFE_TERRACE,
+    waypoints: LOOP_CAFE_DECK_PLAZA,
     walkSpeed: 1.2,
     hasBackpack: true,
     ...styleProps(18),
@@ -541,13 +630,13 @@ export const CAMPUS_NPC_SPECS: NpcSpec[] = [
     hasPhone: true,
     ...styleProps(23),
   },
-  // Google Store (y = 0.98m): Inside NW walk-in wooden cubby drum + Big G Lounge platform daybed
+  // Shifted Google Store (+12m X: [-36, -8], y = 0.98m): Inside round wooden cubby drum + Big G Lounge platform daybed
   {
     id: 'store-staff-2',
     role: 'staff',
     minActivity: 'lively',
-    position: [-32.9, -5.6],
-    lookAt: [-33.6, -4.3],
+    position: [-20.9, -5.6],
+    lookAt: [-21.6, -4.3],
     hasLanyard: true,
     ...styleProps(25, { outfitColor: '#34A853', shortSleeve: true }),
   },
@@ -555,8 +644,8 @@ export const CAMPUS_NPC_SPECS: NpcSpec[] = [
     id: 'store-shopper-3',
     role: 'conversing',
     minActivity: 'lively',
-    position: [-33.6, -4.3],
-    lookAt: [-32.9, -5.6],
+    position: [-21.6, -4.3],
+    lookAt: [-20.9, -5.6],
     hasBackpack: true,
     ...styleProps(26),
   },
@@ -564,21 +653,11 @@ export const CAMPUS_NPC_SPECS: NpcSpec[] = [
     id: 'store-lounge-1',
     role: 'lounge',
     minActivity: 'lively',
-    position: [-24.94, -7.8], // Front West edge of Big G platform daybed (edge X=-25.075, zero mattress clip)
-    lookAt: [-31.8, -7.8],
+    position: [-12.94, -7.8], // Front West edge of shifted Big G platform daybed (edge X=-13.075, zero mattress clip)
+    lookAt: [-19.8, -7.8],
     seatHeight: 0.44,
     hasPhone: true,
     ...styleProps(24),
-  },
-  // Pop-Up Shop (y = 0.98m)
-  {
-    id: 'popup-shopper-1',
-    role: 'shopper',
-    minActivity: 'lively',
-    position: [-16.1, -10.8],
-    lookAt: [-17.85, -10.8],
-    hasTote: true,
-    ...styleProps(27),
   },
   // Café & Elevated Dark-Wood Café Deck (y = 0.98m)
   {
@@ -641,13 +720,13 @@ export const CAMPUS_NPC_SPECS: NpcSpec[] = [
     laptopPos: [18.16, PATIO_DECK_Y + 0.77, 7.32],
     ...styleProps(31),
   },
-  // Elevated Terrace social pair overlooking the 3 giant Google pinwheels (y = 0.96m)
+  // Elevated Terrace social pair overlooking the 3 shifted giant Google pinwheels (-26.5, -22.0, -17.5; y = 0.96m)
   {
     id: 'terrace-conv-1',
     role: 'conversing',
     minActivity: 'lively',
-    position: [-31.2, 10.6],
-    lookAt: [-30.0, 11.1],
+    position: [-19.2, 10.6],
+    lookAt: [-18.0, 11.1],
     hasCoffeeCup: true,
     ...styleProps(32),
   },
@@ -655,8 +734,8 @@ export const CAMPUS_NPC_SPECS: NpcSpec[] = [
     id: 'terrace-conv-2',
     role: 'conversing',
     minActivity: 'lively',
-    position: [-30.0, 11.1],
-    lookAt: [-31.2, 10.6],
+    position: [-18.0, 11.1],
+    lookAt: [-19.2, 10.6],
     hasBackpack: true,
     ...styleProps(55),
   },
@@ -690,7 +769,7 @@ export const CAMPUS_NPC_SPECS: NpcSpec[] = [
   },
 
   // =========================================================================
-  // SPECIAL EVENT CROWD (+20 NPCs -> 56 TOTAL!)
+  // SPECIAL EVENT CROWD (+19 NPCs -> 61 TOTAL!)
   // =========================================================================
   // Packed Huddle Workshop Audience (+9 attendees -> 15 total in Huddle!)
   {
@@ -828,13 +907,13 @@ export const CAMPUS_NPC_SPECS: NpcSpec[] = [
     phaseOffset: Math.PI * 1.1,
   },
 
-  // Extra Google Store Big G Lounge Wall Couch Lounger, Left Swag Shopper & Pop-Up Maker Host
+  // Extra Shifted Google Store Big G Lounge Wall Couch Lounger & Left Swag Shopper (+12m X)
   {
     id: 'store-lounge-2',
     role: 'lounge',
     minActivity: 'event',
-    position: [-21.4, -6.45], // Front West edge of Big G wall bench (edge X=-21.49, zero cushion clip)
-    lookAt: [-31.8, -6.45],
+    position: [-9.4, -6.45], // Front West edge of shifted Big G wall bench (edge X=-9.49, zero cushion clip)
+    lookAt: [-19.8, -6.45],
     seatHeight: 0.44,
     ...styleProps(50),
   },
@@ -842,19 +921,10 @@ export const CAMPUS_NPC_SPECS: NpcSpec[] = [
     id: 'store-shopper-2',
     role: 'shopper',
     minActivity: 'event',
-    position: [-42.8, -0.35], // Browsing SW Google Swag & Pixel Accessories island (-42.9, 0.85)
-    lookAt: [-42.9, 0.85],
+    position: [-30.4, -0.35], // Browsing shifted SW Google Swag & Pixel Accessories island (-30.9, 0.85)
+    lookAt: [-30.9, 0.85],
     hasTote: true,
     ...styleProps(56),
-  },
-  {
-    id: 'popup-host-1',
-    role: 'staff',
-    minActivity: 'event',
-    position: [-9.8, 0.8],
-    lookAt: [-12.8, 0.4],
-    hasLanyard: true,
-    ...styleProps(51, { outfitColor: '#c86d4f', shortSleeve: false }),
   },
 
   // Extra Café Hidden Golden-Ochre Alcove Banquette Laptop Worker & Dark-Wood Deck Sipper (y = 0.98m)
@@ -873,8 +943,8 @@ export const CAMPUS_NPC_SPECS: NpcSpec[] = [
     id: 'patio-sipper-2',
     role: 'cafe-sipper',
     minActivity: 'event',
-    position: [10.16, 11.28], // Exact chairNorth of v3 patio-se1 (10.4, 12.1) overlooking The Orb
-    lookAt: [10.16, 18.0],
+    position: [9.56, 11.18], // Exact chairNorth of v5 patio-se1 (9.8, 12.0) overlooking The Orb
+    lookAt: [9.56, 18.0],
     seatHeight: 0.47,
     hasCoffeeCup: true,
     ...styleProps(53),

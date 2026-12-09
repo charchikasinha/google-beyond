@@ -1297,28 +1297,28 @@ function buildTallCafeFicusTree(
 
 /**
  * Builds Photo 3's iconic sweeping curved blonde-oak architectural arch framing the
- * back-left corridor (Restrooms & Zero-Waste station) and curving down into the left
- * end of the Café counter, complete with warm backlit inset display niches!
+ * back-left corridor (Restrooms & Zero-Waste station) across X:[-7.84, -4.15],
+ * complete with warm backlit inset display niches!
  */
 function buildCurvedBlondeOakArch(ctx: InteriorBuildContext): THREE.Group {
   const g = new THREE.Group();
   const depthZ = 1.18;
 
-  // 2D arch silhouette in XY plane (world X from -5.84 to -2.25, Y from 0 to 3.68)
+  // 2D arch silhouette in XY plane (world X from -7.84 to -4.15, Y from 0 to 3.68)
   const archShape = new THREE.Shape();
-  const cx = -3.65;
+  const cx = -5.55;
   const cy = 2.28;
   const rOut = 1.4;
   const rIn = 0.93;
 
-  archShape.moveTo(-5.84, 3.68);
+  archShape.moveTo(-7.84, 3.68);
   archShape.lineTo(cx, 3.68);
   archShape.absarc(cx, cy, rOut, Math.PI * 0.5, 0, true);
-  archShape.lineTo(-2.25, 0);
-  archShape.lineTo(-2.72, 0);
-  archShape.lineTo(-2.72, cy);
+  archShape.lineTo(-4.15, 0);
+  archShape.lineTo(-4.62, 0);
+  archShape.lineTo(-4.62, cy);
   archShape.absarc(cx, cy, rIn, 0, Math.PI * 0.5, false);
-  archShape.lineTo(-5.84, 3.21);
+  archShape.lineTo(-7.84, 3.21);
   archShape.closePath();
 
   const archGeo = ctx.registry.trackGeo(
@@ -1342,10 +1342,10 @@ function buildCurvedBlondeOakArch(ctx: InteriorBuildContext): THREE.Group {
   for (let s = 0; s < 6; s++) {
     const sz = -depthZ * 0.42 + (s / 5) * (depthZ * 0.84);
     const slat = new THREE.Mesh(
-      ctx.registry.trackGeo(new THREE.BoxGeometry(2.15, 0.045, 0.095)),
+      ctx.registry.trackGeo(new THREE.BoxGeometry(2.25, 0.045, 0.095)),
       ctx.materials.warmOak,
     );
-    slat.position.set(-4.72, 3.185, sz);
+    slat.position.set(-6.69, 3.185, sz);
     g.add(slat);
   }
 
@@ -1354,7 +1354,7 @@ function buildCurvedBlondeOakArch(ctx: InteriorBuildContext): THREE.Group {
     ctx.registry.trackGeo(new THREE.BoxGeometry(0.5, 0.022, depthZ + 0.04)),
     ctx.materials.matteBlackMetal,
   );
-  trimBand.position.set(-2.485, 2.28, 0);
+  trimBand.position.set(-4.385, 2.28, 0);
   g.add(trimBand);
 
   // Two warm backlit recessed square display niches on inner right side of the oak pier (Photo 3!)
@@ -1363,14 +1363,14 @@ function buildCurvedBlondeOakArch(ctx: InteriorBuildContext): THREE.Group {
       ctx.registry.trackGeo(new THREE.BoxGeometry(0.04, 0.48, 0.42)),
       ctx.materials.coveGlow,
     );
-    glowBox.position.set(-2.24, 1.88, nz);
+    glowBox.position.set(-4.14, 1.88, nz);
     g.add(glowBox);
 
     const vase = new THREE.Mesh(
       ctx.registry.trackGeo(new THREE.CylinderGeometry(0.052, 0.07, 0.2, 12)),
       ctx.materials.creamCeramic,
     );
-    vase.position.set(-2.22, 1.78, nz);
+    vase.position.set(-4.12, 1.78, nz);
     g.add(vase);
   }
 
@@ -2481,8 +2481,8 @@ function registerClickableSeat(
 }
 
 /**
- * Builds Café @ Mountain View (X:[-6,20], Z:[-14,4], y = 0.98m) matching all 4 real interior
- * photographs & user layout, plus the Elevated Dark-Wood Café Deck (X:[-6,22], Z:[4,15.6]).
+ * Builds Café @ Mountain View (X:[-8,20], Z:[-14,4], y = 0.98m) matching all 4 real interior
+ * photographs & user v5 layout, plus the Expanded Elevated Dark-Wood Café Deck (X:[-8,22], Z:[4,15.6]).
  */
 export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
   const cafeGroup = new THREE.Group();
@@ -2490,6 +2490,52 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
   ctx.root.add(cafeGroup);
 
   const floorY = INTERIOR_FLOOR_Y;
+
+  // =========================================================================
+  // 0. WARM VERTICAL WOOD-SLAT WEST DINING WALL (X = -7.85, Z:[-9.04, 3.72])
+  //    Clads the solid wall-store-cafe divider along the expanded west dining wing!
+  // =========================================================================
+  const westWallH = 4.52; // rises flush to coffered blonde-oak dining ceiling
+  const westSlatLen = 12.76; // Z: [-9.04, 3.72] — butts flush against oakArch (-9.06)!
+  const westSlatMidZ = -2.66;
+  const westBacking = new THREE.Mesh(
+    ctx.registry.trackGeo(new THREE.BoxGeometry(0.05, westWallH, westSlatLen)),
+    ctx.materials.acousticFeltDark,
+  );
+  westBacking.position.set(-7.85, floorY + westWallH * 0.5, westSlatMidZ);
+  westBacking.receiveShadow = true;
+  cafeGroup.add(westBacking);
+
+  // Slim matte-black base & crown rails
+  for (const ry of [0.05, westWallH - 0.04]) {
+    const rail = new THREE.Mesh(
+      ctx.registry.trackGeo(new THREE.BoxGeometry(0.085, 0.08, westSlatLen)),
+      ctx.materials.matteBlackMetal,
+    );
+    rail.position.set(-7.82, floorY + ry, westSlatMidZ);
+    cafeGroup.add(rail);
+  }
+
+  // Single InstancedMesh of vertical blonde-oak acoustic timber slats along X = -7.80
+  const westSlatCount = 96;
+  const westSlatGeo = ctx.registry.trackGeo(new THREE.BoxGeometry(0.042, westWallH - 0.16, 0.052));
+  const westSlatsInst = new THREE.InstancedMesh(
+    westSlatGeo,
+    ctx.materials.cafeBlondeOakArch,
+    westSlatCount,
+  );
+  westSlatsInst.receiveShadow = true;
+  const slatDummy = new THREE.Object3D();
+  for (let i = 0; i < westSlatCount; i++) {
+    const sz = -8.96 + (i / (westSlatCount - 1)) * (westSlatLen - 0.16);
+    slatDummy.position.set(-7.8, floorY + westWallH * 0.5, sz);
+    slatDummy.rotation.set(0, 0, 0);
+    slatDummy.scale.set(1, 1, 1);
+    slatDummy.updateMatrix();
+    westSlatsInst.setMatrixAt(i, slatDummy.matrix);
+  }
+  westSlatsInst.instanceMatrix.needsUpdate = true;
+  cafeGroup.add(westSlatsInst);
 
   // =========================================================================
   // 1. PAINTED TEAL (#37a89c) & WARM CREAM (#ddd6c7) GRAPHIC CONCRETE FLOOR STRIPES (Photos 1, 2, 3!)
@@ -2502,12 +2548,12 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
     new THREE.MeshStandardMaterial({ color: '#ddd6c7', roughness: 0.38, metalness: 0.03 }),
   );
 
-  // Dining hall parallel painted teal & warm cream stripes sweeping gracefully across concrete floor (Photo 1 & 2!)
+  // Dining hall parallel painted teal & warm cream stripes sweeping gracefully into the expanded west wing (Photo 1 & 2!)
   const stripeRuns: Array<{ x: number; z: number; len: number; w: number; rotY: number; mat: THREE.Material }> = [
-    { x: 6.8, z: 1.55, len: 22.8, w: 0.14, rotY: 0.14, mat: tealStripeMat },
-    { x: 6.8, z: 0.72, len: 22.8, w: 0.12, rotY: 0.14, mat: creamStripeMat },
-    { x: 3.4, z: -2.05, len: 12.2, w: 0.13, rotY: 0.14, mat: tealStripeMat },
-    { x: 3.4, z: -2.85, len: 12.2, w: 0.11, rotY: 0.14, mat: creamStripeMat },
+    { x: 5.8, z: 1.55, len: 25.0, w: 0.14, rotY: 0.14, mat: tealStripeMat },
+    { x: 5.8, z: 0.72, len: 25.0, w: 0.12, rotY: 0.14, mat: creamStripeMat },
+    { x: 1.9, z: -2.05, len: 13.6, w: 0.13, rotY: 0.14, mat: tealStripeMat },
+    { x: 1.9, z: -2.85, len: 13.6, w: 0.11, rotY: 0.14, mat: creamStripeMat },
     // Crisp straight queue-guide cream & teal stripes along front of counter stanchions (Photo 3!)
     { x: 8.6, z: -7.25, len: 19.6, w: 0.12, rotY: 0, mat: creamStripeMat },
     { x: 9.2, z: -7.62, len: 18.2, w: 0.09, rotY: 0, mat: tealStripeMat },
@@ -2544,32 +2590,32 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
 
   const northMuralTex = createFarmToTableMuralTexture(ctx, 'north');
   const northMural = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.PlaneGeometry(4.1, 3.68)),
+    ctx.registry.trackGeo(new THREE.PlaneGeometry(5.9, 3.68)),
     ctx.registry.trackMat(new THREE.MeshStandardMaterial({ map: northMuralTex, roughness: 0.72 })),
   );
-  northMural.position.set(-2.35, floorY + 1.88, -13.76);
+  northMural.position.set(-3.35, floorY + 1.88, -13.76);
   muralGroup.add(northMural);
 
   const westMuralTex = createFarmToTableMuralTexture(ctx, 'west');
   const westMural = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.PlaneGeometry(3.8, 3.68)),
+    ctx.registry.trackGeo(new THREE.PlaneGeometry(3.4, 3.68)),
     ctx.registry.trackMat(new THREE.MeshStandardMaterial({ map: westMuralTex, roughness: 0.72 })),
   );
   westMural.rotation.y = Math.PI / 2;
-  westMural.position.set(-5.78, floorY + 1.88, -11.45);
+  westMural.position.set(-7.78, floorY + 1.88, -12.0);
   muralGroup.add(westMural);
 
   // Subtle brass mural gallery picture light washing the north Farm to Table mural
   const muralLampBar = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(2.4, 0.04, 0.18)),
+    ctx.registry.trackGeo(new THREE.BoxGeometry(3.2, 0.04, 0.18)),
     ctx.materials.warmBrass,
   );
-  muralLampBar.position.set(-2.35, floorY + 3.82, -13.66);
+  muralLampBar.position.set(-3.15, floorY + 3.82, -13.66);
   const muralLampGlow = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(2.2, 0.018, 0.05)),
+    ctx.registry.trackGeo(new THREE.BoxGeometry(3.0, 0.018, 0.05)),
     ctx.materials.coveGlow,
   );
-  muralLampGlow.position.set(-2.35, floorY + 3.79, -13.64);
+  muralLampGlow.position.set(-3.15, floorY + 3.79, -13.64);
   muralGroup.add(muralLampBar, muralLampGlow);
 
   ctx.interactables.push({
@@ -2579,17 +2625,17 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
     subtitle: 'John Patrick Thomas · California Agricultural Mural',
     promptText: 'Explore Farm to Table Roundtrip Mural',
     zone: 'cafe',
-    position: [-2.4, floorY + 2.2, -13.2],
+    position: [-3.2, floorY + 2.2, -13.2],
     mesh: muralGroup,
     radius: 14,
     modalType: 'art-detail',
     payloadId: 'art-farm-to-table',
   });
 
-  // 2b. Back-Left Restrooms / Bathroom Entrance Portal (directly next to Zero-Waste bins on back wall!)
+  // 2b. Back-Left Restrooms / Bathroom Entrance Portal (X = -7.0, directly next to Zero-Waste bins on back wall!)
   const restroomGroup = new THREE.Group();
   restroomGroup.name = 'cafe-restrooms-portal';
-  restroomGroup.position.set(-5.05, floorY, -13.76);
+  restroomGroup.position.set(-7.0, floorY, -13.76);
   cafeGroup.add(restroomGroup);
 
   // Crisp architectural dark-walnut & cream vestibule portal framing an interior privacy L-turn
@@ -2667,7 +2713,7 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
   rrBladeFaceW.position.set(portalW * 0.5 - 0.003, 2.38, 0.38);
   restroomGroup.add(rrBlade, rrBladeFaceE, rrBladeFaceW);
 
-  addAABBCollider(ctx, 'cafe-restrooms-vestibule', -5.05, -13.54, 1.4, 0.46, 2.7, 'cafe-wall');
+  addAABBCollider(ctx, 'cafe-restrooms-vestibule', -7.0, -13.54, 1.4, 0.46, 2.7, 'cafe-wall');
 
   ctx.interactables.push({
     id: 'cafe-restrooms',
@@ -2676,7 +2722,7 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
     subtitle: 'All-Gender Accessible Restrooms & Water Refill',
     promptText: 'Inspect Restrooms & Amenities',
     zone: 'cafe',
-    position: [-5.05, floorY + 1.85, -13.15],
+    position: [-7.0, floorY + 1.85, -13.15],
     mesh: restroomGroup,
     radius: 10,
     onInteract: () => {
@@ -2689,19 +2735,19 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
     },
   });
 
-  // 2c. Google 3-Stream Zero-Waste Sorting Station directly beside the Restrooms on back-left wall (Photo 3!)
+  // 2c. Google 3-Stream Zero-Waste Sorting Station directly beside the Restrooms on back-left wall (X = -5.2, Photo 3!)
   const zeroWaste = buildZeroWasteStation(ctx);
-  zeroWaste.position.set(-3.24, floorY, -13.38);
+  zeroWaste.position.set(-5.2, floorY, -13.38);
   zeroWaste.rotation.y = 0; // Facing South (+Z) into Café!
   cafeGroup.add(zeroWaste);
-  addAABBCollider(ctx, 'cafe-zero-waste', -3.24, -13.38, 1.88, 0.68, 1.75, 'cafe-counter');
+  addAABBCollider(ctx, 'cafe-zero-waste', -5.2, -13.38, 1.88, 0.68, 1.75, 'cafe-counter');
 
-  // 2d. Iconic Curved Blonde-Oak Architectural Arch framing left corridor & counter nose (Photo 3!)
+  // 2d. Iconic Curved Blonde-Oak Architectural Arch framing expanded left corridor (X:[-7.84, -4.15], Photo 3!)
   const oakArch = buildCurvedBlondeOakArch(ctx);
   oakArch.position.set(0, floorY, -9.65);
   cafeGroup.add(oakArch);
-  // Slim collider ONLY on the grounded vertical oak pier (entire 3.12m wide left arch opening stays 100% walkable!)
-  addAABBCollider(ctx, 'cafe-oak-arch-pier', -2.485, -9.65, 0.5, 1.22, 3.6, 'cafe-architecture');
+  // Slim collider ONLY on the grounded vertical oak pier (entire 3.22m wide left arch opening stays 100% walkable!)
+  addAABBCollider(ctx, 'cafe-oak-arch-pier', -4.385, -9.65, 0.5, 1.22, 3.6, 'cafe-architecture');
 
   // =========================================================================
   // 3. CONTINUOUS SWEEPING WHITE-MARBLE & DARK FOREST-GREEN VERTICAL SUBWAY-TILE COUNTER
@@ -3658,11 +3704,12 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
         { dx: 0.32, dz: 0.73, rotY: Math.PI, mat: cOrange },
       ],
     },
-    // Row C: West & Center sunlit dining hall (generous walkways from West Entrance X:[0.5, 5.5] & to Restrooms!)
+    // Row C: Expanded Spacious West & Center sunlit dining hall (+2 cozy tables in west wing,
+    //        cleanly framing West Entrance X:[-1.5, 3.5] & straight aisle to Restrooms arch!)
     {
       id: 'w1',
-      x: -4.1,
-      z: -1.8,
+      x: -6.2,
+      z: -4.65,
       w: 1.26,
       d: 0.88,
       props: 'coffee',
@@ -3673,9 +3720,9 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
           rotY: 0,
           mat: cBeige,
           seatId: 'seat-cafe-indoor-1',
-          seatLabel: 'Café West Window Table',
+          seatLabel: 'Café West Slatted-Wall Table (North)',
           lookAt: [2, 2.6, 18],
-          standPos: [-2.8, floorY, -2.5],
+          standPos: [-4.9, floorY, -5.35],
         },
         { dx: 0, dz: 0.72, rotY: Math.PI, mat: cWhite },
         { dx: 0.86, dz: 0, rotY: -Math.PI / 2, mat: cOrange },
@@ -3683,11 +3730,11 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
     },
     {
       id: 'w2',
-      x: -4.1,
-      z: 1.35,
+      x: -6.2,
+      z: -1.2,
       w: 1.26,
       d: 0.88,
-      props: 'clean',
+      props: 'lunch',
       chairs: [
         {
           dx: 0,
@@ -3695,12 +3742,55 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
           rotY: 0,
           mat: cWhite,
           seatId: 'seat-cafe-indoor-2',
-          seatLabel: 'Café South-West Corner Table',
+          seatLabel: 'Café West Slatted-Wall Table (Mid)',
           lookAt: [2, 2.8, 36],
-          standPos: [-2.8, floorY, 0.65],
+          standPos: [-4.9, floorY, -1.9],
         },
         { dx: 0, dz: 0.72, rotY: Math.PI, mat: cBeige },
         { dx: 0.86, dz: 0, rotY: -Math.PI / 2, mat: cBlue },
+      ],
+    },
+    {
+      id: 'w3',
+      x: -6.15,
+      z: 1.65,
+      w: 1.16,
+      d: 0.88,
+      props: 'clean',
+      chairs: [
+        {
+          dx: 0,
+          dz: -0.72,
+          rotY: 0,
+          mat: cOrange,
+          seatId: 'seat-cafe-west-3',
+          seatLabel: 'Café South-West Sunlit Corner Table',
+          lookAt: [2, 2.8, 36],
+          standPos: [-4.85, floorY, 0.95],
+        },
+        { dx: 0, dz: 0.72, rotY: Math.PI, mat: cWhite },
+      ],
+    },
+    {
+      id: 'w4',
+      x: -2.95,
+      z: 1.45,
+      w: 1.2,
+      d: 0.9,
+      props: 'coffee',
+      chairs: [
+        {
+          dx: 0,
+          dz: -0.72,
+          rotY: 0,
+          mat: cBeige,
+          seatId: 'seat-cafe-west-4',
+          seatLabel: 'Café South-West Window Table',
+          lookAt: [2, 2.8, 36],
+          standPos: [-1.75, floorY, 0.75],
+        },
+        { dx: -0.32, dz: 0.72, rotY: Math.PI, mat: cBlue },
+        { dx: 0.32, dz: 0.72, rotY: Math.PI, mat: cWhite },
       ],
     },
     {
@@ -3760,8 +3850,8 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
     },
     {
       id: 'c3',
-      x: -0.4,
-      z: -0.35,
+      x: -2.6,
+      z: -1.75,
       w: 1.32,
       d: 0.9,
       props: 'lunch',
@@ -3774,7 +3864,7 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
           seatId: 'seat-cafe-communal-1',
           seatLabel: 'Café Sunlit Mid-West Table',
           lookAt: [4, floorY + 1.5, 4.0],
-          standPos: [1.1, floorY, -1.06],
+          standPos: [-1.1, floorY, -2.45],
         },
         { dx: -0.32, dz: 0.71, rotY: Math.PI, mat: cBeige },
         { dx: 0.32, dz: 0.71, rotY: Math.PI, mat: cOrange },
@@ -3826,15 +3916,16 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
   cafeGroup.add(seTealAccentPot);
   addCylinderCollider(ctx, 'cafe-tree-se-teal', 19.32, 3.28, 0.34, 1.8, 'cafe-planter');
 
-  //     Tree 2 (Sunlit SW Window — balanced indoor tree framing west glass!)
+  //     Tree 2 (Sunlit SW Window — balanced indoor tree framing expanded west glass corner!)
   const swHeroTree = buildTallCafeFicusTree(ctx, 'terracotta', 0.37, 0.84, 2.45, 313);
-  swHeroTree.position.set(-5.1, floorY, 2.85);
+  swHeroTree.position.set(-7.1, floorY, 3.05);
   cafeGroup.add(swHeroTree);
-  addCylinderCollider(ctx, 'cafe-tree-sw', -5.1, 2.85, 0.42, 2.7, 'cafe-planter');
+  addCylinderCollider(ctx, 'cafe-tree-sw', -7.1, 3.05, 0.42, 2.7, 'cafe-planter');
 
   // 5c. Rhythmic Rows of Matte-White UFO / Saucer Pendant Lamps (Photos 1, 2 & 3!)
   const ufoPendantSpecs: Array<[number, number, number, number]> = [
     // Reveal row running cleanly in front of the sweeping counter & bulkhead (Z = -7.25)
+    [-4.8, -7.25, STANDARD_CEILING_Y - 0.1, floorY + 3.55],
     [-2.0, -7.25, STANDARD_CEILING_Y - 0.1, floorY + 3.55],
     [0.8, -7.25, STANDARD_CEILING_Y - 0.1, floorY + 3.55],
     [3.6, -7.25, STANDARD_CEILING_Y - 0.1, floorY + 3.55],
@@ -3843,8 +3934,8 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
     [12.4, -7.25, STANDARD_CEILING_Y - 0.1, floorY + 3.55],
     [15.6, -7.25, STANDARD_CEILING_Y - 0.1, floorY + 3.55],
     // Back-left mural arch reveal pendants (Photo 3!)
-    [-4.3, -11.4, STANDARD_CEILING_Y - 0.55, floorY + 3.45],
-    [-2.2, -11.4, STANDARD_CEILING_Y - 0.55, floorY + 3.45],
+    [-6.1, -11.4, STANDARD_CEILING_Y - 0.55, floorY + 3.45],
+    [-3.4, -11.4, STANDARD_CEILING_Y - 0.55, floorY + 3.45],
     // Hanging in front of the cream mirror partition wall (Photos 1 & 2 exact trio!)
     [11.3, -2.1, floorY + 4.52, floorY + 3.65],
     [14.5, -2.1, floorY + 4.52, floorY + 3.65],
@@ -3857,24 +3948,24 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
   }
 
   // =========================================================================
-  // 6. PHOTO-ACCURATE ELEVATED DARK-WALNUT/IPE WOODEN CAFÉ DECK (Photo 6 0ff7a326.jpg!)
-  //    Footprint: X:[-6, 22], Z:[4.0, 15.6], top surface at y = PATIO_DECK_Y = 0.98m
-  //    Cleanly notched around stairs-cafe-deck (X:[0.0, 7.5], Z:[14.2, 15.6])!
+  // 6. PHOTO-ACCURATE EXPANDED ELEVATED DARK-WALNUT/IPE WOODEN CAFÉ DECK (Photo 6 0ff7a326.jpg!)
+  //    Footprint: X:[-8, 22], Z:[4.0, 15.6], top surface at y = PATIO_DECK_Y = 0.98m
+  //    Cleanly notched around v5 stairs-cafe-deck (X:[-2.0, 5.5], Z:[14.2, 15.6]) — zero Z-fighting against 0.94m sub-slab!
   // =========================================================================
   const patioGroup = new THREE.Group();
   patioGroup.name = 'cafe-outdoor-dark-wood-deck';
   cafeGroup.add(patioGroup);
 
-  // 6a. Rich dark espresso/walnut horizontal-slatted wooden deck floor slabs (0.04m thick, flush at 0.98m)
-  const deckSlabThickness = 0.04;
+  // 6a. Rich dark espresso/walnut horizontal-slatted wooden deck floor slabs (0.036m thick: y = 0.944..0.98m, flush at 0.98m)
+  const deckSlabThickness = 0.036;
   const deckSlabCenterY = PATIO_DECK_Y - deckSlabThickness * 0.5;
   const deckSections: Array<{ minX: number; maxX: number; minZ: number; maxZ: number }> = [
-    // Main northern deck expanse (X:[-6, 22], Z:[4.0, 14.2])
-    { minX: -6.0, maxX: 22.0, minZ: 4.0, maxZ: 14.2 },
-    // South-West deck wing (west of stairs-cafe-deck X:[0.0, 7.5])
-    { minX: -6.0, maxX: 0.0, minZ: 14.2, maxZ: 15.6 },
-    // South-East deck wing (east of stairs-cafe-deck X:[0.0, 7.5])
-    { minX: 7.5, maxX: 22.0, minZ: 14.2, maxZ: 15.6 },
+    // Main northern deck expanse (X:[-8, 22], Z:[4.0, 14.2])
+    { minX: -8.0, maxX: 22.0, minZ: 4.0, maxZ: 14.2 },
+    // South-West deck wing (west of stairs-cafe-deck X:[-2.0, 5.5])
+    { minX: -8.0, maxX: -2.0, minZ: 14.2, maxZ: 15.6 },
+    // South-East deck wing (east of stairs-cafe-deck X:[-2.0, 5.5])
+    { minX: 5.5, maxX: 22.0, minZ: 14.2, maxZ: 15.6 },
   ];
   for (const ds of deckSections) {
     const w = ds.maxX - ds.minX;
@@ -3888,12 +3979,12 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
     patioGroup.add(mesh);
   }
 
-  // Crisp dark-bronze threshold edging framing the top of stairs-cafe-deck (Photo 6!)
+  // Crisp dark-bronze threshold edging framing the top of stairs-cafe-deck X:[-2.0, 5.5] (Photo 6!)
   const stairLip = new THREE.Mesh(
-    ctx.registry.trackGeo(new THREE.BoxGeometry(7.56, 0.046, 0.08)),
+    ctx.registry.trackGeo(new THREE.BoxGeometry(7.56, 0.042, 0.08)),
     ctx.materials.matteDarkBronze,
   );
-  stairLip.position.set(3.75, deckSlabCenterY + 0.002, 14.2);
+  stairLip.position.set(1.75, deckSlabCenterY + 0.002, 14.2);
   patioGroup.add(stairLip);
 
   // 6b. CONTINUOUS BUILT-IN HORIZONTAL-SLATTED DARK-WOOD PERIMETER BENCHES WITH CUSHIONS (Photo 6!)
@@ -3912,11 +4003,11 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
   }
 
   const benchSpecs: PerimeterBenchSpec[] = [
-    // West Edge Built-In Bench (Photo 6 left foreground! Facing East +X across the deck)
+    // West Edge Built-In Bench (expanded west to X = -7.42, cleanly clear of mast-s2 at X = -9.8!)
     {
       id: 'patio-bench-west',
       axis: 'z',
-      fixed: -5.42,
+      fixed: -7.42,
       start: 5.4,
       end: 14.65,
       faceSign: 1,
@@ -3935,42 +4026,42 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
         },
       ],
     },
-    // South-West Parapet Built-In Bench (clear west of stairs-cafe-deck X:[0.0, 7.5] & stair planter!)
+    // South-West Parapet Built-In Bench (clear west of stairs-cafe-deck X:[-2.0, 5.5] & stair planter!)
     {
       id: 'patio-bench-sw',
       axis: 'x',
       fixed: 15.08,
-      start: -4.9,
-      end: -1.14,
+      start: -6.9,
+      end: -3.22,
       faceSign: -1,
       seats: [
         {
           id: 'seat-patio-bench-3',
           label: 'Café Deck Built-In Wood Bench (South-West)',
-          coord: -3.0,
+          coord: -5.05,
           lookAt: [4, PATIO_DECK_Y + 3.2, -2],
         },
       ],
     },
-    // South-East Parapet Built-In Bench (clear east of stairs-cafe-deck X:[0.0, 7.5] & stair planter!)
+    // South-East Parapet Built-In Bench (clear east of stairs-cafe-deck X:[-2.0, 5.5] & stair planter!)
     {
       id: 'patio-bench-se',
       axis: 'x',
       fixed: 15.08,
-      start: 8.74,
+      start: 6.72,
       end: 20.6,
       faceSign: -1,
       seats: [
         {
           id: 'seat-patio-bench-4',
           label: 'Café Deck Built-In Wood Bench (South-Center)',
-          coord: 11.4,
+          coord: 10.6,
           lookAt: [8, PATIO_DECK_Y + 3.2, -2],
         },
         {
           id: 'seat-patio-bench-5',
           label: 'Café Deck Built-In Wood Bench (South-East)',
-          coord: 17.6,
+          coord: 17.4,
           lookAt: [12, PATIO_DECK_Y + 3.2, -2],
         },
       ],
@@ -4142,8 +4233,8 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
   benchSlatsInst.instanceMatrix.needsUpdate = true;
   patioGroup.add(benchSlatsInst);
 
-  // 6c. 8 CREAM/TAN SQUARE MARKET UMBRELLAS + WHITE PEDESTAL TABLES + MODERN OUTDOOR CHAIRS (Photo 6!)
-  //     Cleanly clear of both Café doorways (X:[0.5,5.5], [11,15.5]), stairs (X:[0,7.5], Z:[14.2,15.6]),
+  // 6c. 9 CREAM/TAN SQUARE MARKET UMBRELLAS + WHITE PEDESTAL TABLES + MODERN OUTDOOR CHAIRS (Photo 6!)
+  //     Cleanly clear of both Café doorways (X:[-1.5, 3.5], [11.0, 15.5]), stairs (X:[-2.0, 5.5], Z:[14.2, 15.6]),
   //     and LOCATIONS['cafe-patio'] teleport landing at (7, 0.98, 12.2)!
   const whiteTableMat = ctx.registry.trackMat(
     new THREE.MeshStandardMaterial({ color: '#f2f0ec', roughness: 0.34, metalness: 0.06 }),
@@ -4164,16 +4255,17 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
     colorIdx: number;
     registerSeats: boolean;
   }> = [
-    // Row 1 (North-Mid, 4 umbrellas)
-    { id: 'patio-w1', label: 'Café Deck West-North Table', x: -2.6, z: 7.6, wide: true, colorIdx: 0, registerSeats: true },
-    { id: 'patio-c1', label: 'Café Deck Center Overlook Table', x: 8.0, z: 7.6, wide: true, colorIdx: 1, registerSeats: true },
-    { id: 'patio-e1', label: 'Café Deck East-Center Table', x: 13.4, z: 7.6, wide: false, colorIdx: 2, registerSeats: true },
+    // Row 1 (North-Mid, 5 umbrellas — clean walk lanes straight out of doors [-1.5, 3.5] & [11.0, 15.5]!)
+    { id: 'patio-w1', label: 'Café Deck West-North Table', x: -4.6, z: 7.6, wide: true, colorIdx: 0, registerSeats: true },
+    { id: 'patio-c1', label: 'Café Deck Center-West Overlook Table', x: 5.6, z: 7.6, wide: true, colorIdx: 1, registerSeats: true },
+    { id: 'patio-c2', label: 'Café Deck Center-East Overlook Table', x: 9.4, z: 7.6, wide: false, colorIdx: 3, registerSeats: false },
+    { id: 'patio-e1', label: 'Café Deck East-Center Table', x: 14.4, z: 7.6, wide: false, colorIdx: 2, registerSeats: true },
     { id: 'patio-e2', label: 'Café Deck East-North Table', x: 18.4, z: 7.6, wide: false, colorIdx: 0, registerSeats: true },
-    // Row 2 (South-Mid, 4 umbrellas — keeps stairs X:[0,7.5] & teleport (7, 12.2) 100% open!)
-    { id: 'patio-w2', label: 'Café Deck West-South Table', x: -2.6, z: 12.1, wide: true, colorIdx: 2, registerSeats: true },
-    { id: 'patio-se1', label: 'Café Deck Orb-View Table', x: 10.4, z: 12.1, wide: false, colorIdx: 0, registerSeats: true },
-    { id: 'patio-se2', label: 'Café Deck South-Center Table', x: 14.6, z: 12.1, wide: false, colorIdx: 1, registerSeats: false },
-    { id: 'patio-se3', label: 'Café Deck South-East Table', x: 18.6, z: 12.1, wide: false, colorIdx: 3, registerSeats: false },
+    // Row 2 (South-Mid, 4 umbrellas — keeps stairs X:[-2.0, 5.5] & teleport (7, 12.2) 100% open!)
+    { id: 'patio-w2', label: 'Café Deck West-South Table', x: -4.6, z: 12.0, wide: true, colorIdx: 2, registerSeats: true },
+    { id: 'patio-se1', label: 'Café Deck Orb-View Table', x: 9.8, z: 12.0, wide: false, colorIdx: 0, registerSeats: true },
+    { id: 'patio-se2', label: 'Café Deck South-Center Table', x: 14.2, z: 12.0, wide: false, colorIdx: 1, registerSeats: false },
+    { id: 'patio-se3', label: 'Café Deck South-East Table', x: 18.4, z: 12.0, wide: false, colorIdx: 3, registerSeats: false },
   ];
 
   const icedCoffeeFillMat = ctx.registry.trackMat(
@@ -4293,11 +4385,11 @@ export function buildCafeAndPatio(ctx: InteriorBuildContext): void {
 
   // 6d. TALL MATTE DARK-BRONZE CYLINDRICAL PLANTERS FLANKING STAIRS & DECK CORNERS (Photo 6!)
   const bronzePlanterPositions: Array<{ id: string; x: number; z: number; r: number; h: number; seed: number }> = [
-    // Flanking concrete stair opening (strictly outside stairs-cafe-deck X:[0.0, 7.5] & cheek curbs!)
-    { id: 'patio-planter-stair-w', x: -0.64, z: 14.52, r: 0.42, h: 0.94, seed: 601 },
-    { id: 'patio-planter-stair-e', x: 8.14, z: 14.52, r: 0.42, h: 0.94, seed: 607 },
-    // Flanking west & east northern deck corners beside glass facade
-    { id: 'patio-planter-nw', x: -5.28, z: 4.68, r: 0.38, h: 0.88, seed: 613 },
+    // Flanking concrete stair opening (strictly outside stairs-cafe-deck X:[-2.0, 5.5] & cheek curbs!)
+    { id: 'patio-planter-stair-w', x: -2.68, z: 14.52, r: 0.42, h: 0.94, seed: 601 },
+    { id: 'patio-planter-stair-e', x: 6.18, z: 14.52, r: 0.42, h: 0.94, seed: 607 },
+    // Flanking west & east northern deck corners beside glass facade (expanded west to X = -8.0)
+    { id: 'patio-planter-nw', x: -7.28, z: 4.68, r: 0.38, h: 0.88, seed: 613 },
     { id: 'patio-planter-ne', x: 20.95, z: 4.68, r: 0.38, h: 0.88, seed: 619 },
   ];
 

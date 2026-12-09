@@ -9,6 +9,7 @@ export type NpcRole =
   | 'photographer'
   | 'shopper'
   | 'staff'
+  | 'security'
   | 'cafe-sipper'
   | 'cafe-laptop'
   | 'huddle-presenter'
@@ -31,6 +32,8 @@ export interface NpcSpec {
   shoulderScale: number;
   hasBackpack?: boolean;
   hasLanyard?: boolean;
+  /** Optional custom lanyard/badge color override (defaults to Google 4-color palette) */
+  lanyardColor?: string;
   hasCoffeeCup?: boolean;
   hasPhone?: boolean;
   hasLaptop?: boolean;
@@ -652,7 +655,7 @@ export function createCrowdRig(specs: NpcSpec[]): CrowdRigHandle {
       backpackMesh.setColorAt(npc.backpackSlot, tmpColor);
     }
     if (lanyardMesh && npc.lanyardSlot >= 0) {
-      tmpColor.set(lanyardPalette[i % lanyardPalette.length]);
+      tmpColor.set(s.lanyardColor ?? lanyardPalette[i % lanyardPalette.length]);
       lanyardMesh.setColorAt(npc.lanyardSlot, tmpColor);
     }
     if (coffeeMesh && npc.coffeeSlot >= 0) {
@@ -1027,6 +1030,30 @@ export function createCrowdRig(specs: NpcSpec[]): CrowdRigHandle {
           rShoulderZ = -0.12;
           rElbowX = -0.68;
         }
+      } else if (s.role === 'security') {
+        // Calm, alert campus security posture: poised hands-at-ease stance with
+        // periodic gentle welcoming/conversational gestures & observant plaza scan
+        hipY = 0.84 + Math.sin(elapsed * 1.35 + ph) * 0.005;
+        torsoPitch = 0.015;
+        torsoYaw = Math.sin(elapsed * 0.35 + ph) * 0.06;
+        headYaw = Math.sin(elapsed * 0.42 + ph) * 0.26;
+        headPitch = Math.sin(elapsed * 0.72 + ph) * 0.03;
+
+        lThighX = -0.045;
+        rThighX = 0.045;
+        lKneeX = 0.045;
+
+        const chatWave = Math.sin(elapsed * 0.48 + ph);
+        const chatting = chatWave > 0.25 ? THREE.MathUtils.smoothstep(chatWave, 0.25, 0.58) : 0;
+
+        // Left arm (side = -1): +Z moves inward toward waist; Right arm (side = +1): -Z moves inward
+        lShoulderX = THREE.MathUtils.lerp(-0.22, -0.34 + Math.cos(elapsed * 1.8 + ph) * 0.07, chatting);
+        lShoulderZ = THREE.MathUtils.lerp(0.16, 0.02, chatting);
+        lElbowX = THREE.MathUtils.lerp(-0.66, -0.78 + Math.sin(elapsed * 1.7 + ph) * 0.08, chatting);
+
+        rShoulderX = THREE.MathUtils.lerp(-0.22, -0.46 + Math.sin(elapsed * 2.1 + ph) * 0.09, chatting);
+        rShoulderZ = THREE.MathUtils.lerp(-0.16, 0.04, chatting);
+        rElbowX = THREE.MathUtils.lerp(-0.66, -0.92 + Math.cos(elapsed * 1.9 + ph) * 0.1, chatting);
       } else {
         // 'shopper', 'staff', 'conversing' — natural standing interactions & gestures
         hipY = 0.84 + Math.sin(elapsed * 1.65 + ph) * 0.007;

@@ -55,7 +55,7 @@ function createInstancedBoxes(
 /**
  * Builds:
  * 1. The soaring 2-story continuous blue-tinted architectural glass office curtain wall
- *    directly above Google Store, Pop-Up Shop, Café & The Huddle (y = 7.16m cleanly up to
+ *    directly above Office Entrance, Google Store, Café & The Huddle (y = 7.16m cleanly up to
  *    the curving white space-frame canopy soffit across X:[-48, 42], Z ≈ 3.65), complete with
  *    dark aluminum mullions, two visible horizontal office floor spandrel slabs (y ≈ 7.2m & 10.6m),
  *    glowing linear office ceiling lights, glass terrace guardrails, and interior workspace
@@ -235,7 +235,7 @@ export function buildNorthOfficeWing(ctx: SceneModuleContext): NorthOfficeWingRe
 
   // ============================================================================
   // 1. SOARING 2-STORY BLUE-TINTED GLASS OFFICE CURTAIN WALL DIRECTLY ABOVE
-  //    GOOGLE STORE, POP-UP SHOP, CAFÉ & THE HUDDLE (Photos 4 & 8!)
+  //    OFFICE ENTRANCE, GOOGLE STORE, CAFÉ & THE HUDDLE (Photos 4 & 8!)
   //    X: [-48, 42], Z: [-14 -> +3.65], Y: 7.20m cleanly up to Canopy Soffit!
   // ============================================================================
   const pubMinX = BUILDING_BOUNDS.minX; // -48
@@ -399,8 +399,8 @@ export function buildNorthOfficeWing(ctx: SceneModuleContext): NorthOfficeWingRe
   }
 
   // 1F. Frameless Glass Balcony Guardrails Along the Stepped Terrace Ledge Above Storefronts (Photo 4 right!)
-  //     Runs cleanly atop the projecting cedar-clad Pop-Up, Café & Huddle pavilions (X: [-20, 42], Z = 4.26)
-  const terraceLedgeMinX = -20.0;
+  //     Runs cleanly atop the projecting cedar-clad Café & Huddle pavilions (X: [-8, 42], Z = 4.28)
+  const terraceLedgeMinX = -8.0;
   const terraceLedgeMaxX = 42.0;
   const terraceLedgeW = terraceLedgeMaxX - terraceLedgeMinX;
   const terraceLedgeCX = (terraceLedgeMinX + terraceLedgeMaxX) * 0.5;
@@ -412,8 +412,8 @@ export function buildNorthOfficeWing(ctx: SceneModuleContext): NorthOfficeWingRe
   addBox(0.05, terraceRailH, 0.65, terraceLedgeMinX, terraceRailBaseY + terraceRailH * 0.5, 3.96, balustradeGlassMat, false, false);
   addBox(0.05, terraceRailH, 0.65, terraceLedgeMaxX, terraceRailBaseY + terraceRailH * 0.5, 3.96, balustradeGlassMat, false, false);
 
-  // Clean architectural coping trim over Google Store front roof line (Z = 4.08, X: [-48, -20])
-  addBox(28.0, 0.14, 0.52, -34.0, floor2BaseY + 0.07, 3.92, darkAluminumMat, false, true);
+  // Clean architectural coping trim over Office Entrance + Google Store front roof line (Z = 3.92, X: [-48, -8])
+  addBox(40.0, 0.14, 0.52, -28.0, floor2BaseY + 0.07, 3.92, darkAluminumMat, false, true);
 
   // ============================================================================
   // 2. REAR NORTH OFFICE WING — LEVEL 1 (X:[-51.6, 47.6], Z:[-53.6, -20.25], Y:0..7.2m)

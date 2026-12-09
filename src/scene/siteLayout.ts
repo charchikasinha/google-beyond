@@ -11,7 +11,7 @@ import type {
  * SINGLE SOURCE OF TRUTH for the 3D coordinate system of the
  * Google Visitor Experience at Gradient Canopy (2000 N. Shoreline Blvd, Mountain View, CA).
  *
- * v3 Photo-Accurate Spatial Layout:
+ * v5 Photo-Accurate Spatial Layout:
  * - Right-handed Y-up, 1 unit = 1 meter
  * - Lower Street (Visitor Drive) & South Outdoor Art Plaza datum: y = 0.0
  * - Elevated Visitor Concrete Terrace datum: TERRACE_Y = 0.96m (X: [-52, 46], Z: [-22, 16.0])
@@ -20,9 +20,10 @@ import type {
  *   elevated Visitor Experience terrace from the South Outdoor Art Plaza (Z: [24.5, 56.5], y = 0.0)
  * - 4 wide concrete stairways + West ADA ramp bridging smoothly between y = 0 and y = 0.96m
  * - 3 Giant Google-colored Pinwheels anchored on the elevated terrace directly in front of Google Store
- * - Ground-floor storefronts (West -> East along Z: [-14, +4]): Google Store & Pop-Up Shop have
- *   separate exterior entrances, while Café @ Mountain View & The Huddle connect via an interior double-door portal:
- *     [Google Store (-48..-20)] | [Pop-Up Shop (-20..-6)] | [Café (-6..+20)] <-> [The Huddle (+20..+42)]
+ * - Ground-floor 4-zone West -> East strip along Z: [-14, +4] (Pop-Up Shop removed):
+ *     [Office Entrance (-48..-36) + Cedar Vestibule Z:[4.0,6.6]] | [Google Store (-36..-8)] | [Café (-8..+20)] <-> [The Huddle (+20..+42)]
+ *   Office Entrance is badge-only (solid glass vestibule collider); Google Store stays 100% separate
+ *   from Café at X = -8; Café @ Mountain View & The Huddle connect via `door-cafe-huddle` at X = +20.
  * - Rear Gradient Canvas Discovery Gallery (Z: [-20, -14]) entered cleanly via West (X=-48)
  *   and East (X=+42) elevated terrace exterior portals.
  */
@@ -170,6 +171,14 @@ export const BUILDING_BOUNDS: Rect2D = {
   maxZ: 4,
 };
 
+/** Protruding vertical-cedar clad glass Office Entrance vestibule on the west side of Google Store (badge-only) */
+export const OFFICE_VESTIBULE_BOUNDS: Rect2D = {
+  minX: -48,
+  maxX: -36,
+  minZ: 4.0,
+  maxZ: 6.6,
+};
+
 /** Multi-tier north Googler office pavilion behind the public Visitor Experience */
 export const NORTH_OFFICE_WING: Rect2D & { height: number } = {
   minX: -52,
@@ -192,7 +201,7 @@ export const CANOPY_EAVE_Y = 13.4;
 export const CANOPY_PEAK_Y = 27.5;
 
 /** Spatial origin for Café @ Mountain View ambient audio */
-export const CAFE_AUDIO_ORIGIN: Vec3Tuple = [7, INTERIOR_FLOOR_Y + 1.5, -5];
+export const CAFE_AUDIO_ORIGIN: Vec3Tuple = [6, INTERIOR_FLOOR_Y + 1.5, -5];
 
 // ============================================================================
 // CONCRETE STAIRWAYS, ACCESSIBLE ADA RAMP, CROSSWALKS & 3 GIANT PINWHEELS
@@ -200,11 +209,11 @@ export const CAFE_AUDIO_ORIGIN: Vec3Tuple = [7, INTERIOR_FLOOR_Y + 1.5, -5];
 
 export const STAIR_RAMPS: StairRampSpec[] = [
   {
-    id: 'stairs-store-west',
-    label: 'Google Store West Concrete Stairs',
+    id: 'stairs-office-west',
+    label: 'Office Entrance West Concrete Stairs',
     kind: 'stairs',
-    minX: -46.5,
-    maxX: -40.5,
+    minX: -45.5,
+    maxX: -39.5,
     minZ: 14.2,
     maxZ: 17.0,
     highY: TERRACE_Y,
@@ -216,10 +225,10 @@ export const STAIR_RAMPS: StairRampSpec[] = [
   },
   {
     id: 'stairs-store-center',
-    label: 'Central Promenade Concrete Stairs',
+    label: 'Google Store & Pinwheel Concrete Stairs',
     kind: 'stairs',
-    minX: -25.5,
-    maxX: -18.5,
+    minX: -34.5,
+    maxX: -28.5,
     minZ: 14.2,
     maxZ: 17.0,
     highY: TERRACE_Y,
@@ -233,8 +242,8 @@ export const STAIR_RAMPS: StairRampSpec[] = [
     id: 'stairs-cafe-deck',
     label: 'Café Deck Concrete Stairs',
     kind: 'stairs',
-    minX: 0.0,
-    maxX: 7.5,
+    minX: -2.0,
+    maxX: 5.5,
     minZ: 14.2,
     maxZ: 17.0,
     highY: TERRACE_Y,
@@ -279,20 +288,20 @@ export const STAIR_RAMPS: StairRampSpec[] = [
 /** Pedestrian zebra crosswalks aligning every stairway cleanly across Visitor Drive into Art Plaza */
 export const STREET_CROSSWALKS: CrosswalkSpec[] = [
   {
-    id: 'crosswalk-store-west',
-    label: 'Google Store West Crosswalk',
-    linkedStairId: 'stairs-store-west',
-    minX: -46.5,
-    maxX: -40.5,
+    id: 'crosswalk-office-west',
+    label: 'Office Entrance West Crosswalk',
+    linkedStairId: 'stairs-office-west',
+    minX: -45.5,
+    maxX: -39.5,
     minZ: STREET_BOUNDS.minZ,
     maxZ: STREET_BOUNDS.maxZ,
   },
   {
     id: 'crosswalk-store-center',
-    label: 'Central Visitor Experience Crosswalk',
+    label: 'Google Store & Pinwheel Crosswalk',
     linkedStairId: 'stairs-store-center',
-    minX: -25.5,
-    maxX: -18.5,
+    minX: -34.5,
+    maxX: -28.5,
     minZ: STREET_BOUNDS.minZ,
     maxZ: STREET_BOUNDS.maxZ,
   },
@@ -300,8 +309,8 @@ export const STREET_CROSSWALKS: CrosswalkSpec[] = [
     id: 'crosswalk-cafe-deck',
     label: 'Café Deck & Orb Crosswalk',
     linkedStairId: 'stairs-cafe-deck',
-    minX: 0.0,
-    maxX: 7.5,
+    minX: -2.0,
+    maxX: 5.5,
     minZ: STREET_BOUNDS.minZ,
     maxZ: STREET_BOUNDS.maxZ,
   },
@@ -321,7 +330,7 @@ export const PINWHEEL_ANCHORS: PinwheelAnchor[] = [
   {
     id: 'pinwheel-west',
     label: 'Google Kinetic Pinwheel (West)',
-    position: [-38.5, TERRACE_Y, 14.2],
+    position: [-26.5, TERRACE_Y, 14.2],
     poleRadius: 0.24,
     poleHeight: 5.4,
     bladeRadius: 1.75,
@@ -330,7 +339,7 @@ export const PINWHEEL_ANCHORS: PinwheelAnchor[] = [
   {
     id: 'pinwheel-center',
     label: 'Google Kinetic Pinwheel (Center)',
-    position: [-34.0, TERRACE_Y, 14.2],
+    position: [-22.0, TERRACE_Y, 14.2],
     poleRadius: 0.24,
     poleHeight: 5.9,
     bladeRadius: 1.85,
@@ -339,7 +348,7 @@ export const PINWHEEL_ANCHORS: PinwheelAnchor[] = [
   {
     id: 'pinwheel-east',
     label: 'Google Kinetic Pinwheel (East)',
-    position: [-29.5, TERRACE_Y, 14.2],
+    position: [-17.5, TERRACE_Y, 14.2],
     poleRadius: 0.24,
     poleHeight: 5.1,
     bladeRadius: 1.65,
@@ -348,7 +357,7 @@ export const PINWHEEL_ANCHORS: PinwheelAnchor[] = [
 ];
 
 // ============================================================================
-// ROOM & ZONE FOOTPRINTS (MILLIMETER-ALIGNED WEST -> EAST)
+// ROOM & ZONE FOOTPRINTS (MILLIMETER-ALIGNED WEST -> EAST — v5 4-ZONE STRIP)
 // ============================================================================
 
 export const ROOMS: Record<LocationId, RoomSpec> = {
@@ -364,23 +373,36 @@ export const ROOMS: Record<LocationId, RoomSpec> = {
     indoor: true,
     surface: 'terrazzo',
   },
-  'google-store': {
-    id: 'google-store',
-    name: 'Google Store Mountain View',
+  'office-entrance': {
+    id: 'office-entrance',
+    name: 'Gradient Canopy Office Entrance',
     minX: -48,
-    maxX: -20,
+    maxX: -36,
     minZ: -14,
     maxZ: 4,
     floorY: INTERIOR_FLOOR_Y,
     ceilingY: STANDARD_CEILING_Y,
     indoor: true,
-    surface: 'terrazzo',
+    surface: 'wood',
   },
+  'google-store': {
+    id: 'google-store',
+    name: 'Google Store Mountain View',
+    minX: -36,
+    maxX: -8,
+    minZ: -14,
+    maxZ: 4,
+    floorY: INTERIOR_FLOOR_Y,
+    ceilingY: STANDARD_CEILING_Y,
+    indoor: true,
+    surface: 'wood',
+  },
+  /** @deprecated Legacy v4 shim mapped to private office lobby footprint until Wave 2 cleans interiors/shared.ts */
   'popup-shop': {
     id: 'popup-shop',
-    name: 'Pop-Up Shop',
-    minX: -20,
-    maxX: -6,
+    name: 'Gradient Canopy Office Entrance',
+    minX: -48,
+    maxX: -36,
     minZ: -14,
     maxZ: 4,
     floorY: INTERIOR_FLOOR_Y,
@@ -391,7 +413,7 @@ export const ROOMS: Record<LocationId, RoomSpec> = {
   cafe: {
     id: 'cafe',
     name: 'Café @ Mountain View',
-    minX: -6,
+    minX: -8,
     maxX: 20,
     minZ: -14,
     maxZ: 4,
@@ -415,9 +437,9 @@ export const ROOMS: Record<LocationId, RoomSpec> = {
   'cafe-patio': {
     id: 'cafe-patio',
     name: 'Café Outdoor Deck',
-    minX: -6,
+    minX: -8,
     maxX: 22,
-    minZ: 4,
+    minZ: 4.0,
     maxZ: 15.6,
     floorY: PATIO_DECK_Y,
     ceilingY: 0,
@@ -475,9 +497,10 @@ export const ROOMS: Record<LocationId, RoomSpec> = {
 };
 
 // ============================================================================
-// WALL & DOORWAY PORTAL DEFINITIONS (EXACT X/Z INTERVALS)
-// Google Store & Pop-Up Shop are separate standalone storefronts, while
-// Café @ Mountain View & The Huddle connect via a double-door interior portal.
+// WALL & DOORWAY PORTAL DEFINITIONS (EXACT X/Z INTERVALS — v5 4-ZONE STRIP)
+// Office Entrance is badge-only (solid glass lobby + protruding cedar vestibule);
+// Google Store stays 100% separate from Café at X = -8; Café & The Huddle connect
+// via `door-cafe-huddle` at X = +20.
 // ============================================================================
 
 const GROUND_WALL_HEIGHT = STANDARD_CEILING_Y - TERRACE_Y; // 6.20m
@@ -496,14 +519,14 @@ export const WALL_SPECS: WallSpec[] = [
     height: GROUND_WALL_HEIGHT,
     kind: 'exterior-glass',
     openings: [
-      { id: 'door-store-south', label: 'Google Store South Entrance', minSpan: -37.5, maxSpan: -31.5, height: 4.0 },
-      { id: 'door-popup-south', label: 'Pop-Up Shop Entrance', minSpan: -15.5, maxSpan: -10.5, height: 4.2 },
-      { id: 'door-cafe-patio-west', label: 'Café @ Mountain View Main Entrance', minSpan: 0.5, maxSpan: 5.5, height: 4.0 },
+      { id: 'door-store-south', label: 'Google Store South Entrance', minSpan: -25.5, maxSpan: -19.5, height: 4.0 },
+      { id: 'door-cafe-patio-west', label: 'Café @ Mountain View Main Entrance', minSpan: -1.5, maxSpan: 3.5, height: 4.0 },
       { id: 'door-cafe-patio-east', label: 'Café Deck East Entrance', minSpan: 11.0, maxSpan: 15.5, height: 4.0 },
       { id: 'door-huddle-south', label: 'The Huddle Entrance', minSpan: 28.0, maxSpan: 34.0, height: 4.0 },
     ],
   },
   // West glass curtain wall facing Elevated West Terrace & ADA Ramp Landing (X = -48)
+  // Office Entrance X:[-48,-36] is badge-only, so only the rear Discovery Gallery portal opens here.
   {
     id: 'wall-west-curtain',
     axis: 'z',
@@ -516,7 +539,6 @@ export const WALL_SPECS: WallSpec[] = [
     kind: 'exterior-glass',
     openings: [
       { id: 'door-concourse-west', label: 'West Discovery Gallery Entrance', minSpan: -19.0, maxSpan: -15.0, height: 4.2 },
-      { id: 'door-store-west', label: 'Google Store West Entrance', minSpan: -8.0, maxSpan: -2.0, height: 4.0 },
     ],
   },
   // East glass curtain wall facing Elevated East Terrace & Oak Gardens (X = +42)
@@ -548,7 +570,7 @@ export const WALL_SPECS: WallSpec[] = [
     kind: 'exterior-solid',
     openings: [],
   },
-  // Solid rear spine wall (Z = -14) keeping Store, Pop-Up, Café & Huddle disconnected from rear gallery
+  // Solid rear spine wall (Z = -14) keeping Office Entrance, Store, Café & Huddle disconnected from rear gallery
   // (Discovery Gallery is accessed cleanly via its own West X=-48 and East X=+42 exterior terrace portals!)
   {
     id: 'wall-concourse-spine',
@@ -562,11 +584,11 @@ export const WALL_SPECS: WallSpec[] = [
     kind: 'interior-partition',
     openings: [],
   },
-  // Solid full dividing wall between Google Store & Pop-Up Shop (X = -20, Z: [-14, +4])
+  // Solid full dividing wall between Office Entrance & Google Store (X = -36, Z: [-14, +4])
   {
-    id: 'wall-store-popup',
+    id: 'wall-office-store',
     axis: 'z',
-    fixedCoord: -20,
+    fixedCoord: -36,
     start: -14,
     end: 4,
     thickness: 0.3,
@@ -575,11 +597,11 @@ export const WALL_SPECS: WallSpec[] = [
     kind: 'interior-partition',
     openings: [],
   },
-  // Solid full dividing wall between Pop-Up Shop & Café @ Mountain View (X = -6, Z: [-14, +4])
+  // Solid full dividing wall between Google Store & Café @ Mountain View (X = -8, Z: [-14, +4])
   {
-    id: 'wall-popup-cafe',
+    id: 'wall-store-cafe',
     axis: 'z',
-    fixedCoord: -6,
+    fixedCoord: -8,
     start: -14,
     end: 4,
     thickness: 0.3,
@@ -796,6 +818,19 @@ export function buildArchitecturalWallColliders(): AABBCollider[] {
   // Elevated terrace perimeter retaining walls (automatically clear of all STAIR_RAMPS)
   colliders.push(...buildTerraceRetainingColliders());
 
+  // Protruding vertical-cedar glass Office Entrance vestibule (Googlers & Guests Only — solid glass front)
+  colliders.push({
+    type: 'aabb',
+    id: 'office-entrance-vestibule',
+    minX: OFFICE_VESTIBULE_BOUNDS.minX,
+    maxX: OFFICE_VESTIBULE_BOUNDS.maxX,
+    minY: TERRACE_Y,
+    maxY: 6.2,
+    minZ: OFFICE_VESTIBULE_BOUNDS.minZ,
+    maxZ: OFFICE_VESTIBULE_BOUNDS.maxZ,
+    tag: 'office-entrance',
+  });
+
   // North private office wing solid massing collider
   colliders.push({
     type: 'aabb',
@@ -817,9 +852,9 @@ export function buildArchitecturalWallColliders(): AABBCollider[] {
 // ============================================================================
 
 export const STRUCTURAL_COLUMNS: Array<{ id: string; x: number; z: number; radius: number }> = [
-  // South overhanging canopy steel masts (mast-s1 clear west of ADA ramp; mast-s2/s3 on terrace; mast-s4 east)
+  // South overhanging canopy steel masts (mast-s1 west of ADA ramp; mast-s2 between Store & Café Deck; mast-s3 east edge of Deck; mast-s4 east)
   { id: 'mast-s1', x: -53.4, z: 11, radius: 0.52 },
-  { id: 'mast-s2', x: -21, z: 11, radius: 0.52 },
+  { id: 'mast-s2', x: -9.8, z: 11, radius: 0.52 },
   { id: 'mast-s3', x: 22, z: 11, radius: 0.52 },
   { id: 'mast-s4', x: 48, z: 11, radius: 0.52 },
   // West & East perimeter canopy masts
@@ -827,9 +862,9 @@ export const STRUCTURAL_COLUMNS: Array<{ id: string; x: number; z: number; radiu
   { id: 'mast-w2', x: -55, z: -38, radius: 0.52 },
   { id: 'mast-e1', x: 52, z: -12, radius: 0.52 },
   { id: 'mast-e2', x: 52, z: -38, radius: 0.52 },
-  // Interior concourse sculptural columns framing room boundaries cleanly
-  { id: 'col-i1', x: -20, z: -14, radius: 0.36 },
-  { id: 'col-i2', x: -6, z: -14, radius: 0.36 },
+  // Interior concourse sculptural columns framing v5 room dividing walls cleanly (X = -36, -8, +20)
+  { id: 'col-i1', x: -36, z: -14, radius: 0.36 },
+  { id: 'col-i2', x: -8, z: -14, radius: 0.36 },
   { id: 'col-i3', x: 20, z: -14, radius: 0.36 },
 ];
 
@@ -891,22 +926,29 @@ export const SITE_ANCHORS: Record<string, AnchorSpot> = {
     id: 'pinwheel-west',
     label: 'Google Kinetic Pinwheel (West)',
     zone: 'entrance',
-    position: [-38.5, TERRACE_Y, 14.2],
+    position: [-26.5, TERRACE_Y, 14.2],
     radius: 0.6,
   },
   pinwheelCenter: {
     id: 'pinwheel-center',
     label: 'Google Kinetic Pinwheel (Center)',
     zone: 'entrance',
-    position: [-34.0, TERRACE_Y, 14.2],
+    position: [-22.0, TERRACE_Y, 14.2],
     radius: 0.6,
   },
   pinwheelEast: {
     id: 'pinwheel-east',
     label: 'Google Kinetic Pinwheel (East)',
     zone: 'entrance',
-    position: [-29.5, TERRACE_Y, 14.2],
+    position: [-17.5, TERRACE_Y, 14.2],
     radius: 0.6,
+  },
+  // Protruding cedar Glass Office Entrance pavilion west of Google Store (Googlers & Guests Only)
+  officeEntrancePavilion: {
+    id: 'office-entrance-pavilion',
+    label: 'Gradient Canopy Office Entrance (Googlers & Guests Only)',
+    zone: 'office-entrance',
+    position: [-42, TERRACE_Y, 6.6],
   },
   // Key interior experience anchors (elevated at INTERIOR_FLOOR_Y = 0.98m)
   concourseWelcomeDesk: {
@@ -931,13 +973,13 @@ export const SITE_ANCHORS: Record<string, AnchorSpot> = {
     id: 'store-cabinet-spine',
     label: 'Google Store Cabinet of Curiosities Spine',
     zone: 'google-store',
-    position: [-34, INTERIOR_FLOOR_Y, -5],
+    position: [-22, INTERIOR_FLOOR_Y, -5],
   },
   cafeEspressoBar: {
     id: 'cafe-bar',
     label: 'Café @ Mountain View Espresso & Culinary Bar',
     zone: 'cafe',
-    position: [7, INTERIOR_FLOOR_Y, -10.5],
+    position: [6, INTERIOR_FLOOR_Y, -10.5],
   },
   huddleStage: {
     id: 'huddle-stage',
@@ -973,7 +1015,7 @@ export const SITE_ANCHORS: Record<string, AnchorSpot> = {
 };
 
 // ============================================================================
-// NAMED LOCATION TELEPORTS & LOOKAT TARGETS (ALL 10 REQUIRED LOCATION IDS)
+// NAMED LOCATION TELEPORTS & LOOKAT TARGETS (v5 10 ACTIVE LOCATIONS)
 // ============================================================================
 
 export const LOCATIONS: Record<LocationId, LocationPreset> = {
@@ -982,12 +1024,24 @@ export const LOCATIONS: Record<LocationId, LocationPreset> = {
     name: 'Visitor Entrance',
     shortName: 'Entrance',
     description:
-      'Visitor Drive arrival crosswalk facing the elevated concrete terrace, wide stairs, 3 giant Google pinwheels, standalone storefronts, and Gradient Canopy.',
-    position: [-22, 0, 24.6],
-    lookAt: [-24, 5.6, 2],
+      'Hero arrival view across Visitor Drive framing the 3 giant Google pinwheels, soaring Google Store, protruding cedar Office Entrance & guards on the left, and expanded Café @ Mountain View Dark-Wood Deck on the right.',
+    position: [-19.5, 0, 28.8],
+    lookAt: [-20.5, 6.0, 4.0],
     preferredMode: 'first-person',
     indoor: false,
-    bounds: { minX: -52, maxX: 46, minZ: -20, maxZ: 25.5 },
+    bounds: { minX: -52, maxX: 46, minZ: -20, maxZ: 29.8 },
+  },
+  'office-entrance': {
+    id: 'office-entrance',
+    name: 'Office Entrance',
+    shortName: 'Office',
+    description:
+      'Protruding vertical-cedar clad glass Office Entrance (Googlers & Guests Only) immediately west of Google Store, framed by stainless double doors, hexagonal pavers, and campus security.',
+    position: [-43.5, TERRACE_Y, 11.2],
+    lookAt: [-39.5, TERRACE_Y + 2.2, 5.2],
+    preferredMode: 'first-person',
+    indoor: false,
+    bounds: { minX: -48, maxX: -36, minZ: -14, maxZ: 12.0 },
   },
   plaza: {
     id: 'plaza',
@@ -1006,31 +1060,32 @@ export const LOCATIONS: Record<LocationId, LocationPreset> = {
     name: 'Google Store',
     shortName: 'Google Store',
     description:
-      '5,840 sq ft Mountain View flagship store on the elevated terrace featuring Aidlin Darling’s sinuous oak Cabinet of Curiosities and Pixel/Nest hardware.',
-    position: [-24, INTERIOR_FLOOR_Y, -4.5],
-    lookAt: [-36, INTERIOR_FLOOR_Y + 1.5, -5.5],
+      '5,840 sq ft Mountain View flagship store centered behind the 3 giant pinwheels, featuring Aidlin Darling’s sinuous oak Cabinet of Curiosities, round cubby drum, and Pixel/Nest hardware.',
+    position: [-12, INTERIOR_FLOOR_Y, -4.5],
+    lookAt: [-24, INTERIOR_FLOOR_Y + 1.5, -5.5],
     preferredMode: 'first-person',
     indoor: true,
     bounds: ROOMS['google-store'],
   },
+  /** @deprecated Legacy v4 alias redirecting cleanly to Office Entrance until Wave 2 deletes popupShop.ts */
   'popup-shop': {
     id: 'popup-shop',
-    name: 'Pop-Up Shop',
-    shortName: 'Pop-Up Shop',
+    name: 'Office Entrance',
+    shortName: 'Office',
     description:
-      'Standalone rotating retail showcase celebrating independent Mountain View and Silicon Valley small businesses and artisans.',
-    position: [-13, INTERIOR_FLOOR_Y, 0.5],
-    lookAt: [-13, INTERIOR_FLOOR_Y + 1.5, -9],
+      'Protruding vertical-cedar clad glass Office Entrance (Googlers & Guests Only) immediately west of Google Store.',
+    position: [-43.5, TERRACE_Y, 11.2],
+    lookAt: [-39.5, TERRACE_Y + 2.2, 5.2],
     preferredMode: 'first-person',
-    indoor: true,
-    bounds: ROOMS['popup-shop'],
+    indoor: false,
+    bounds: ROOMS['office-entrance'],
   },
   cafe: {
     id: 'cafe',
     name: 'Café @ Mountain View',
     shortName: 'Café',
     description:
-      'All-electric sustainable California café opening onto the elevated dark-wood deck and connecting directly inside to The Huddle, with Sightglass roasts and Farm to Table Roundtrip mural.',
+      'Expanded all-electric sustainable California café abutting Google Store, opening onto the wider dark-wood deck and connecting directly inside to The Huddle via its double-door portal.',
     position: [7, INTERIOR_FLOOR_Y, -1.5],
     lookAt: [7, INTERIOR_FLOOR_Y + 1.7, -11],
     preferredMode: 'first-person',
@@ -1042,7 +1097,7 @@ export const LOCATIONS: Record<LocationId, LocationPreset> = {
     name: 'Café Outdoor Deck',
     shortName: 'Café Patio',
     description:
-      'Elevated dark-wood outdoor dining deck with shade umbrellas, built-in wood benches, and concrete stairs descending toward Visitor Drive and The Orb.',
+      'Expanded elevated dark-wood outdoor dining deck with shade umbrellas, built-in wood benches, and wide concrete stairs descending toward Visitor Drive and The Orb.',
     position: [7, PATIO_DECK_Y, 12.2],
     lookAt: [3, 2.8, 34],
     preferredMode: 'first-person',
@@ -1101,9 +1156,9 @@ export const LOCATIONS: Record<LocationId, LocationPreset> = {
 
 export const LOCATION_ORDER: LocationId[] = [
   'entrance',
+  'office-entrance',
   'plaza',
   'google-store',
-  'popup-shop',
   'cafe',
   'cafe-patio',
   'huddle',
@@ -1121,9 +1176,9 @@ export const CINEMATIC_LAUNCH_KEYFRAMES: Array<{
   lookAt: Vec3Tuple;
 }> = [
   { position: [-54, 35, 76], lookAt: [0, 10, -12] },
-  { position: [38, 27, 62], lookAt: [0, 8, -4] },
-  { position: [12, 11, 40], lookAt: [-8, 5.5, 8] },
-  { position: [-22, 1.66, 24.6], lookAt: [-24, 5.6, 2] },
+  { position: [38, 27, 62], lookAt: [-4, 8, -4] },
+  { position: [10, 11.5, 42], lookAt: [-12, 5.8, 6] },
+  { position: [-19.5, 1.66, 28.8], lookAt: [-20.5, 6.0, 4.0] },
 ];
 
 export const GUIDED_TOUR_STOPS: GuidedTourStop[] = [
@@ -1158,31 +1213,31 @@ export const GUIDED_TOUR_STOPS: GuidedTourStop[] = [
     durationSec: 7,
   },
   {
+    id: 'office-entrance',
+    title: 'Gradient Canopy Office Entrance',
+    subtitle: 'Googlers & Guests Pavilion',
+    narration:
+      'Immediately left of Google Store, a protruding vertical-cedar clad glass vestibule welcomes Googlers and badged guests beneath the sweeping steel trusses along a curved hexagonal paver approach.',
+    cameraPosition: [-43.5, TERRACE_Y + 2.0, 11.8],
+    lookAt: [-38.5, TERRACE_Y + 2.4, 5.2],
+    durationSec: 6,
+  },
+  {
     id: 'google-store',
     title: 'Google Store Mountain View',
     subtitle: 'Aidlin Darling Design',
     narration:
-      'Entered from the elevated terrace right behind the three giant Google pinwheels, the flagship store centers on a sinuous 120-foot FSC-certified oak Cabinet of Curiosities.',
-    cameraPosition: [-24, INTERIOR_FLOOR_Y + 2.5, -2],
-    lookAt: [-36, INTERIOR_FLOOR_Y + 1.5, -6],
+      'Entered from the elevated terrace right behind the three giant Google pinwheels, the flagship store centers on a sinuous 120-foot FSC-certified oak Cabinet of Curiosities and signature round display drum.',
+    cameraPosition: [-12, INTERIOR_FLOOR_Y + 2.5, -2],
+    lookAt: [-24, INTERIOR_FLOOR_Y + 1.5, -6],
     durationSec: 7,
-  },
-  {
-    id: 'popup-shop',
-    title: 'Pop-Up Shop',
-    subtitle: 'Local Bay Area Makers',
-    narration:
-      'With its own dedicated storefront along the elevated promenade, the rotating Pop-Up Shop partners with Silicon Valley makers and small business collectives to spotlight local art and craft.',
-    cameraPosition: [-13, INTERIOR_FLOOR_Y + 2.5, 1],
-    lookAt: [-13, INTERIOR_FLOOR_Y + 1.6, -9],
-    durationSec: 6,
   },
   {
     id: 'cafe',
     title: 'Café @ Mountain View & Deck',
     subtitle: '100% All-Electric Kitchen',
     narration:
-      'Accessed through its own standalone glass entrance off the elevated dark-wood Café Deck, Google’s first public café serves Sightglass espresso, fresh pastries, and California bowls overlooking The Orb.',
+      'Right beside Google Store off the expanded elevated dark-wood Café Deck, Google’s first public café serves Sightglass espresso, fresh pastries, and California bowls—connecting directly inside to The Huddle.',
     cameraPosition: [7, INTERIOR_FLOOR_Y + 2.6, 0],
     lookAt: [7, INTERIOR_FLOOR_Y + 1.8, -11],
     durationSec: 7,
@@ -1192,7 +1247,7 @@ export const GUIDED_TOUR_STOPS: GuidedTourStop[] = [
     title: 'The Huddle',
     subtitle: 'Mountain View Community Hub',
     narration:
-      'Wrapped in Red List Free acoustic timber slats on the east end of the terrace, The Huddle welcomes up to 80 neighbors for free workshops, sustainability talks, and local nonprofit events.',
+      'Wrapped in Red List Free acoustic timber slats and connected directly to Café @ Mountain View via wide interior double doors, The Huddle welcomes up to 80 neighbors for free workshops and community events.',
     cameraPosition: [25, INTERIOR_FLOOR_Y + 2.6, -1.5],
     lookAt: [32, INTERIOR_FLOOR_Y + 2.0, -12.5],
     durationSec: 7,
@@ -1202,9 +1257,9 @@ export const GUIDED_TOUR_STOPS: GuidedTourStop[] = [
     title: 'Welcome to Gradient Canopy',
     subtitle: 'Free to Explore',
     narration:
-      'Walk up the concrete stairs or west ADA ramp to visit the three giant pinwheels, Google Store, standalone Café Deck, and Gradient Canvas Gallery—or cross Visitor Drive to explore the Art Plaza!',
-    cameraPosition: [-22, 2.2, 24.6],
-    lookAt: [-24, 5.6, 2],
+      'Walk up the concrete stairs or west ADA ramp to visit the protruding cedar Office Entrance, three giant pinwheels, Google Store, expanded Café Deck, and The Huddle—or cross Visitor Drive to the Art Plaza!',
+    cameraPosition: [-19.5, 2.2, 28.8],
+    lookAt: [-20.5, 6.0, 4.0],
     durationSec: 6,
   },
 ];
@@ -1240,7 +1295,7 @@ export function getGroundHeight(x: number, z: number): number {
     }
   }
 
-  // 2. Elevated ground-floor buildings (Google Store, Pop-Up, Café, Huddle, Discovery Gallery)
+  // 2. Elevated ground-floor buildings (Office Entrance, Google Store, Café, Huddle, Discovery Gallery)
   if (isPointInRect(x, z, BUILDING_BOUNDS)) {
     return INTERIOR_FLOOR_Y;
   }
@@ -1272,9 +1327,13 @@ export function getGroundElevation(x: number, z: number): number {
 export function getZoneAtPosition(x: number, y: number, z: number): LocationId {
   if (y > 15) return 'canopy-overlook';
 
+  // Protruding cedar Glass Office Entrance pavilion + exterior forecourt (Googlers & Guests Only)
+  if (x >= -48 && x <= -36 && z >= -14 && z <= 12.0) {
+    return 'office-entrance';
+  }
+
   const indoorOrder: LocationId[] = [
     'google-store',
-    'popup-shop',
     'cafe',
     'huddle',
     'entrance',
@@ -1288,7 +1347,7 @@ export function getZoneAtPosition(x: number, y: number, z: number): LocationId {
   // Elevated arrival terrace, pinwheel promenade, stairs, ADA ramp & Visitor Drive arrival zone
   if (
     (x >= -52 && x <= 46 && z >= -22 && z <= 24.4) ||
-    (x >= -48 && x <= -8 && z >= 24.0 && z <= 25.6)
+    (x >= -26 && x <= -15 && z >= 24.0 && z <= 29.8)
   ) {
     return 'entrance';
   }
@@ -1322,7 +1381,11 @@ export function getSurfaceTypeAt(x: number, z: number): SurfaceType {
   ) {
     return 'asphalt';
   }
-  if (isPointInRect(x, z, ROOMS.huddle) || isPointInRect(x, z, ROOMS['popup-shop'])) {
+  if (
+    isPointInRect(x, z, ROOMS.huddle) ||
+    isPointInRect(x, z, ROOMS['google-store']) ||
+    isPointInRect(x, z, ROOMS['office-entrance'])
+  ) {
     return 'wood';
   }
   if (isPointInRect(x, z, BUILDING_BOUNDS)) {

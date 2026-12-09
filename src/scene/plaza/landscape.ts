@@ -468,7 +468,8 @@ export function buildLandscape(
     { x: -21.5, z: 48.2, rx: 2.8, rz: 2.0, rot: 0.25, hasOak: true },
   ];
 
-  // Street-side retaining wall planter beds along Z:[16.08, 16.84] between stairs (Photo 1!)
+  // Street-side retaining wall planter beds along Z:[16.18, 16.78] between stairs (Photo 1!)
+  // Inset 0.66m from each stair/ramp opening to sit strictly inside hardscape.ts's dark mulch troughs!
   const stairCutouts: DoorwayOpening[] = STAIR_RAMPS.map((sr) => ({
     id: `plant-cut-${sr.id}`,
     label: sr.label,
@@ -480,8 +481,8 @@ export function buildLandscape(
     splitWallSegments(TERRACE_BOUNDS.minX, TERRACE_BOUNDS.maxX, stairCutouts)
       .filter((seg) => seg.end - seg.start >= 2.0)
       .map((seg) => ({
-        minX: seg.start + 0.42,
-        maxX: seg.end - 0.42,
+        minX: seg.start + 0.66,
+        maxX: seg.end - 0.66,
         minZ: 16.18,
         maxZ: 16.78,
       }));
@@ -1053,12 +1054,12 @@ export function buildLandscape(
   const grassPalette = ['#728a48', '#83944c', '#617a3f', '#a19b5a', '#7c9152', '#959054'];
   let grassPlaced = 0;
 
-  // First guarantee lush ornamental fountain grasses along ALL 4 street-side concrete retaining-wall beds (Photo 4!)
+  // First guarantee lush ornamental fountain grasses along ALL 5 street-side concrete retaining-wall beds (Photo 4!)
   const retainingGrassPalette = ['#4b6136', '#5a703e', '#6d7c4a', '#8e8959', '#445934', '#637846'];
   for (let i = 0; i < 180 && grassPlaced < maxGrass; i++) {
     const [x, z] = sampleRetainingBedPoint();
-    // Taller wispy fountain-grass plume cluster near the east end of the Pinwheel wall (matching Photo 4 right edge!)
-    const isFeaturePlume = x >= -27.6 && x <= -25.8;
+    // Taller wispy fountain-grass plume clusters flanking the Pinwheel retaining wall (Photo 4 detail!)
+    const isFeaturePlume = (x >= -27.6 && x <= -25.4) || (x >= -15.8 && x <= -13.8);
     const sc = isFeaturePlume ? 1.15 + rand() * 0.55 : 0.62 + rand() * 0.48;
     dummy.position.set(x, 0.11, z);
     dummy.rotation.set(0, rand() * Math.PI * 2, 0);

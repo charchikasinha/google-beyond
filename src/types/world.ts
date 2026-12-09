@@ -19,11 +19,13 @@ export type GraphicsQuality = 'low' | 'medium' | 'high';
 
 export type LocationId =
   | 'entrance'
+  | 'office-entrance'
   | 'plaza'
   | 'google-store'
   | 'cafe'
   | 'cafe-patio'
   | 'huddle'
+  /** @deprecated Legacy v4 ID kept temporarily until Wave 2 removes popupShop.ts */
   | 'popup-shop'
   | 'art-walk'
   | 'gardens'
